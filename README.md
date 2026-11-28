@@ -65,12 +65,16 @@ VIDEYA/
 
 ## Branching & Contribution Strategy
 
-1. **`main`**: Protected production branch. All changes must arrive via reviewed pull requests.
-2. **Team Integration Branches**:
+The VIDEYA repository follows a structured multi-tier branching workflow:
+`feature/*` → `frontend` / `backend` / `database` → `testing` (Full Integration & QA) → `main` (Production-ready)
+
+1. **`main`**: Protected production branch. All changes must arrive via reviewed pull requests from `testing` after integration testing passes.
+2. **`testing`**: Shared pre-production integration and QA environment where `frontend` (Vishal), `backend` (Dev), and `database` (Sadar) branches are merged and tested together before creating a PR into `main`.
+3. **Team Integration Branches**:
    - `frontend`: Vishal's integration branch for all client-side developments.
    - `backend`: Dev's integration branch for API and service layer developments.
    - `database`: Sadar's integration branch for database schemas and integration modules.
-3. **Feature Branches**:
+4. **Feature Branches**:
    - Name format: `feature/<team-or-scope>/<short-description>` (e.g., `feature/auth-middleware`, `feature/cart-ui`).
    - Branch off the respective integration branch and open PRs back into it.
 
