@@ -1,0 +1,199 @@
+import { Link } from 'react-router-dom';
+import { ArrowRight, Sparkles } from 'lucide-react';
+import { ProductCard } from '@/components/catalog/ProductCard';
+import type {
+  CatalogSortOption,
+  GarmentCategory,
+  GarmentSize,
+  Product,
+} from '@/types/catalog';
+
+const CATEGORY_FILTER_TABS: Array<{ value: 'all' | GarmentCategory; label: string }> = [
+  { value: 'all', label: 'All Silhouettes' },
+  { value: 'tailoring', label: 'Tailoring' },
+  { value: 'streetwear', label: 'Streetwear' },
+  { value: 'outerwear', label: 'Outerwear' },
+  { value: 'trousers', label: 'Trousers' },
+  { value: 'knitwear', label: 'Knitwear' },
+  { value: 'accessories', label: 'Accessories' },
+];
+
+const SORT_OPTIONS: Array<{ value: CatalogSortOption; label: string }> = [
+  { value: 'featured', label: 'Featured' },
+  { value: 'newest', label: 'Newest Drops' },
+  { value: 'price_asc', label: 'Price: Low to High' },
+  { value: 'price_desc', label: 'Price: High to Low' },
+];
+
+interface ProductListingBandProps {
+  products: Product[];
+  loading: boolean;
+  selectedCategory: 'all' | GarmentCategory;
+  onSelectCategory: (cat: 'all' | GarmentCategory) => void;
+  selectedSize?: GarmentSize;
+  onClearSize: () => void;
+  sort: CatalogSortOption;
+  onChangeSort: (sort: CatalogSortOption) => void;
+}
+
+export function ProductListingBand({
+  products,
+  loading,
+  selectedCategory,
+  onSelectCategory,
+  selectedSize,
+  onClearSize,
+  sort,
+  onChangeSort,
+}: ProductListingBandProps) {
+  const viewAllParams = new URLSearchParams();
+  if (selectedCategory !== 'all') viewAllParams.set('category', selectedCategory);
+  if (selectedSize) viewAllParams.set('size', selectedSize);
+  const viewAllQuery = viewAllParams.toString();
+  const viewAllUrl = viewAllQuery ? `/collections/all?${viewAllQuery}` : '/collections/all';
+
+  return (
+    <section id="ready-catalog" aria-labelledby="product-listing-heading" className="bg-ivory">
+      {/* Secondary Feature Accent Strip */}
+      <div className="bg-[var(--accent-blue)] text-white border-b border-[var(--bg-navy)]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span className="font-mono text-xs font-semibold tracking-[0.16em] uppercase">
+              ARCHIVE RELEASE // UP TO 20% MEMBER PRIVILEGE ON DROP 04 OUTERWEAR &amp; TAILORING
+            </span>
+          </div>
+          <Link
+            to="/collections/deals"
+            className="font-mono text-[11px] uppercase tracking-[0.16em] underline underline-offset-4 hover:text-[var(--bg-navy)] transition-colors shrink-0"
+          >
+            EXPLORE ACTIVE DEALS →
+          </Link>
+        </div>
+      </div>
+
+      {/* Product Listing Grid Container */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
+        {/* Heading + Sort Control */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+          <div>
+            <p className="eyebrow-label text-[var(--accent-blue)]">
+              ENGINEERED GARMENTS // READY STATE
+            </p>
+            <h2
+              id="product-listing-heading"
+              className="editorial-heading text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] uppercase mt-1"
+            >
+              Curated Collection Grid
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {selectedSize && (
+              <button
+                type="button"
+                onClick={onClearSize}
+                className="px-3 py-2 bg-[var(--bg-navy)] text-white font-mono text-xs uppercase tracking-[0.12em] rounded-arch hover:bg-[var(--accent-blue)] transition-colors"
+              >
+                Size: {selectedSize} ×
+              </button>
+            )}
+
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="home-grid-sort"
+                className="eyebrow-label text-[var(--ink-muted)]"
+              >
+                SORT BY
+              </label>
+              <select
+                id="home-grid-sort"
+                value={sort}
+                onChange={(e) => onChangeSort(e.target.value as CatalogSortOption)}
+                className="px-3 py-2 bg-white border border-[var(--border-strong)] text-xs font-mono uppercase tracking-[0.1em] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-blue)] rounded-arch cursor-pointer"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Category Filter Tabs */}
+        <div
+          className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 border-b border-[var(--border-subtle)]"
+          role="tablist"
+          aria-label="Filter collection grid by category"
+        >
+          {CATEGORY_FILTER_TABS.map((tab) => {
+            const active = selectedCategory === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onSelectCategory(tab.value)}
+                className={`px-3.5 py-2 font-mono text-xs uppercase tracking-[0.14em] whitespace-nowrap border transition-colors rounded-arch ${
+                  active
+                    ? 'bg-[var(--bg-navy)] border-[var(--bg-navy)] text-white font-semibold'
+                    : 'bg-white border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:border-[var(--accent-blue)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 2-Column Mobile / 4-Column Desktop Product Grid */}
+        {loading ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-arch"
+              />
+            ))}
+          </div>
+        ) : products.length === 0 ? (
+          <div className="py-16 px-6 text-center bg-white border border-[var(--border-subtle)] rounded-arch">
+            <p className="eyebrow-label text-[var(--accent-blue)]">NO SILHOUETTES MATCH</p>
+            <p className="text-sm text-[var(--ink-secondary)] mt-2">
+              No items matched the selected category and size combination.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectCategory('all');
+                onClearSize();
+              }}
+              className="mt-5 px-5 py-2.5 bg-[var(--bg-navy)] text-white font-mono text-xs uppercase tracking-[0.14em] hover:bg-[var(--accent-blue)] transition-colors rounded-arch"
+            >
+              Reset Grid Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
+
+        {/* View All CTA */}
+        <div className="mt-10 flex justify-center">
+          <Link
+            to={viewAllUrl}
+            className="inline-flex items-center gap-2.5 px-8 py-4 bg-[var(--bg-navy)] hover:bg-[var(--accent-blue)] text-white font-mono text-xs uppercase tracking-[0.18em] transition-colors rounded-arch"
+          >
+            View All Products ({products.length}) <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}

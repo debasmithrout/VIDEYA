@@ -1,0 +1,49 @@
+:root {
+  /* VIDEYA Surface & Brand Palette */
+  --bg-ivory: #F8F7F4;
+  --bg-white: #FFFFFF;
+  --bg-navy: #050B1A;
+  --surface-navy: #07142F;
+  --bg-black: #030711;
+
+  /* Accent Tokens */
+  --accent-blue: #0047FF;
+  --accent-blue-hover: #0039CC;
+  --accent-blue-soft: rgba(0, 71, 255, 0.12);
+
+  /* Ink / Typography Colors */
+  --ink-primary: #050B1A;
+  --ink-secondary: #2C354A;
+  --ink-muted: #647087;
+  --ink-ivory: #F8F7F4;
+  --ink-white: #FFFFFF;
+  --ink-on-navy-muted: rgba(248, 247, 244, 0.68);
+
+  /* Architectural Borders */
+  --border-subtle: rgba(5, 11, 26, 0.12);
+  --border-strong: rgba(5, 11, 26, 0.26);
+  --border-navy: rgba(248, 247, 244, 0.14);
+  --border-navy-strong: rgba(248, 247, 244, 0.3);
+
+  /* Architectural Edge Radii (0px - 2px strictly) */
+  --radius-sharp: 0px;
+  --radius-arch: 2px;
+
+  /* Typography & Tracking */
+  --font-editorial: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --tracking-tight: -0.03em;
+  --tracking-editorial: -0.02em;
+  --tracking-eyebrow: 0.18em;
+  --tracking-mono: 0.08em;
+
+  /* Elevation & 3D Pedestal Shadows */
+  --shadow-pedestal: 0 24px 48px -16px rgba(3, 7, 17, 0.45), 0 8px 18px -6px rgba(5, 11, 26, 0.25);
+  --shadow-card-hover: 0 18px 34px -14px rgba(5, 11, 26, 0.22);
+  --shadow-deck: 0 32px 64px -20px rgba(3, 7, 17, 0.65);
+
+  /* Motion Curves */
+  --ease-architectural: cubic-bezier(0.22, 1, 0.36, 1);
+}
