@@ -7,16 +7,16 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: var(--bg-ivory);
-    color: var(--ink-primary);
+    background-color: var(--color-ice-blue);
+    color: var(--color-deep-blue);
     scroll-behavior: smooth;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: var(--bg-ivory);
-    color: var(--ink-primary);
+    background-color: var(--color-ice-blue);
+    color: var(--color-deep-blue);
     overflow-x: hidden;
   }
 
@@ -26,6 +26,43 @@
   h4 {
     font-family: var(--font-editorial);
     letter-spacing: var(--tracking-editorial);
+  }
+}
+
+@layer components {
+  /* Standardized Three-Color Button System */
+  .btn-primary {
+    background-color: var(--color-fuchsia);
+    color: var(--color-white);
+    transition: background-color 200ms var(--ease-architectural), transform 200ms var(--ease-architectural), box-shadow 200ms var(--ease-architectural);
+  }
+
+  .btn-primary:hover {
+    background-color: var(--color-deep-blue);
+    color: var(--color-white);
+  }
+
+  .btn-secondary {
+    background-color: var(--color-deep-blue);
+    color: var(--color-white);
+    transition: background-color 200ms var(--ease-architectural), color 200ms var(--ease-architectural);
+  }
+
+  .btn-secondary:hover {
+    background-color: var(--color-fuchsia);
+    color: var(--color-white);
+  }
+
+  .btn-outline {
+    background-color: transparent;
+    border: 1px solid var(--color-deep-blue);
+    color: var(--color-deep-blue);
+    transition: background-color 200ms var(--ease-architectural), color 200ms var(--ease-architectural), border-color 200ms var(--ease-architectural);
+  }
+
+  .btn-outline:hover {
+    background-color: var(--color-deep-blue);
+    color: var(--color-white);
   }
 }
 
@@ -78,18 +115,19 @@
   }
 }
 
-/* Subtle architectural grid overlay for Midnight Navy hero & deck backdrops */
+/* Subtle architectural grid overlay for Deep Blue contrast sections */
 .bg-architectural-grid {
   background-image:
-    linear-gradient(to right, rgba(248, 247, 244, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(248, 247, 244, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(216, 226, 235, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(216, 226, 235, 0.08) 1px, transparent 1px);
   background-size: 48px 48px;
 }
 
+/* Subtle architectural grid overlay for Ice Blue surfaces */
 .bg-ivory-grid {
   background-image:
-    linear-gradient(to right, rgba(5, 11, 26, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(5, 11, 26, 0.04) 1px, transparent 1px);
+    linear-gradient(to right, rgba(19, 67, 113, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(19, 67, 113, 0.06) 1px, transparent 1px);
   background-size: 48px 48px;
 }
 

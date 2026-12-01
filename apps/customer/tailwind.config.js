@@ -4,6 +4,9 @@ export default {
   theme: {
     extend: {
       colors: {
+        'ice-blue': 'var(--color-ice-blue)',
+        'deep-blue': 'var(--color-deep-blue)',
+        fuchsia: 'var(--color-fuchsia)',
         ivory: 'var(--bg-ivory)',
         navy: 'var(--bg-navy)',
         'surface-navy': 'var(--surface-navy)',

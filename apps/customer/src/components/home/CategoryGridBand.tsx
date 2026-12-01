@@ -81,21 +81,21 @@ export function CategoryGridBand() {
   return (
     <section
       aria-labelledby="categories-band-heading"
-      className="py-14 sm:py-20 bg-ivory bg-ivory-grid border-b border-[var(--border-subtle)]"
+      className="py-14 sm:py-20 bg-[var(--color-ice-blue)] bg-ivory-grid border-b border-[var(--border-subtle)]"
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
         {/* Section Heading */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-12">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="w-2 h-2 bg-[var(--accent-blue)]" />
-              <span className="eyebrow-label text-[var(--accent-blue)]">
+              <span className="w-2 h-2 bg-[var(--color-fuchsia)]" />
+              <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
                 SHOP BY ARCHITECTURE
               </span>
             </div>
             <h2
               id="categories-band-heading"
-              className="editorial-heading text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--ink-primary)] uppercase"
+              className="editorial-heading text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--color-deep-blue)] uppercase"
             >
               Categories &amp; Sub-Collections
             </h2>
@@ -103,7 +103,7 @@ export function CategoryGridBand() {
 
           <Link
             to="/collections/all"
-            className="inline-flex items-center gap-2 self-start sm:self-auto px-4 py-2.5 border border-[var(--ink-primary)] text-xs font-mono uppercase tracking-[0.16em] text-[var(--ink-primary)] hover:bg-[var(--bg-navy)] hover:text-white transition-colors rounded-arch"
+            className="inline-flex items-center gap-2 self-start sm:self-auto px-4 py-2.5 border border-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.16em] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white transition-colors rounded-arch"
           >
             All Categories <ArrowUpRight className="w-4 h-4" />
           </Link>
@@ -115,9 +115,9 @@ export function CategoryGridBand() {
             <Link
               key={cat.id}
               to={cat.to}
-              className="group relative flex flex-col bg-white border border-[var(--border-subtle)] hover:border-[var(--accent-blue)] transition-all duration-300 rounded-arch overflow-hidden hover:shadow-[var(--shadow-card-hover)]"
+              className="group relative flex flex-col bg-white border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] transition-all duration-300 rounded-arch overflow-hidden hover:shadow-[var(--shadow-card-hover)]"
             >
-              <div className="relative aspect-[4/5] bg-[var(--bg-navy)] overflow-hidden">
+              <div className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/40 overflow-hidden">
                 <CloudinaryImage
                   publicId={cat.publicId}
                   alt={cat.title}
@@ -133,10 +133,10 @@ export function CategoryGridBand() {
 
                 {/* Top Category Index Pill */}
                 <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
-                  <span className="px-2.5 py-1 bg-[var(--bg-black)]/85 text-[var(--ink-ivory)] border border-[var(--border-navy)] font-mono text-[10px] tracking-[0.14em] uppercase rounded-sharp">
+                  <span className="px-2.5 py-1 bg-[var(--color-deep-blue)] text-white font-mono text-[10px] tracking-[0.14em] uppercase rounded-sharp">
                     {cat.code}
                   </span>
-                  <span className="p-1.5 bg-ivory/90 text-[var(--ink-primary)] group-hover:bg-[var(--accent-blue)] group-hover:text-white transition-colors rounded-sharp">
+                  <span className="p-1.5 bg-white text-[var(--color-deep-blue)] group-hover:bg-[var(--color-fuchsia)] group-hover:text-white transition-colors rounded-sharp shadow-xs">
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
@@ -144,7 +144,7 @@ export function CategoryGridBand() {
 
               <div className="p-3.5 sm:p-5 bg-white border-t border-[var(--border-subtle)] flex-1 flex flex-col justify-between">
                 <div>
-                  <h3 className="font-editorial text-base sm:text-xl font-bold text-[var(--ink-primary)] group-hover:text-[var(--accent-blue)] transition-colors">
+                  <h3 className="font-editorial text-base sm:text-xl font-bold text-[var(--color-deep-blue)] group-hover:text-[var(--color-fuchsia)] transition-colors">
                     {cat.title}
                   </h3>
                   <p className="text-[11px] sm:text-xs text-[var(--ink-muted)] mt-1 leading-relaxed">

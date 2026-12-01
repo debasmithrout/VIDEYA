@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createEditorialGarmentPlaceholder } from '@/lib/cloudinary';
+import { GarmentGeometryFactory } from './GarmentGeometryFactory';
+import { getGarmentAssetMeta } from './GarmentAssetRegistry';
 import { formatInr } from '@/services/catalogService';
 import type { ShowroomDisplayItem } from './types';
 
@@ -47,20 +48,6 @@ function createLabelBadgeTexture(title: string, subtitle: string, priceInr: numb
   return texture;
 }
 
-// Converts an SVG data URI or image URL into a Three.js Texture
-function loadGarmentTexture(dataUri: string): THREE.Texture {
-  const img = new Image();
-  const texture = new THREE.Texture(img);
-  texture.colorSpace = THREE.SRGBColorSpace;
-
-  img.onload = () => {
-    texture.needsUpdate = true;
-  };
-  img.src = dataUri;
-
-  return texture;
-}
-
 export function createGarmentDisplayMesh(item: ShowroomDisplayItem): THREE.Group {
   const displayGroup = new THREE.Group();
   displayGroup.name = `GarmentDisplay_${item.id}`;
@@ -68,8 +55,8 @@ export function createGarmentDisplayMesh(item: ShowroomDisplayItem): THREE.Group
   displayGroup.rotation.y = item.rotationY;
 
   const product = item.product;
-  const primaryImg = product.images.find((img) => img.is_primary) ?? product.images[0];
-  const secondaryImg = product.images.find((img) => !img.is_primary) ?? primaryImg;
+  const meta = getGarmentAssetMeta(product.id, product.category, product.title);
+  const primaryColorHex = product.available_colors[0]?.hex ?? '#07142F';
 
   // Steel hanger material
   const steelMaterial = new THREE.MeshStandardMaterial({
@@ -102,64 +89,16 @@ export function createGarmentDisplayMesh(item: ShowroomDisplayItem): THREE.Group
 
   displayGroup.add(hangerGroup);
 
-  // 2. High-Fashion Display Garment Body
-  // Built with real product editorial front artwork on front, detail artwork on back, and PBR fabric shading
-  const frontSvg = createEditorialGarmentPlaceholder({
-    title: product.title,
-    code: product.sku_prefix,
-    tone: primaryImg?.tone ?? 'navy',
-    silhouette: primaryImg?.silhouette ?? 'blazer',
-    variant: 'front',
+  // 2. Realistic Volumetric 3D Fashion Garment
+  // Built using GarmentGeometryFactory with authentic silhouette, sleeves, collar, seams, and PBR fabric
+  const garmentGroup = GarmentGeometryFactory.createGarment(meta.garmentType, {
+    color: new THREE.Color(primaryColorHex),
+    presetOverride: meta.fabricPreset,
   });
-
-  const backSvg = createEditorialGarmentPlaceholder({
-    title: product.title,
-    code: `${product.sku_prefix} // DETAIL`,
-    tone: secondaryImg?.tone ?? 'obsidian',
-    silhouette: secondaryImg?.silhouette ?? 'blazer',
-    variant: 'detail',
-  });
-
-  const frontTexture = loadGarmentTexture(frontSvg);
-  const backTexture = loadGarmentTexture(backSvg);
-
-  const fabricBaseColor = primaryImg?.tone === 'ivory' ? 0xF0EDE6 : 0x0C1528;
-
-  const garmentEdgeMat = new THREE.MeshStandardMaterial({
-    color: fabricBaseColor,
-    roughness: 0.72,
-    metalness: 0.05,
-  });
-
-  const garmentFrontMat = new THREE.MeshStandardMaterial({
-    map: frontTexture,
-    roughness: 0.65,
-    metalness: 0.06,
-  });
-
-  const garmentBackMat = new THREE.MeshStandardMaterial({
-    map: backTexture,
-    roughness: 0.68,
-    metalness: 0.06,
-  });
-
-  // Multi-material box geometry: [right, left, top, bottom, front, back]
-  const garmentGeo = new THREE.BoxGeometry(0.84, 1.05, 0.06);
-  const garmentMaterials = [
-    garmentEdgeMat,
-    garmentEdgeMat,
-    garmentEdgeMat,
-    garmentEdgeMat,
-    garmentFrontMat,
-    garmentBackMat,
-  ];
-
-  const garmentMesh = new THREE.Mesh(garmentGeo, garmentMaterials);
-  garmentMesh.name = 'GarmentBody';
-  garmentMesh.position.set(0, 1.28, 0);
-  garmentMesh.castShadow = true;
-  garmentMesh.receiveShadow = true;
-  displayGroup.add(garmentMesh);
+  garmentGroup.name = 'GarmentBody';
+  // Position so shoulders hang directly beneath hanger crossbar
+  garmentGroup.position.set(0, 1.82, 0);
+  displayGroup.add(garmentGroup);
 
   // 3. Floating 3D Title/Price Badge Billboard
   const badgeTexture = createLabelBadgeTexture(product.title, product.subtitle, product.price_inr);
@@ -190,8 +129,8 @@ export function createGarmentDisplayMesh(item: ShowroomDisplayItem): THREE.Group
   displayGroup.add(haloMesh);
 
   // 5. Invisible Precision Raycast Hit Box
-  // Enables smooth, reliable mouse and touch clicks without missing thin geometry
-  const hitBoxGeo = new THREE.BoxGeometry(1.1, 1.4, 0.4);
+  // Enables smooth, reliable mouse and touch clicks without missing geometry
+  const hitBoxGeo = new THREE.BoxGeometry(1.15, 1.45, 0.45);
   const hitBoxMat = new THREE.MeshBasicMaterial({
     visible: false,
   });

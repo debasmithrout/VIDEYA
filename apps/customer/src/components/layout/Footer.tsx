@@ -3,23 +3,27 @@ import { VideyaLogo } from '@/components/common/VideyaLogo';
 
 export function Footer() {
   return (
-    <footer className="bg-[var(--bg-navy)] text-[var(--ink-ivory)] border-t border-[var(--border-navy)]">
+    <footer className="bg-[var(--color-deep-blue)] text-white border-t border-white/15">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10">
         {/* Brand Column */}
         <div className="lg:col-span-4 space-y-4">
           <Link to="/" className="inline-block" aria-label="VIDEYA Home">
             <VideyaLogo variant="footer" surface="dark" />
           </Link>
-          <p className="eyebrow-label text-[var(--accent-blue)]">THE STATE OF BEING READY</p>
-          <p className="text-xs text-[var(--ink-on-navy-muted)] max-w-sm leading-relaxed">
+          <div>
+            <span className="inline-block px-2.5 py-1 bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold tracking-[0.18em] uppercase rounded-sharp">
+              THE STATE OF BEING READY
+            </span>
+          </div>
+          <p className="text-xs text-[var(--color-ice-blue)] max-w-sm leading-relaxed">
             Minimalist luxury streetwear and contemporary tailoring engineered across London, Paris, and Mumbai in numbered architectural editions.
           </p>
         </div>
 
         {/* Collections Column */}
         <div className="lg:col-span-3 space-y-3">
-          <p className="eyebrow-label text-white">COLLECTIONS</p>
-          <ul className="space-y-2 text-xs text-[var(--ink-on-navy-muted)]">
+          <p className="eyebrow-label text-white font-semibold">COLLECTIONS</p>
+          <ul className="space-y-2 text-xs text-[var(--color-ice-blue)]">
             <li>
               <Link to="/collections/all" className="hover:text-white transition-colors">
                 All Products
@@ -55,8 +59,8 @@ export function Footer() {
 
         {/* Policies Column */}
         <div className="lg:col-span-3 space-y-3">
-          <p className="eyebrow-label text-white">CLIENT POLICIES</p>
-          <ul className="space-y-2 text-xs text-[var(--ink-on-navy-muted)]">
+          <p className="eyebrow-label text-white font-semibold">CLIENT POLICIES</p>
+          <ul className="space-y-2 text-xs text-[var(--color-ice-blue)]">
             <li>
               <Link to="/policies#shipping" className="hover:text-white transition-colors">
                 Shipping &amp; 24H Express Dispatch
@@ -82,25 +86,30 @@ export function Footer() {
 
         {/* Atelier Dispatch Column */}
         <div className="lg:col-span-2 space-y-3">
-          <p className="eyebrow-label text-white">DISPATCH &amp; PAY</p>
-          <p className="text-xs text-[var(--ink-on-navy-muted)] leading-relaxed">
+          <p className="eyebrow-label text-white font-semibold">DISPATCH &amp; PAY</p>
+          <p className="text-xs text-[var(--color-ice-blue)] leading-relaxed">
             Pan-India insured express courier via Shiprocket. Payments secured via Cashfree.
           </p>
           <div className="pt-2 flex flex-wrap gap-2">
-            <span className="px-2.5 py-1 border border-[var(--border-navy-strong)] text-[10px] font-mono uppercase tracking-[0.14em] text-[var(--ink-on-navy-muted)]">
+            <span className="px-2.5 py-1 border border-[var(--color-ice-blue)]/40 text-[10px] font-mono uppercase tracking-[0.14em] text-[var(--color-ice-blue)]">
               INR PRICING
             </span>
-            <span className="px-2.5 py-1 border border-[var(--border-navy-strong)] text-[10px] font-mono uppercase tracking-[0.14em] text-[var(--ink-on-navy-muted)]">
+            <span className="px-2.5 py-1 bg-[var(--color-fuchsia)] text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-white">
               READY 24H
             </span>
           </div>
         </div>
       </div>
 
-      <div className="bg-[var(--bg-black)] border-t border-[var(--border-navy)]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-[var(--ink-on-navy-muted)]">
+      <div className="border-t border-white/15 bg-[var(--color-deep-blue)]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-[var(--color-ice-blue)]">
           <span>© 2026 VIDEYA ATELIER. LONDON • PARIS • MUMBAI.</span>
-          <span>MIDNIGHT NAVY // IVORY // ELECTRIC BLUE</span>
+          <span className="flex items-center gap-2">
+            <span className="inline-block w-2 h-2 bg-[var(--color-ice-blue)]" />
+            <span className="inline-block w-2 h-2 bg-white/40 border border-white/40" />
+            <span className="inline-block w-2 h-2 bg-[var(--color-fuchsia)]" />
+            <span>ICE BLUE // DEEP BLUE // FUCHSIA</span>
+          </span>
         </div>
       </div>
     </footer>

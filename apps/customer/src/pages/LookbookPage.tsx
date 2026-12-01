@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { DealsPedestalStrip } from '@/components/home/DealsPedestalStrip';
 import { FlipWindowDeck } from '@/components/home/FlipWindowDeck';
+import { LookbookStudio } from '@/components/lookbook';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import {
   fetchDealsPedestal,
@@ -37,18 +38,21 @@ export function LookbookPage() {
   }, []);
 
   return (
-    <main className="bg-[var(--bg-navy)] text-[var(--ink-ivory)] min-h-screen">
-      <section className="py-14 sm:py-20 bg-architectural-grid border-b border-[var(--border-navy)]">
+    <main className="bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] min-h-screen">
+      {/* Interactive 3D Lookbook Studio */}
+      <LookbookStudio />
+
+      <section className="py-14 sm:py-20 bg-ivory-grid border-b border-[var(--border-subtle)]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
           <div className="max-w-2xl mb-12">
-            <p className="eyebrow-label text-[var(--accent-blue)]">
+            <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
               EDITORIAL ARCHIVE // AW26
             </p>
-            <h1 className="editorial-heading text-4xl sm:text-5xl lg:text-6xl font-bold text-white uppercase mt-2">
+            <h1 className="editorial-heading text-4xl sm:text-5xl lg:text-6xl font-bold text-[var(--color-deep-blue)] uppercase mt-2">
               Drop 04 Lookbook
             </h1>
-            <p className="text-sm text-[var(--ink-on-navy-muted)] mt-4 leading-relaxed">
-              Architectural silhouettes photographed in Midnight Navy, Deep Black, and Crisp Ivory. Explore fabric weights, drape geometry, and modular layering across tailoring and streetwear.
+            <p className="text-sm text-[var(--ink-secondary)] mt-4 leading-relaxed">
+              Architectural silhouettes photographed in natural studio lighting. Explore fabric weights, drape geometry, and modular layering across tailoring and streetwear.
             </p>
           </div>
 
@@ -58,14 +62,14 @@ export function LookbookPage() {
               return (
                 <article
                   key={item.id}
-                  className="bg-[var(--surface-navy)] border border-[var(--border-navy)] rounded-arch overflow-hidden flex flex-col"
+                  className="bg-white border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] rounded-arch overflow-hidden flex flex-col transition-colors"
                 >
-                  <div className="aspect-[4/5] bg-[var(--bg-black)] overflow-hidden">
+                  <Link to={`/products/${item.slug}`} className="aspect-[4/5] bg-[var(--color-ice-blue)]/40 overflow-hidden block">
                     <CloudinaryImage
-                      publicId={primary?.public_id ?? ''}
+                      publicId={`videya/lookbook/look-0${idx + 1}`}
                       alt={item.title}
                       transforms={{ width: 720, crop: 'fill', aspectRatio: '4:5' }}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
                       fallbackSpec={{
                         title: item.title,
                         code: `LOOK 0${idx + 1} // ${item.sku_prefix}`,
@@ -73,26 +77,28 @@ export function LookbookPage() {
                         silhouette: primary?.silhouette ?? 'blazer',
                       }}
                     />
-                  </div>
+                  </Link>
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div>
-                      <span className="eyebrow-label text-[var(--accent-blue)]">
+                      <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
                         LOOK 0{idx + 1} · {item.category}
                       </span>
-                      <h2 className="font-editorial text-xl font-semibold text-white mt-1">
-                        {item.title}
-                      </h2>
-                      <p className="text-xs text-[var(--ink-on-navy-muted)] mt-1.5 leading-relaxed">
+                      <Link to={`/products/${item.slug}`}>
+                        <h2 className="font-editorial text-xl font-bold text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] mt-1 transition-colors">
+                          {item.title}
+                        </h2>
+                      </Link>
+                      <p className="text-xs text-[var(--ink-muted)] mt-1.5 leading-relaxed">
                         {item.fabric_spec}
                       </p>
                     </div>
-                    <div className="pt-3 border-t border-[var(--border-navy)] flex items-center justify-between">
-                      <span className="font-mono text-sm font-semibold text-white">
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                      <span className="font-mono text-sm font-bold text-[var(--color-deep-blue)]">
                         {formatInr(item.price_inr)}
                       </span>
                       <Link
-                        to={`/collections/all?category=${item.category}`}
-                        className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.14em] text-[var(--accent-blue)] hover:text-white transition-colors"
+                        to={`/products/${item.slug}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-sharp transition-colors"
                       >
                         Inspect <ArrowRight className="w-3.5 h-3.5" />
                       </Link>

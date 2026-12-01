@@ -43,22 +43,22 @@ export function MobileFilterDrawer({
   return (
     <>
       {/* Sticky Mobile Bottom SORT | FILTER Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--bg-navy)] text-[var(--ink-ivory)] border-t border-[var(--border-navy-strong)] grid grid-cols-2 divide-x divide-[var(--border-navy)]">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--color-deep-blue)] text-white border-t border-white/20 grid grid-cols-2 divide-x divide-white/15">
         <button
           type="button"
           onClick={() => setSheet('sort')}
-          className="py-3.5 px-4 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] active:bg-[var(--surface-navy)]"
+          className="py-3.5 px-4 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] active:bg-[var(--color-fuchsia)]"
         >
-          <ArrowUpDown className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
+          <ArrowUpDown className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
           SORT
         </button>
 
         <button
           type="button"
           onClick={() => setSheet('filter')}
-          className="py-3.5 px-4 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] active:bg-[var(--surface-navy)]"
+          className="py-3.5 px-4 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] active:bg-[var(--color-fuchsia)]"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
           FILTER {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
         </button>
       </div>
@@ -67,20 +67,20 @@ export function MobileFilterDrawer({
       {sheet && (
         <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true">
           <div
-            className="fixed inset-0 bg-[var(--bg-black)]/65 backdrop-blur-xs"
+            className="fixed inset-0 bg-[var(--color-deep-blue)]/60 backdrop-blur-xs"
             onClick={() => setSheet(null)}
           />
 
-          <div className="relative z-10 bg-ivory max-h-[82vh] flex flex-col border-t border-[var(--border-strong)] rounded-t-arch">
-            <div className="px-5 py-4 bg-[var(--bg-navy)] text-white flex items-center justify-between">
-              <span className="font-mono text-xs uppercase tracking-[0.16em]">
+          <div className="relative z-10 bg-[var(--color-ice-blue)] max-h-[82vh] flex flex-col border-t border-[var(--border-strong)] rounded-t-arch">
+            <div className="px-5 py-4 bg-[var(--color-deep-blue)] text-white flex items-center justify-between">
+              <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em]">
                 {sheet === 'sort' ? 'SORT COLLECTION' : 'FILTER GARMENTS'}
               </span>
               <button
                 type="button"
                 onClick={() => setSheet(null)}
                 aria-label="Close drawer"
-                className="p-1 text-white"
+                className="p-1 text-white hover:text-[var(--color-ice-blue)]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -101,8 +101,8 @@ export function MobileFilterDrawer({
                         }}
                         className={`w-full text-left px-4 py-3 border font-mono text-xs uppercase tracking-[0.14em] rounded-arch ${
                           active
-                            ? 'bg-[var(--bg-navy)] border-[var(--bg-navy)] text-white font-semibold'
-                            : 'bg-white border-[var(--border-subtle)] text-[var(--ink-primary)]'
+                            ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold'
+                            : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)]'
                         }`}
                       >
                         {opt.label}
@@ -111,15 +111,17 @@ export function MobileFilterDrawer({
                   })}
                 </div>
               ) : (
-                <FilterControls
-                  facets={facets}
-                  filters={filters}
-                  onToggleCategory={onToggleCategory}
-                  onToggleSize={onToggleSize}
-                  onToggleColor={onToggleColor}
-                  onSelectPriceRange={onSelectPriceRange}
-                  onClearAll={onClearAll}
-                />
+                <div className="bg-white p-4 rounded-arch border border-[var(--border-subtle)]">
+                  <FilterControls
+                    facets={facets}
+                    filters={filters}
+                    onToggleCategory={onToggleCategory}
+                    onToggleSize={onToggleSize}
+                    onToggleColor={onToggleColor}
+                    onSelectPriceRange={onSelectPriceRange}
+                    onClearAll={onClearAll}
+                  />
+                </div>
               )}
             </div>
 
@@ -128,14 +130,14 @@ export function MobileFilterDrawer({
                 <button
                   type="button"
                   onClick={onClearAll}
-                  className="px-4 py-3 border border-[var(--border-strong)] font-mono text-xs uppercase tracking-[0.14em] rounded-arch"
+                  className="px-4 py-3 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch"
                 >
                   Clear All
                 </button>
                 <button
                   type="button"
                   onClick={() => setSheet(null)}
-                  className="flex-1 py-3 bg-[var(--accent-blue)] text-white font-mono text-xs uppercase tracking-[0.16em] rounded-arch"
+                  className="flex-1 py-3 bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch"
                 >
                   Apply Filters
                 </button>

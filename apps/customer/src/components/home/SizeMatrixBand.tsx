@@ -22,14 +22,14 @@ export function SizeMatrixBand({ selectedSize, onSelectSize }: SizeMatrixBandPro
   return (
     <section
       aria-labelledby="size-matrix-heading"
-      className="py-14 sm:py-16 bg-[var(--bg-navy)] text-[var(--ink-ivory)] bg-architectural-grid border-b border-[var(--border-navy)]"
+      className="py-14 sm:py-16 bg-[var(--color-deep-blue)] text-white bg-architectural-grid border-b border-white/15"
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Ruler className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
-              <span className="eyebrow-label text-[var(--accent-blue)]">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[var(--color-fuchsia)] text-white rounded-sharp mb-2.5">
+              <Ruler className="w-3.5 h-3.5" />
+              <span className="eyebrow-label text-white font-semibold">
                 PRECISION FIT MATRIX // XXS – XXXL
               </span>
             </div>
@@ -46,14 +46,14 @@ export function SizeMatrixBand({ selectedSize, onSelectSize }: SizeMatrixBandPro
               <button
                 type="button"
                 onClick={() => onSelectSize(undefined)}
-                className="px-3.5 py-2 border border-[var(--border-navy-strong)] text-xs font-mono uppercase tracking-[0.14em] text-[var(--ink-ivory)] hover:border-white transition-colors rounded-arch"
+                className="px-3.5 py-2 border border-white/40 text-xs font-mono uppercase tracking-[0.14em] text-white hover:bg-white hover:text-[var(--color-deep-blue)] transition-colors rounded-arch"
               >
                 Clear Size ({selectedSize})
               </button>
             )}
             <Link
               to={selectedSize ? `/collections/all?size=${selectedSize}` : '/collections/all'}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--accent-blue)] hover:bg-[var(--accent-blue-hover)] text-white font-mono text-xs uppercase tracking-[0.14em] transition-colors rounded-arch"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch"
             >
               {selectedSize ? `Open Size ${selectedSize} Catalog` : 'Full Size Catalog'}{' '}
               <ArrowRight className="w-3.5 h-3.5" />
@@ -73,16 +73,16 @@ export function SizeMatrixBand({ selectedSize, onSelectSize }: SizeMatrixBandPro
                 aria-pressed={isActive}
                 className={`group relative py-4 sm:py-5 px-2 border font-editorial text-lg sm:text-xl font-bold tracking-[0.06em] uppercase transition-all duration-200 rounded-arch ${
                   isActive
-                    ? 'bg-[var(--accent-blue)] border-[var(--accent-blue)] text-white shadow-[0_0_0_1px_#0047FF]'
-                    : 'bg-[var(--bg-black)]/80 border-[var(--border-navy-strong)] text-[var(--ink-ivory)] hover:border-[var(--accent-blue)] hover:bg-[var(--surface-navy)] hover:text-white'
+                    ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white shadow-sm'
+                    : 'bg-white/10 border-white/25 text-white hover:border-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)]'
                 }`}
               >
                 <span className="block">{size}</span>
                 <span
                   className={`block font-mono text-[9px] tracking-[0.14em] mt-1 ${
                     isActive
-                      ? 'text-white/90'
-                      : 'text-[var(--ink-on-navy-muted)] group-hover:text-[var(--accent-blue)]'
+                      ? 'text-white'
+                      : 'text-[var(--color-ice-blue)] group-hover:text-[var(--color-fuchsia)]'
                   }`}
                 >
                   {isActive ? 'ACTIVE' : 'FILTER'}

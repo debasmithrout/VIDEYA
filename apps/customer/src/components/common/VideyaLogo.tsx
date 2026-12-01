@@ -49,18 +49,18 @@ export function VideyaLogo({
   const wordmarkSrc = isDark ? '/videya-wordmark-ivory.png' : '/videya-wordmark.png';
 
   return (
-    <div className={`inline-flex items-center gap-2.5 sm:gap-3 ${className}`}>
+    <div className={`inline-flex items-center gap-2 sm:gap-3 ${className}`}>
       <img
         src={markSrc}
         alt=""
         aria-hidden="true"
-        className="block w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 select-none transition-transform duration-300 group-hover:scale-105"
+        className="block w-7 h-7 sm:w-9 sm:h-9 object-contain shrink-0 select-none transition-transform duration-300 group-hover:scale-105"
         decoding="async"
       />
       <img
         src={wordmarkSrc}
         alt="VIDEYA — London • Paris • Mumbai"
-        className="block h-7 sm:h-8 w-auto object-contain shrink-0 select-none"
+        className="block h-5 sm:h-8 w-auto object-contain shrink-0 select-none"
         decoding="async"
       />
     </div>

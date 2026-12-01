@@ -53,9 +53,13 @@ export function ProductListingBand({
   const viewAllUrl = viewAllQuery ? `/collections/all?${viewAllQuery}` : '/collections/all';
 
   return (
-    <section id="ready-catalog" aria-labelledby="product-listing-heading" className="bg-ivory">
-      {/* Secondary Feature Accent Strip */}
-      <div className="bg-[var(--accent-blue)] text-white border-b border-[var(--bg-navy)]">
+    <section
+      id="ready-catalog"
+      aria-labelledby="product-listing-heading"
+      className="bg-[var(--color-ice-blue)]"
+    >
+      {/* Secondary Feature Offer Strip (Fuchsia Energy Accent) */}
+      <div className="bg-[var(--color-fuchsia)] text-white border-b border-[var(--color-deep-blue)]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <Sparkles className="w-4 h-4 shrink-0" />
@@ -65,7 +69,7 @@ export function ProductListingBand({
           </div>
           <Link
             to="/collections/deals"
-            className="font-mono text-[11px] uppercase tracking-[0.16em] underline underline-offset-4 hover:text-[var(--bg-navy)] transition-colors shrink-0"
+            className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] underline underline-offset-4 hover:text-[var(--color-ice-blue)] transition-colors shrink-0"
           >
             EXPLORE ACTIVE DEALS →
           </Link>
@@ -77,12 +81,12 @@ export function ProductListingBand({
         {/* Heading + Sort Control */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
-            <p className="eyebrow-label text-[var(--accent-blue)]">
+            <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
               ENGINEERED GARMENTS // READY STATE
             </p>
             <h2
               id="product-listing-heading"
-              className="editorial-heading text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] uppercase mt-1"
+              className="editorial-heading text-3xl sm:text-4xl font-bold text-[var(--color-deep-blue)] uppercase mt-1"
             >
               Curated Collection Grid
             </h2>
@@ -93,7 +97,7 @@ export function ProductListingBand({
               <button
                 type="button"
                 onClick={onClearSize}
-                className="px-3 py-2 bg-[var(--bg-navy)] text-white font-mono text-xs uppercase tracking-[0.12em] rounded-arch hover:bg-[var(--accent-blue)] transition-colors"
+                className="px-3 py-2 bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch hover:bg-[var(--color-deep-blue)] transition-colors"
               >
                 Size: {selectedSize} ×
               </button>
@@ -102,7 +106,7 @@ export function ProductListingBand({
             <div className="flex items-center gap-2">
               <label
                 htmlFor="home-grid-sort"
-                className="eyebrow-label text-[var(--ink-muted)]"
+                className="eyebrow-label text-[var(--color-deep-blue)]"
               >
                 SORT BY
               </label>
@@ -110,7 +114,7 @@ export function ProductListingBand({
                 id="home-grid-sort"
                 value={sort}
                 onChange={(e) => onChangeSort(e.target.value as CatalogSortOption)}
-                className="px-3 py-2 bg-white border border-[var(--border-strong)] text-xs font-mono uppercase tracking-[0.1em] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-blue)] rounded-arch cursor-pointer"
+                className="px-3 py-2 bg-white border border-[var(--border-strong)] text-xs font-mono uppercase tracking-[0.1em] text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)] rounded-arch cursor-pointer"
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -122,7 +126,7 @@ export function ProductListingBand({
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
+        {/* Category Filter Tabs (Fuchsia active state) */}
         <div
           className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 border-b border-[var(--border-subtle)]"
           role="tablist"
@@ -139,8 +143,8 @@ export function ProductListingBand({
                 onClick={() => onSelectCategory(tab.value)}
                 className={`px-3.5 py-2 font-mono text-xs uppercase tracking-[0.14em] whitespace-nowrap border transition-colors rounded-arch ${
                   active
-                    ? 'bg-[var(--bg-navy)] border-[var(--bg-navy)] text-white font-semibold'
-                    : 'bg-white border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:border-[var(--accent-blue)] hover:text-[var(--ink-primary)]'
+                    ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold shadow-xs'
+                    : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)]'
                 }`}
               >
                 {tab.label}
@@ -161,7 +165,9 @@ export function ProductListingBand({
           </div>
         ) : products.length === 0 ? (
           <div className="py-16 px-6 text-center bg-white border border-[var(--border-subtle)] rounded-arch">
-            <p className="eyebrow-label text-[var(--accent-blue)]">NO SILHOUETTES MATCH</p>
+            <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
+              NO SILHOUETTES MATCH
+            </p>
             <p className="text-sm text-[var(--ink-secondary)] mt-2">
               No items matched the selected category and size combination.
             </p>
@@ -171,7 +177,7 @@ export function ProductListingBand({
                 onSelectCategory('all');
                 onClearSize();
               }}
-              className="mt-5 px-5 py-2.5 bg-[var(--bg-navy)] text-white font-mono text-xs uppercase tracking-[0.14em] hover:bg-[var(--accent-blue)] transition-colors rounded-arch"
+              className="mt-5 px-5 py-2.5 bg-[var(--color-deep-blue)] text-white font-mono text-xs uppercase tracking-[0.14em] hover:bg-[var(--color-fuchsia)] transition-colors rounded-arch"
             >
               Reset Grid Filters
             </button>
@@ -188,7 +194,7 @@ export function ProductListingBand({
         <div className="mt-10 flex justify-center">
           <Link
             to={viewAllUrl}
-            className="inline-flex items-center gap-2.5 px-8 py-4 bg-[var(--bg-navy)] hover:bg-[var(--accent-blue)] text-white font-mono text-xs uppercase tracking-[0.18em] transition-colors rounded-arch"
+            className="inline-flex items-center gap-2.5 px-8 py-4 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.18em] transition-colors rounded-arch shadow-sm"
           >
             View All Products ({products.length}) <ArrowRight className="w-4 h-4" />
           </Link>

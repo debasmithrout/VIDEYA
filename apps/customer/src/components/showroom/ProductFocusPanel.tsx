@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { ArrowLeft, Check, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { ArrowLeft, Check, ShoppingBag, Sparkles, X, Box, Eye } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { Garment360Viewer } from './Garment360Viewer';
 import { useStorefront } from '@/context/StorefrontContext';
 import { formatInr } from '@/services/catalogService';
 import type { GarmentSize } from '@/types/catalog';
@@ -15,6 +16,7 @@ export function ProductFocusPanel({ item, onClose }: ProductFocusPanelProps) {
   const product = item.product;
   const { addToCart } = useStorefront();
 
+  const [viewMode, setViewMode] = useState<'3d' | 'gallery'>('3d');
   const [selectedSize, setSelectedSize] = useState<GarmentSize>(
     product.available_sizes[0] ?? 'M'
   );
@@ -22,6 +24,11 @@ export function ProductFocusPanel({ item, onClose }: ProductFocusPanelProps) {
     product.available_colors[0]?.name ?? 'Midnight Navy'
   );
   const [addedAnimation, setAddedAnimation] = useState(false);
+
+  const selectedColorHex = useMemo(() => {
+    const match = product.available_colors.find((c) => c.name === selectedColor);
+    return match?.hex ?? '#07142F';
+  }, [product.available_colors, selectedColor]);
 
   const primaryImg = product.images.find((img) => img.is_primary) ?? product.images[0];
   const secondaryImg = product.images.find((img) => !img.is_primary) ?? primaryImg;
@@ -62,55 +69,92 @@ export function ProductFocusPanel({ item, onClose }: ProductFocusPanelProps) {
 
       {/* Main Inspection Body */}
       <div className="flex-1 overflow-y-auto p-6 space-y-6">
-        {/* Visual Frame & View Toggles */}
+        {/* View Mode Toggle: 3D Model vs 2D Gallery */}
         <div className="space-y-3">
-          <div className="relative aspect-[4/5] bg-[var(--bg-black)] rounded-arch overflow-hidden border border-[var(--border-navy)]">
-            <CloudinaryImage
-              publicId={activeImage?.public_id ?? ''}
-              alt={product.title}
-              transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
-              className="w-full h-full object-cover"
-              fallbackSpec={{
-                title: product.title,
-                code: product.sku_prefix,
-                tone: activeImage?.tone ?? 'navy',
-                silhouette: activeImage?.silhouette ?? 'blazer',
-                variant: activeImage?.variant ?? 'front',
-              }}
-            />
-
-            <div className="absolute top-2.5 left-2.5 px-2 py-0.5 bg-[var(--bg-black)]/80 text-[var(--accent-blue)] border border-[var(--border-navy)] font-mono text-[9px] uppercase tracking-[0.16em]">
-              SHOWROOM POSITION // {item.zone}
-            </div>
-          </div>
-
-          {/* Front / Detail Angle Selectors */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 p-1 bg-[var(--bg-black)] border border-[var(--border-navy)] rounded-sharp">
             <button
               type="button"
-              onClick={() => setActiveImage(primaryImg)}
-              className={`flex-1 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] border transition-colors rounded-sharp ${
-                activeImage?.id === primaryImg?.id
-                  ? 'bg-[var(--accent-blue)] border-[var(--accent-blue)] text-white'
-                  : 'bg-[var(--bg-navy)] border-[var(--border-navy)] text-[var(--ink-on-navy-muted)] hover:text-white'
+              onClick={() => setViewMode('3d')}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors rounded-sharp ${
+                viewMode === '3d'
+                  ? 'bg-[var(--accent-blue)] text-white font-semibold shadow-sm'
+                  : 'text-[var(--ink-on-navy-muted)] hover:text-white'
               }`}
             >
-              Front Angle
+              <Box className="w-3 h-3" />
+              360° 3D Model
             </button>
-            {secondaryImg && (
-              <button
-                type="button"
-                onClick={() => setActiveImage(secondaryImg)}
-                className={`flex-1 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] border transition-colors rounded-sharp ${
-                  activeImage?.id === secondaryImg?.id
-                    ? 'bg-[var(--accent-blue)] border-[var(--accent-blue)] text-white'
-                    : 'bg-[var(--bg-navy)] border-[var(--border-navy)] text-[var(--ink-on-navy-muted)] hover:text-white'
-                }`}
-              >
-                Detail Construction
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setViewMode('gallery')}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors rounded-sharp ${
+                viewMode === 'gallery'
+                  ? 'bg-[var(--accent-blue)] text-white font-semibold shadow-sm'
+                  : 'text-[var(--ink-on-navy-muted)] hover:text-white'
+              }`}
+            >
+              <Eye className="w-3 h-3" />
+              Editorial Gallery
+            </button>
           </div>
+
+          {/* Active Visual Mode Viewer */}
+          {viewMode === '3d' ? (
+            <Garment360Viewer
+              product={product}
+              selectedColorHex={selectedColorHex}
+            />
+          ) : (
+            <div className="space-y-2">
+              <div className="relative aspect-[4/5] bg-[var(--bg-black)] rounded-arch overflow-hidden border border-[var(--border-navy)]">
+                <CloudinaryImage
+                  publicId={activeImage?.public_id ?? ''}
+                  alt={product.title}
+                  transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
+                  className="w-full h-full object-cover"
+                  fallbackSpec={{
+                    title: product.title,
+                    code: product.sku_prefix,
+                    tone: activeImage?.tone ?? 'navy',
+                    silhouette: activeImage?.silhouette ?? 'blazer',
+                    variant: activeImage?.variant ?? 'front',
+                  }}
+                />
+
+                <div className="absolute top-2.5 left-2.5 px-2 py-0.5 bg-[var(--bg-black)]/80 text-[var(--accent-blue)] border border-[var(--border-navy)] font-mono text-[9px] uppercase tracking-[0.16em]">
+                  SHOWROOM POSITION // {item.zone}
+                </div>
+              </div>
+
+              {/* Front / Detail Angle Selectors */}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveImage(primaryImg)}
+                  className={`flex-1 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] border transition-colors rounded-sharp ${
+                    activeImage?.id === primaryImg?.id
+                      ? 'bg-[var(--accent-blue)] border-[var(--accent-blue)] text-white'
+                      : 'bg-[var(--bg-navy)] border-[var(--border-navy)] text-[var(--ink-on-navy-muted)] hover:text-white'
+                  }`}
+                >
+                  Front Angle
+                </button>
+                {secondaryImg && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveImage(secondaryImg)}
+                    className={`flex-1 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] border transition-colors rounded-sharp ${
+                      activeImage?.id === secondaryImg?.id
+                        ? 'bg-[var(--accent-blue)] border-[var(--accent-blue)] text-white'
+                        : 'bg-[var(--bg-navy)] border-[var(--border-navy)] text-[var(--ink-on-navy-muted)] hover:text-white'
+                    }`}
+                  >
+                    Detail Construction
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Product Identity & Price */}

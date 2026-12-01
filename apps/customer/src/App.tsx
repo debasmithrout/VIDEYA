@@ -8,6 +8,7 @@ import { CollectionPage } from '@/pages/CollectionPage';
 import { HomePage } from '@/pages/HomePage';
 import { LookbookPage } from '@/pages/LookbookPage';
 import { PoliciesPage } from '@/pages/PoliciesPage';
+import { ProductDetailPage } from '@/pages/ProductDetailPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -57,6 +58,7 @@ export function App() {
                 element={<CollectionPage collectionKey="winterwear" />}
               />
               <Route path="/lookbook" element={<LookbookPage />} />
+              <Route path="/products/:slug" element={<ProductDetailPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

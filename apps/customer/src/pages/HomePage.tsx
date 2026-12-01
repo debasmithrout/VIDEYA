@@ -6,7 +6,7 @@ import { HeroBannerBand } from '@/components/home/HeroBannerBand';
 import { ProductListingBand } from '@/components/home/ProductListingBand';
 import { SizeMatrixBand } from '@/components/home/SizeMatrixBand';
 import { ValueStripBand } from '@/components/home/ValueStripBand';
-import { ShowroomCanvas } from '@/components/showroom/ShowroomCanvas';
+import { LookbookStudio } from '@/components/lookbook';
 import {
   fetchCatalogProducts,
   fetchDealsPedestal,
@@ -78,31 +78,16 @@ export function HomePage() {
 
   return (
     <main>
-      {/* Band 2: Full-Width Hero / Lookbook Banner */}
+      {/* Band 1: Full-Width Campaign Hero Banner */}
       <HeroBannerBand />
 
-      {/* Band 2.5: Interactive 3D Showroom Rotunda */}
-      <section aria-label="3D Interactive Digital Showroom" className="relative bg-[#030711]">
-        <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10">
-          <div>
-            <p className="font-mono text-[10px] tracking-[0.25em] text-[#0047FF] uppercase">
-              Immersive Spatial Experience
-            </p>
-            <h2 className="font-serif text-lg tracking-wide text-[#F8F7F4]">
-              ATELIER ROTUNDA // 3D SHOWROOM
-            </h2>
-          </div>
-          <p className="font-mono text-[11px] text-white/50 tracking-wider">
-            LONDON • PARIS • MUMBAI // ARCHITECTURAL SHOWROOM
-          </p>
-        </div>
-        <ShowroomCanvas />
-      </section>
-
-      {/* Band 3: Dark Editorial / Craftsmanship Value Strip */}
+      {/* Band 2: Architectural Value Strip & Craftsmanship Guarantees (Crisp Ivory) */}
       <ValueStripBand />
 
-      {/* Band 4: 4-Card 3D Winterwear & Live Deals Showcase (Tilt + 180deg Spec Flip) */}
+      {/* Band 3: The Lookbook Studio — Discover The Complete Look (Interactive Editorial Fashion Lookbook) */}
+      <LookbookStudio />
+
+      {/* Band 4: 4-Card 3D Winterwear & Live Deals Showcase (Tilt + 180deg Spec Flip - Crisp Ivory) */}
       <DealsPedestalStrip deals={deals} loading={loadingDeals} />
 
       {/* Band 5: Interactive 3D Sequential Flip Window Deck */}

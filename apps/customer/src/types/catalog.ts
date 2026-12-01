@@ -59,6 +59,17 @@ export interface ProductVariant {
   price_override_inr: number | null;
 }
 
+export interface Product3DAssetSpec {
+  model3DUrl?: string | null;
+  modelFormat?: 'glb' | 'gltf' | 'procedural-prototype';
+  productFrontImage?: string;
+  productBackImage?: string;
+  productGallery?: string[];
+  productVideo?: string;
+  fabricType?: string;
+  materialPreset?: 'cotton' | 'denim' | 'fleece' | 'wool' | 'leather-like' | 'nylon';
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -78,6 +89,34 @@ export interface Product {
   variants: ProductVariant[];
   available_sizes: GarmentSize[];
   available_colors: ProductColorOption[];
+  assets3d?: Product3DAssetSpec;
+}
+
+/**
+ * Adapter converting a standard catalog product into 3D asset metadata
+ */
+export function adaptProductTo3DAssets(product: Product): Product3DAssetSpec {
+  if (product.assets3d) {
+    return product.assets3d;
+  }
+
+  const primaryImg = product.images.find((img) => img.is_primary) ?? product.images[0];
+  const secondaryImg = product.images.find((img) => !img.is_primary);
+
+  return {
+    model3DUrl: null,
+    modelFormat: 'procedural-prototype',
+    productFrontImage: primaryImg?.public_id,
+    productBackImage: secondaryImg?.public_id,
+    productGallery: product.images.map((img) => img.public_id),
+    fabricType: product.fabric_spec,
+    materialPreset:
+      product.category === 'outerwear'
+        ? 'nylon'
+        : product.category === 'knitwear' || product.category === 'tailoring'
+          ? 'wool'
+          : 'cotton',
+  };
 }
 
 export interface DealOffer {

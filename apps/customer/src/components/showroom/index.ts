@@ -11,3 +11,9 @@ export * from './ShowroomEnvironment';
 export * from './ShowroomFloor';
 export * from './ShowroomWalls';
 export * from './ShowroomGarmentDisplay';
+export * from './GarmentMaterialManager';
+export * from './GarmentGeometryFactory';
+export * from './GarmentAssetRegistry';
+export * from './GarmentModelLoader';
+export * from './Garment360Viewer';
+

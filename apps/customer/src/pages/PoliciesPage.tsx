@@ -30,16 +30,16 @@ const POLICY_SECTIONS = [
 
 export function PoliciesPage() {
   return (
-    <main className="min-h-screen bg-ivory py-14 sm:py-20">
+    <main className="min-h-screen bg-[var(--color-ice-blue)] py-14 sm:py-20">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-10 space-y-8">
         <div>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-[var(--accent-blue)] hover:underline"
+            className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Back to Storefront
           </Link>
-          <h1 className="editorial-heading text-3xl sm:text-5xl font-bold text-[var(--ink-primary)] uppercase mt-4">
+          <h1 className="editorial-heading text-3xl sm:text-5xl font-bold text-[var(--color-deep-blue)] uppercase mt-4">
             VIDEYA Client Policies
           </h1>
         </div>
@@ -51,8 +51,8 @@ export function PoliciesPage() {
               id={sec.id}
               className="p-6 sm:p-8 bg-white border border-[var(--border-subtle)] rounded-arch space-y-2"
             >
-              <span className="eyebrow-label text-[var(--accent-blue)]">{sec.code}</span>
-              <h2 className="font-editorial text-xl font-bold text-[var(--ink-primary)]">
+              <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">{sec.code}</span>
+              <h2 className="font-editorial text-xl font-bold text-[var(--color-deep-blue)]">
                 {sec.title}
               </h2>
               <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">

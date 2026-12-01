@@ -1,35 +1,50 @@
 :root {
-  /* VIDEYA Surface & Brand Palette */
-  --bg-ivory: #F8F7F4;
-  --bg-white: #FFFFFF;
-  --bg-navy: #050B1A;
-  --surface-navy: #07142F;
-  --bg-black: #030711;
+  /* ── VIDEYA Core Three-Color Design Tokens ── */
+  --color-ice-blue: #D8E2EB;
+  --color-deep-blue: #134371;
+  --color-fuchsia: #DB0D75;
+  --color-white: #FFFFFF;
 
-  /* Accent Tokens */
-  --accent-blue: #0047FF;
-  --accent-blue-hover: #0039CC;
-  --accent-blue-soft: rgba(0, 71, 255, 0.12);
+  /* ── Surface Semantic Tokens (60% Ice Blue & White, 30% Deep Blue) ── */
+  --surface-primary: var(--color-ice-blue);
+  --surface-white: var(--color-white);
+  --surface-ice-soft: rgba(216, 226, 235, 0.45);
+  --surface-deep: var(--color-deep-blue);
 
-  /* Ink / Typography Colors */
-  --ink-primary: #050B1A;
-  --ink-secondary: #2C354A;
-  --ink-muted: #647087;
-  --ink-ivory: #F8F7F4;
-  --ink-white: #FFFFFF;
-  --ink-on-navy-muted: rgba(248, 247, 244, 0.68);
+  /* Backward-compatible semantic aliases mapped strictly to the 3-color palette */
+  --bg-ivory: var(--color-ice-blue);
+  --bg-white: var(--color-white);
+  --bg-navy: var(--color-deep-blue);
+  --surface-navy: var(--color-deep-blue);
+  --bg-black: var(--color-deep-blue);
 
-  /* Architectural Borders */
-  --border-subtle: rgba(5, 11, 26, 0.12);
-  --border-strong: rgba(5, 11, 26, 0.26);
-  --border-navy: rgba(248, 247, 244, 0.14);
-  --border-navy-strong: rgba(248, 247, 244, 0.3);
+  /* ── Action & Highlight Semantic Tokens (10% Fuchsia Pink) ── */
+  --action-primary: var(--color-fuchsia);
+  --action-secondary: var(--color-deep-blue);
+  --accent-blue: var(--color-fuchsia);
+  --accent-blue-hover: rgba(219, 13, 117, 0.88);
+  --accent-blue-soft: rgba(219, 13, 117, 0.12);
 
-  /* Architectural Edge Radii (0px - 2px strictly) */
+  /* ── Ink / Typography Colors ── */
+  --ink-primary: var(--color-deep-blue);
+  --ink-secondary: rgba(19, 67, 113, 0.84);
+  --ink-muted: rgba(19, 67, 113, 0.66);
+  --ink-ivory: var(--color-ice-blue);
+  --ink-white: var(--color-white);
+  --ink-on-navy-muted: rgba(216, 226, 235, 0.82);
+
+  /* ── Architectural Borders ── */
+  --border-subtle: rgba(19, 67, 113, 0.16);
+  --border-strong: rgba(19, 67, 113, 0.34);
+  --border-navy: rgba(216, 226, 235, 0.22);
+  --border-navy-strong: rgba(216, 226, 235, 0.42);
+  --border-fuchsia: var(--color-fuchsia);
+
+  /* ── Architectural Edge Radii (0px - 2px strictly) ── */
   --radius-sharp: 0px;
   --radius-arch: 2px;
 
-  /* Typography & Tracking */
+  /* ── Typography & Tracking ── */
   --font-editorial: 'Space Grotesk', system-ui, -apple-system, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
@@ -39,11 +54,11 @@
   --tracking-eyebrow: 0.18em;
   --tracking-mono: 0.08em;
 
-  /* Elevation & 3D Pedestal Shadows */
-  --shadow-pedestal: 0 24px 48px -16px rgba(3, 7, 17, 0.45), 0 8px 18px -6px rgba(5, 11, 26, 0.25);
-  --shadow-card-hover: 0 18px 34px -14px rgba(5, 11, 26, 0.22);
-  --shadow-deck: 0 32px 64px -20px rgba(3, 7, 17, 0.65);
+  /* ── Elevation & 3D Pedestal Shadows (tinted strictly with Deep Blue) ── */
+  --shadow-pedestal: 0 24px 48px -16px rgba(19, 67, 113, 0.32), 0 8px 18px -6px rgba(19, 67, 113, 0.18);
+  --shadow-card-hover: 0 18px 34px -14px rgba(19, 67, 113, 0.22);
+  --shadow-deck: 0 32px 64px -20px rgba(19, 67, 113, 0.42);
 
-  /* Motion Curves */
+  /* ── Motion Curves ── */
   --ease-architectural: cubic-bezier(0.22, 1, 0.36, 1);
 }

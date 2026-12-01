@@ -6,91 +6,112 @@ export function HeroBannerBand() {
   return (
     <section
       aria-label="VIDEYA Drop 04 Campaign Hero"
-      className="relative w-full bg-[var(--bg-navy)] text-[var(--ink-ivory)] bg-architectural-grid border-b border-[var(--border-navy)] overflow-hidden"
+      className="relative w-full bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] bg-ivory-grid border-b border-[var(--border-subtle)] overflow-hidden"
     >
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-28">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Editorial Campaign Block */}
           <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2.5 px-3 py-1.5 bg-[var(--surface-navy)] border border-[var(--border-navy-strong)] rounded-arch">
-              <span className="w-1.5 h-1.5 bg-[var(--accent-blue)]" />
-              <span className="eyebrow-label text-[var(--ink-ivory)]">
+            <div className="inline-flex items-center gap-2.5 px-3 py-1.5 bg-white border border-[var(--border-subtle)] rounded-arch shadow-2xs">
+              <span className="w-2 h-2 bg-[var(--color-fuchsia)]" />
+              <span className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
                 LONDON • PARIS • MUMBAI // DROP 04
               </span>
             </div>
 
-            <h1 className="editorial-heading text-4xl sm:text-6xl lg:text-7xl font-bold text-white uppercase">
+            <h1 className="editorial-heading text-4xl sm:text-6xl lg:text-7xl font-bold text-[var(--color-deep-blue)] uppercase">
               The State of{' '}
-              <span className="text-[var(--ink-ivory)] block sm:inline">Being Ready.</span>
+              <span className="text-[var(--color-deep-blue)] block sm:inline">Being Ready.</span>
             </h1>
 
-            <p className="text-sm sm:text-base text-[var(--ink-on-navy-muted)] max-w-xl leading-relaxed">
+            <p className="text-sm sm:text-base text-[var(--ink-secondary)] max-w-xl leading-relaxed">
               Minimalist luxury streetwear and contemporary tailoring engineered for continuous transit. Japanese wool-blends, sealed storm gabardine, and 520GSM organic interlock in architectural cuts.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3.5 pt-2">
               <Link
                 to="/collections/all"
-                className="inline-flex items-center justify-center gap-2.5 px-7 py-4 bg-[var(--accent-blue)] hover:bg-[var(--accent-blue-hover)] text-white font-mono text-xs uppercase tracking-[0.18em] transition-colors rounded-arch"
+                className="inline-flex items-center justify-center gap-2.5 px-7 py-4 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.18em] transition-colors rounded-arch shadow-sm"
               >
                 Explore Drop 04 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 to="/men-all-products"
-                className="inline-flex items-center justify-center gap-2.5 px-7 py-4 border border-[var(--border-navy-strong)] hover:border-white text-[var(--ink-ivory)] font-mono text-xs uppercase tracking-[0.18em] transition-colors rounded-arch"
+                className="inline-flex items-center justify-center gap-2.5 px-7 py-4 bg-transparent border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.18em] transition-colors rounded-arch"
               >
                 Shop Men&apos;s Archive
               </Link>
             </div>
           </div>
 
-          {/* Right Lookbook Visual Split */}
+          {/* Right Lookbook Visual Split (Clean natural photography, zero color wash) */}
           <div className="lg:col-span-5">
-            <div className="relative p-3 sm:p-4 bg-[var(--surface-navy)] border border-[var(--border-navy-strong)] rounded-arch deck-elevation">
+            <div className="relative p-3 sm:p-4 bg-white border border-[var(--border-subtle)] rounded-arch pedestal-elevation">
               <div className="grid grid-cols-2 gap-3">
                 <Link
                   to="/collections/tailoring"
-                  className="group aspect-[4/5] bg-[var(--bg-black)] overflow-hidden border border-[var(--border-navy)] block"
+                  className="group flex flex-col bg-white border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] rounded-arch overflow-hidden transition-colors"
                 >
-                  <CloudinaryImage
-                    publicId="videya/hero/vdy-01-kuro-editorial"
-                    alt="VIDEYA Kuro Architectural Blazer"
-                    loading="eager"
-                    transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    fallbackSpec={{
-                      title: 'KURO BLAZER',
-                      code: 'VDY-TL-01',
-                      tone: 'navy',
-                      silhouette: 'blazer',
-                    }}
-                  />
+                  <div className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/40 overflow-hidden">
+                    <CloudinaryImage
+                      publicId="videya/hero/vdy-01-kuro-editorial"
+                      alt="VIDEYA Kuro Architectural Blazer"
+                      loading="eager"
+                      transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      fallbackSpec={{
+                        title: 'KURO BLAZER',
+                        code: 'VDY-TL-01',
+                        tone: 'navy',
+                        silhouette: 'blazer',
+                      }}
+                    />
+                  </div>
+                  <div className="p-2.5 sm:p-3 bg-white border-t border-[var(--border-subtle)]">
+                    <span className="font-mono text-[9px] text-[var(--color-fuchsia)] font-semibold tracking-[0.18em] uppercase block">
+                      TAILORING // 01
+                    </span>
+                    <p className="font-editorial text-xs font-bold text-[var(--color-deep-blue)] mt-0.5">
+                      Kuro Wool Blazer
+                    </p>
+                  </div>
                 </Link>
+
                 <Link
                   to="/collections/streetwear"
-                  className="group aspect-[4/5] bg-ivory overflow-hidden border border-[var(--border-navy)] translate-y-4 block"
+                  className="group flex flex-col bg-white border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] rounded-arch translate-y-3 overflow-hidden transition-colors"
                 >
-                  <CloudinaryImage
-                    publicId="videya/hero/vdy-04-cobalt-overshirt"
-                    alt="VIDEYA Cobalt Box-Cut Overshirt"
-                    loading="eager"
-                    transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    fallbackSpec={{
-                      title: 'COBALT OVERSHIRT',
-                      code: 'VDY-SW-04',
-                      tone: 'ivory',
-                      silhouette: 'overshirt',
-                    }}
-                  />
+                  <div className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/40 overflow-hidden">
+                    <CloudinaryImage
+                      publicId="videya/hero/vdy-04-cobalt-overshirt"
+                      alt="VIDEYA Cobalt Box-Cut Overshirt"
+                      loading="eager"
+                      transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      fallbackSpec={{
+                        title: 'COBALT OVERSHIRT',
+                        code: 'VDY-SW-04',
+                        tone: 'ivory',
+                        silhouette: 'overshirt',
+                      }}
+                    />
+                  </div>
+                  <div className="p-2.5 sm:p-3 bg-white border-t border-[var(--border-subtle)]">
+                    <span className="font-mono text-[9px] text-[var(--color-fuchsia)] font-semibold tracking-[0.18em] uppercase block">
+                      STREETWEAR // 04
+                    </span>
+                    <p className="font-editorial text-xs font-bold text-[var(--color-deep-blue)] mt-0.5">
+                      Cobalt Box Overshirt
+                    </p>
+                  </div>
                 </Link>
               </div>
 
-              <div className="mt-7 pt-3 border-t border-[var(--border-navy)] flex items-center justify-between text-[11px] font-mono text-[var(--ink-on-navy-muted)] uppercase">
-                <span>MIDNIGHT NAVY · IVORY · OBSIDIAN</span>
+              <div className="mt-6 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-[11px] font-mono text-[var(--ink-muted)] uppercase">
+                <span>AW26 // CAMPAIGN EDITION</span>
                 <Link
                   to="/lookbook"
-                  className="text-white hover:text-[var(--accent-blue)] transition-colors"
+                  className="text-[var(--color-fuchsia)] hover:text-[var(--color-deep-blue)] font-semibold transition-colors"
                 >
                   VIEW LOOKBOOK →
                 </Link>
