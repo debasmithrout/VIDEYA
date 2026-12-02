@@ -8,8 +8,8 @@ interface VideyaLogoProps {
 }
 
 /**
- * Official VIDEYA brand mark component rendering the feather-and-V emblem,
- * flared serif wordmark, and LONDON • PARIS • MUMBAI mark across light and dark surfaces.
+ * Official VIDEYA brand mark component rendering the feather-and-V emblem
+ * and flared serif wordmark across light and dark surfaces.
  */
 export function VideyaLogo({
   variant = 'header',
@@ -36,7 +36,7 @@ export function VideyaLogo({
       <div className={`inline-flex flex-col items-start ${className}`}>
         <img
           src={fullLogoSrc}
-          alt="VIDEYA — London • Paris • Mumbai"
+          alt="VIDEYA"
           className="block w-36 sm:w-44 h-auto object-contain select-none"
           decoding="async"
         />
@@ -44,7 +44,7 @@ export function VideyaLogo({
     );
   }
 
-  // Header horizontal architectural lockup: official feather-V mark + official VIDEYA & cities wordmark
+  // Header horizontal architectural lockup: official feather-V mark + official VIDEYA wordmark
   const markSrc = isDark ? '/videya-mark-ivory.png' : '/videya-mark.png';
   const wordmarkSrc = isDark ? '/videya-wordmark-ivory.png' : '/videya-wordmark.png';
 
@@ -59,8 +59,8 @@ export function VideyaLogo({
       />
       <img
         src={wordmarkSrc}
-        alt="VIDEYA — London • Paris • Mumbai"
-        className="block h-5 sm:h-8 w-auto object-contain shrink-0 select-none"
+        alt="VIDEYA"
+        className="block h-5 sm:h-7 w-auto object-contain shrink-0 select-none"
         decoding="async"
       />
     </div>

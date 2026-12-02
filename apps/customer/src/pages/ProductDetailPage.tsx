@@ -86,7 +86,7 @@ export function ProductDetailPage() {
             Garment Not Found
           </h1>
           <p className="text-sm text-[var(--ink-secondary)] mt-3">
-            The requested Drop 04 silhouette could not be located in the active catalog.
+            The requested silhouette could not be located in the active catalog.
           </p>
           <Link
             to="/collections/all"
@@ -431,7 +431,7 @@ export function ProductDetailPage() {
                 PAIR WITH THIS SILHOUETTE
               </p>
               <h2 className="editorial-heading text-2xl sm:text-3xl font-bold text-[var(--color-deep-blue)] uppercase mt-1">
-                Complementary Drop 04 Pieces
+                Complementary Collection Pieces
               </h2>
             </div>
             <Link

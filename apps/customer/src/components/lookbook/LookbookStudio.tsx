@@ -115,7 +115,7 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
             <div className="inline-flex items-center gap-2 mb-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
               <span className="font-mono text-[10px] tracking-[0.2em] text-[var(--color-deep-blue)] uppercase font-semibold">
-                VIDEYA RUNWAY // DROP 04
+                VIDEYA RUNWAY
               </span>
             </div>
 

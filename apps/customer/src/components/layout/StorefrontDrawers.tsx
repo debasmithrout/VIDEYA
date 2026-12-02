@@ -67,7 +67,7 @@ export function StorefrontDrawers() {
                 <div className="py-16 text-center bg-white border border-dashed border-[var(--border-strong)] p-6 rounded-arch">
                   <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">BAG IS EMPTY</p>
                   <p className="text-sm text-[var(--ink-secondary)] mt-2">
-                    Explore Drop 04 tailoring and heavyweight streetwear silhouettes.
+                    Explore tailoring and heavyweight streetwear silhouettes.
                   </p>
                   <Link
                     to="/collections/all"
@@ -267,7 +267,7 @@ export function StorefrontDrawers() {
                 Sign in for Early Drop Access
               </h3>
               <p className="text-xs text-[var(--color-ice-blue)] mt-2 leading-relaxed">
-                Track Shiprocket dispatches, unlock Drop 04 archive pricing, and sync your saved silhouettes across devices.
+                Track Shiprocket dispatches, unlock archive member pricing, and sync your saved silhouettes across devices.
               </p>
             </div>
 

@@ -24,7 +24,7 @@ const POLICY_SECTIONS = [
     id: 'terms',
     code: '04 // TERMS',
     title: 'Terms of Service',
-    body: 'All Drop 04 garments are produced in numbered atelier runs and priced in Indian Rupees (INR), inclusive of applicable GST.',
+    body: 'All collection garments are produced in numbered atelier runs and priced in Indian Rupees (INR), inclusive of applicable GST.',
   },
 ];
 

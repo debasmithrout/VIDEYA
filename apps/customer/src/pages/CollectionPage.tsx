@@ -45,14 +45,14 @@ const SORT_OPTIONS: Array<{ value: CatalogSortOption; label: string }> = [
 const COLLECTION_TITLES: Record<string, { title: string; subtitle: string }> = {
   all: {
     title: 'All Garments',
-    subtitle: 'Full Drop 04 archive — contemporary tailoring, outerwear, dresses & minimalist streetwear.',
+    subtitle: 'Full seasonal archive — contemporary tailoring, outerwear, dresses & minimalist streetwear.',
   },
   men: {
     title: 'Men — All Products',
     subtitle: 'Engineered suiting, heavyweight interlock streetwear, and technical transit outerwear.',
   },
   'new-drops': {
-    title: 'New Drops // 04',
+    title: 'New Drops',
     subtitle: 'Latest seasonal releases engineered in Japanese wool, sealed gabardine, and Supima cotton.',
   },
   tailoring: {
@@ -68,7 +68,7 @@ const COLLECTION_TITLES: Record<string, { title: string; subtitle: string }> = {
     subtitle: 'Member privileges and limited release pricing across active VIDEYA capsules.',
   },
   winterwear: {
-    title: 'Winterwear Archive // Drop 04',
+    title: 'Winterwear Archive',
     subtitle: '420–560 GSM insulated jackets, 520GSM heavy interlock hoodies & 5–12 gauge merino sweaters.',
   },
 };

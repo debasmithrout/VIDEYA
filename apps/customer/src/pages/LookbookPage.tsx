@@ -49,7 +49,7 @@ export function LookbookPage() {
               EDITORIAL ARCHIVE // AW26
             </p>
             <h1 className="editorial-heading text-4xl sm:text-5xl lg:text-6xl font-bold text-[var(--color-deep-blue)] uppercase mt-2">
-              Drop 04 Lookbook
+              Editorial Lookbook
             </h1>
             <p className="text-sm text-[var(--ink-secondary)] mt-4 leading-relaxed">
               Architectural silhouettes photographed in natural studio lighting. Explore fabric weights, drape geometry, and modular layering across tailoring and streetwear.

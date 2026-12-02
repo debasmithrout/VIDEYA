@@ -38,16 +38,23 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)]">
-      {/* Top Announcement Strip (Deep Blue with Fuchsia Pulse) */}
-      <div className="bg-[var(--color-deep-blue)] text-white border-b border-white/15">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-8 flex items-center justify-between text-[11px] font-mono tracking-[0.18em] uppercase">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-block w-2 h-2 bg-[var(--color-fuchsia)]" />
-            <span className="font-medium text-white">THE STATE OF BEING READY</span>
+      {/* Top Promotional Sale Banner */}
+      <div className="bg-gradient-to-r from-[#134371] via-[#1B5EA0] to-[#134371] text-white border-b-2 border-[var(--color-fuchsia)]">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-1.5 min-h-[36px] flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[10px] sm:text-[11px] font-mono tracking-[0.14em] uppercase">
+          <div className="flex items-center justify-center gap-2 sm:gap-2.5 text-center">
+            <span className="px-2 py-0.5 bg-[var(--color-fuchsia)] text-white font-bold tracking-[0.14em] rounded-sharp shrink-0">
+              LIMITED TIME OFFER
+            </span>
+            <span className="font-semibold text-white">
+              UP TO 30% OFF SELECTED STYLES
+            </span>
           </div>
-          <span className="hidden sm:inline text-[var(--color-ice-blue)]">
-            DROP 04 ARCHIVE · COMPLIMENTARY EXPRESS DISPATCH OVER ₹9,999
-          </span>
+          <Link
+            to="/collections/deals"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[var(--color-fuchsia)] hover:bg-white text-white hover:text-[var(--color-deep-blue)] font-bold tracking-[0.14em] rounded-sharp transition-colors shrink-0"
+          >
+            SHOP NOW →
+          </Link>
         </div>
       </div>
 
@@ -68,7 +75,7 @@ export function Navbar() {
           <Link
             to="/"
             className="flex items-center group"
-            aria-label="VIDEYA — London • Paris • Mumbai Home"
+            aria-label="VIDEYA Home"
           >
             <VideyaLogo variant="header" surface="light" />
           </Link>
@@ -195,9 +202,6 @@ export function Navbar() {
         >
           <div className="flex items-center justify-between pb-3 mb-2 border-b border-[var(--border-subtle)]">
             <VideyaLogo variant="header" surface="light" />
-            <span className="px-2 py-0.5 bg-[var(--color-deep-blue)] text-white font-mono text-[9px] uppercase tracking-[0.14em] rounded-sharp">
-              DROP 04
-            </span>
           </div>
           {PRIMARY_NAV_ITEMS.map((item) => (
             <NavLink

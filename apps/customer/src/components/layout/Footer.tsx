@@ -16,7 +16,7 @@ export function Footer() {
             </span>
           </div>
           <p className="text-xs text-[var(--color-ice-blue)] max-w-sm leading-relaxed">
-            Minimalist luxury streetwear and contemporary tailoring engineered across London, Paris, and Mumbai in numbered architectural editions.
+            Minimalist luxury streetwear and contemporary tailoring engineered in numbered architectural editions.
           </p>
         </div>
 
@@ -36,7 +36,7 @@ export function Footer() {
             </li>
             <li>
               <Link to="/collections/new-drops" className="hover:text-white transition-colors">
-                New Drops // 04
+                New Drops
               </Link>
             </li>
             <li>
@@ -103,7 +103,7 @@ export function Footer() {
 
       <div className="border-t border-white/15 bg-[var(--color-deep-blue)]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-[var(--color-ice-blue)]">
-          <span>© 2026 VIDEYA ATELIER. LONDON • PARIS • MUMBAI.</span>
+          <span>© 2026 VIDEYA ATELIER.</span>
           <span className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 bg-[var(--color-ice-blue)]" />
             <span className="inline-block w-2 h-2 bg-white/40 border border-white/40" />

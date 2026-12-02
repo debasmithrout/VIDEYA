@@ -62,7 +62,9 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
     setTilt(INITIAL_TILT);
   }, []);
 
-  const toggleFlip = useCallback(() => {
+  const handleFlipToggle = useCallback((e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
     setTilt(INITIAL_TILT);
     setFlipped((prev) => !prev);
   }, []);
@@ -92,7 +94,13 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
           className="relative w-full h-full preserve-3d transition-transform duration-700 transition-architectural"
         >
           {/* FRONT FACE */}
-          <article className="absolute inset-0 backface-hidden flex flex-col bg-white text-[var(--color-deep-blue)] border border-[var(--border-subtle)] group-hover:border-[var(--color-fuchsia)] rounded-arch overflow-hidden pedestal-elevation">
+          <article
+            aria-hidden={flipped}
+            style={{ transform: 'rotateY(0deg)' }}
+            className={`absolute inset-0 backface-hidden flex flex-col bg-white text-[var(--color-deep-blue)] border border-[var(--border-subtle)] group-hover:border-[var(--color-fuchsia)] rounded-arch overflow-hidden pedestal-elevation ${
+              flipped ? 'pointer-events-none z-0' : 'pointer-events-auto z-20'
+            }`}
+          >
             {/* Specular 3D Glare Sheen (Neutral white sheen) */}
             <div
               aria-hidden="true"
@@ -114,9 +122,10 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
 
               <button
                 type="button"
-                onClick={toggleFlip}
+                onClick={handleFlipToggle}
+                tabIndex={flipped ? -1 : 0}
                 aria-label={`Flip ${deal.title} to inspect fabric GSM and pricing`}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-white transition-colors rounded-sharp shrink-0"
+                className="relative z-20 inline-flex items-center gap-1 px-2 py-1 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-white transition-colors rounded-sharp shrink-0 cursor-pointer touch-manipulation"
               >
                 <Rotate3d className="w-3 h-3" /> SPEC
               </button>
@@ -175,8 +184,11 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
 
           {/* BACK FACE (3D Flipped GSM & Spec Inspector) */}
           <article
+            aria-hidden={!flipped}
             style={{ transform: 'rotateY(180deg)' }}
-            className="absolute inset-0 backface-hidden flex flex-col justify-between bg-[var(--color-deep-blue)] text-white border border-[var(--color-fuchsia)] rounded-arch overflow-hidden deck-elevation p-5"
+            className={`absolute inset-0 backface-hidden flex flex-col justify-between bg-[var(--color-deep-blue)] text-white border border-[var(--color-fuchsia)] rounded-arch overflow-hidden deck-elevation p-5 ${
+              flipped ? 'pointer-events-auto z-20' : 'pointer-events-none z-0'
+            }`}
           >
             <div>
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/15">
@@ -185,8 +197,10 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
                 </span>
                 <button
                   type="button"
-                  onClick={toggleFlip}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-white/10 border border-white/30 hover:bg-white hover:text-[var(--color-deep-blue)] text-[10px] font-mono uppercase tracking-[0.14em] text-white rounded-sharp transition-colors"
+                  onClick={handleFlipToggle}
+                  tabIndex={flipped ? 0 : -1}
+                  aria-label={`Flip ${deal.title} back to product front view`}
+                  className="relative z-20 inline-flex items-center gap-1 px-2.5 py-1 bg-white/10 border border-white/30 hover:bg-white hover:text-[var(--color-deep-blue)] text-[10px] font-mono uppercase tracking-[0.14em] text-white rounded-sharp transition-colors cursor-pointer touch-manipulation"
                 >
                   <Rotate3d className="w-3 h-3" /> FRONT
                 </button>

@@ -64,7 +64,7 @@ export function ProductListingBand({
           <div className="flex items-center gap-2.5">
             <Sparkles className="w-4 h-4 shrink-0" />
             <span className="font-mono text-xs font-semibold tracking-[0.16em] uppercase">
-              ARCHIVE RELEASE // UP TO 20% MEMBER PRIVILEGE ON DROP 04 OUTERWEAR &amp; TAILORING
+              ARCHIVE RELEASE // UP TO 20% MEMBER PRIVILEGE ON OUTERWEAR &amp; TAILORING
             </span>
           </div>
           <Link
@@ -141,11 +141,10 @@ export function ProductListingBand({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectCategory(tab.value)}
-                className={`px-3.5 py-2 font-mono text-xs uppercase tracking-[0.14em] whitespace-nowrap border transition-colors rounded-arch ${
-                  active
-                    ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold shadow-xs'
-                    : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)]'
-                }`}
+                className={`px-3.5 py-2 font-mono text-xs uppercase tracking-[0.14em] whitespace-nowrap border transition-colors rounded-arch ${active
+                  ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold shadow-xs'
+                  : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)]'
+                  }`}
               >
                 {tab.label}
               </button>

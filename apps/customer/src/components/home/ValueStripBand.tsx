@@ -31,30 +31,27 @@ export function ValueStripBand() {
   return (
     <section
       aria-label="VIDEYA Craftsmanship and Service Guarantees"
-      className="bg-white text-[var(--color-deep-blue)] border-b border-[var(--border-subtle)]"
+      className="bg-white text-[var(--color-deep-blue)] border-t border-[var(--border-subtle)]"
     >
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-14">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {VALUE_PILLARS.map((pillar) => {
             const Icon = pillar.icon;
             return (
               <div
                 key={pillar.code}
-                className="py-5 sm:py-6 px-2 sm:px-6 first:sm:pl-0 last:sm:pr-0 flex items-start gap-3.5"
+                className="p-5 sm:p-6 bg-[var(--color-ice-blue)]/35 border border-[var(--border-subtle)] rounded-arch flex items-start gap-3.5"
               >
-                <div className="p-2 bg-[var(--color-ice-blue)]/55 border border-[var(--border-subtle)] rounded-sharp shrink-0">
+                <div className="p-2.5 bg-white border border-[var(--border-subtle)] rounded-sharp shrink-0">
                   <Icon className="w-4 h-4 text-[var(--color-fuchsia)]" />
                 </div>
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-[var(--color-fuchsia)] font-bold">
-                      {pillar.code}
-                    </span>
-                    <h2 className="font-mono text-xs font-semibold tracking-[0.14em] uppercase text-[var(--color-deep-blue)]">
-                      {pillar.title}
-                    </h2>
-                  </div>
-                  <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+                <div className="space-y-1.5 min-w-0">
+                  <h2 className="font-mono text-xs font-semibold tracking-[0.12em] uppercase text-[var(--color-deep-blue)]">
+                    <span className="text-[var(--color-fuchsia)] font-bold">{pillar.code}</span>
+                    {' — '}
+                    {pillar.title}
+                  </h2>
+                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
                     {pillar.detail}
                   </p>
                 </div>

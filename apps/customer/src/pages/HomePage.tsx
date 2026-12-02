@@ -81,28 +81,25 @@ export function HomePage() {
       {/* Band 1: Full-Width Campaign Hero Banner */}
       <HeroBannerBand />
 
-      {/* Band 2: Architectural Value Strip & Craftsmanship Guarantees (Crisp Ivory) */}
-      <ValueStripBand />
-
-      {/* Band 3: The Lookbook Studio — Discover The Complete Look (Interactive Editorial Fashion Lookbook) */}
+      {/* Band 2: The Lookbook Studio — Discover The Complete Look (Interactive Editorial Fashion Lookbook) */}
       <LookbookStudio />
 
-      {/* Band 4: 4-Card 3D Winterwear & Live Deals Showcase (Tilt + 180deg Spec Flip - Crisp Ivory) */}
+      {/* Band 3: 4-Card 3D Winterwear & Live Deals Showcase (Tilt + 180deg Spec Flip - Crisp Ivory) */}
       <DealsPedestalStrip deals={deals} loading={loadingDeals} />
 
-      {/* Band 5: Interactive 3D Sequential Flip Window Deck */}
+      {/* Band 4: Interactive 3D Sequential Flip Window Deck */}
       <FlipWindowDeck windows={windows} loading={loadingWindows} />
 
-      {/* Band 6: Multi-Row Category & Sub-Collection Grid */}
+      {/* Band 5: Multi-Row Category & Sub-Collection Grid */}
       <CategoryGridBand />
 
-      {/* Band 7: Size Selector Matrix (XXS – XXXL) */}
+      {/* Band 6: Size Selector Matrix (XXS – XXXL) */}
       <SizeMatrixBand
         selectedSize={selectedSize}
         onSelectSize={(size) => setSelectedSize(size)}
       />
 
-      {/* Band 8: Secondary Feature Strip & 4-Column Product Listing Grid */}
+      {/* Band 7: Secondary Feature Strip & 4-Column Product Listing Grid */}
       <ProductListingBand
         products={products}
         loading={loadingProducts}
@@ -113,6 +110,9 @@ export function HomePage() {
         sort={sort}
         onChangeSort={setSort}
       />
+
+      {/* Band 8: Four Craftsmanship & Service Guarantees (Immediately before Footer) */}
+      <ValueStripBand />
     </main>
   );
 }
