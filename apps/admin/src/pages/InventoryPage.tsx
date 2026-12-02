@@ -1,0 +1,424 @@
+import { FormEvent, useMemo, useState } from 'react';
+import { AlertTriangle, Boxes, Search, X } from 'lucide-react';
+import {
+  PageHeader,
+  PermissionRequired,
+  StatCard,
+  StatusBadge,
+} from '@/components/common/AdminPrimitives';
+import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useAdminStore } from '@/context/AdminStoreContext';
+import type { AdminProduct, AdminProductVariant, GarmentSize } from '@/types/admin';
+
+const SIZE_SALES_METRICS: Array<{ size: GarmentSize; unitsSold: number; sharePct: number }> = [
+  { size: 'XS', unitsSold: 14, sharePct: 9 },
+  { size: 'S', unitsSold: 31, sharePct: 19 },
+  { size: 'M', unitsSold: 54, sharePct: 33 },
+  { size: 'L', unitsSold: 42, sharePct: 26 },
+  { size: 'XL', unitsSold: 15, sharePct: 9 },
+  { size: 'XXL', unitsSold: 6, sharePct: 4 },
+];
+
+export function InventoryPage() {
+  return (
+    <PermissionRequired permission="inventory:read">
+      <InventoryContent />
+    </PermissionRequired>
+  );
+}
+
+function InventoryContent() {
+  const { session, hasPermission } = useAdminAuth();
+  const { products, stockMovements, globalSearch, adjustVariantStock } = useAdminStore();
+  const canAdjust = hasPermission('inventory:write');
+
+  const [query, setQuery] = useState('');
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'oos'>('all');
+  const [sizeFilter, setSizeFilter] = useState<'all' | GarmentSize>('all');
+  const [selected, setSelected] = useState<{
+    product: AdminProduct;
+    variant: AdminProductVariant;
+  } | null>(null);
+
+  const [newQty, setNewQty] = useState<number>(0);
+  const [lowThreshold, setLowThreshold] = useState<number>(5);
+  const [reason, setReason] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const stats = useMemo(() => {
+    const allVariants = products.flatMap((p) => p.variants);
+    const totalUnits = allVariants.reduce((sum, v) => sum + v.stockQty, 0);
+    const lowCount = allVariants.filter(
+      (v) => v.stockQty > 0 && v.stockQty <= v.lowStockThreshold
+    ).length;
+    const oosCount = allVariants.filter((v) => v.stockQty === 0).length;
+    return { totalUnits, lowCount, oosCount, skuCount: allVariants.length };
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = (query || globalSearch).trim().toLowerCase();
+    return products.filter((p) => {
+      const matchQuery =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.skuPrefix.toLowerCase().includes(q) ||
+        p.variants.some((v) => v.sku.toLowerCase().includes(q));
+      if (!matchQuery) return false;
+
+      const scopedVariants =
+        sizeFilter === 'all' ? p.variants : p.variants.filter((v) => v.size === sizeFilter);
+      if (scopedVariants.length === 0) return false;
+
+      if (stockFilter === 'low') {
+        return scopedVariants.some((v) => v.stockQty > 0 && v.stockQty <= v.lowStockThreshold);
+      }
+      if (stockFilter === 'oos') {
+        return scopedVariants.some((v) => v.stockQty === 0);
+      }
+      return true;
+    });
+  }, [globalSearch, products, query, sizeFilter, stockFilter]);
+
+  const openAdjustModal = (product: AdminProduct, variant: AdminProductVariant) => {
+    if (!canAdjust) return;
+    setSelected({ product, variant });
+    setNewQty(variant.stockQty);
+    setLowThreshold(variant.lowStockThreshold);
+    setReason('');
+    setErrorMsg(null);
+  };
+
+  const handleConfirmAdjustment = (e: FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    if (!reason.trim()) {
+      setErrorMsg('Please enter an attributable adjustment reason before saving.');
+      return;
+    }
+
+    try {
+      adjustVariantStock(
+        selected.product.id,
+        selected.variant.id,
+        newQty,
+        lowThreshold,
+        reason
+      );
+      setFeedback(
+        `Updated ${selected.variant.sku} (${selected.product.name}) → ${newQty} units · Logged under ${session.name}.`
+      );
+      setSelected(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Stock adjustment failed');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="SIZE-WISE INVENTORY LEDGER"
+        title="Size-Wise Stock & Movements"
+        description="Manage ready warehouse inventory strictly per variant size (`XXS–XXXL`). Every adjustment requires a documented reason attributed to the signed-in admin."
+      />
+
+      {feedback && (
+        <div className="bg-white border-l-4 border-[#DB0D75] px-4 py-3 text-xs font-medium flex items-center justify-between">
+          <span>{feedback}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="font-mono text-[10px] uppercase text-[#DB0D75]"
+          >
+            DISMISS
+          </button>
+        </div>
+      )}
+
+      {/* Inventory Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="Total Ready Units"
+          value={stats.totalUnits}
+          subtext={`Across ${stats.skuCount} variant SKUs`}
+          icon={<Boxes className="w-4 h-4" />}
+        />
+        <StatCard
+          label="Low-Stock Variants"
+          value={stats.lowCount}
+          subtext="Qty > 0 and ≤ threshold"
+          accent={stats.lowCount > 0}
+          icon={<AlertTriangle className="w-4 h-4" />}
+        />
+        <StatCard
+          label="Out-of-Stock Variants"
+          value={stats.oosCount}
+          subtext="Zero warehouse quantity"
+          accent={stats.oosCount > 0}
+        />
+        <StatCard
+          label="Best-Selling Size"
+          value="M (33%)"
+          subtext="54 units sold · Followed by L (26%)"
+          accent
+        />
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-4 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-[220px] border border-[var(--border-subtle)] px-3 py-2 rounded-sharp">
+          <Search className="w-3.5 h-3.5 text-[#134371]" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Filter by product name or variant SKU..."
+            className="w-full text-xs bg-transparent focus:outline-none"
+          />
+        </div>
+        <select
+          aria-label="Filter inventory state"
+          value={stockFilter}
+          onChange={(e) => setStockFilter(e.target.value as 'all' | 'low' | 'oos')}
+          className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono uppercase rounded-sharp"
+        >
+          <option value="all">All Stock States</option>
+          <option value="low">Low Stock Only</option>
+          <option value="oos">Out of Stock Only</option>
+        </select>
+        <select
+          aria-label="Filter by size"
+          value={sizeFilter}
+          onChange={(e) => setSizeFilter(e.target.value as 'all' | GarmentSize)}
+          className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono uppercase rounded-sharp"
+        >
+          <option value="all">All Sizes</option>
+          {(['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as GarmentSize[]).map((sz) => (
+            <option key={sz} value={sz}>
+              Size {sz}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Size Matrix per Product */}
+      <div className="space-y-4">
+        {filteredProducts.map((product) => (
+          <div
+            key={product.id}
+            className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-3 card-elevation"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+              <div>
+                <h2 className="text-base font-bold text-[#134371] uppercase">{product.name}</h2>
+                <p className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  {product.skuPrefix} · {product.category.toUpperCase()}
+                </p>
+              </div>
+              <span className="font-mono text-[11px] font-semibold">
+                Total Ready: {product.variants.reduce((sum, v) => sum + v.stockQty, 0)} units
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+              {product.variants
+                .filter((v) => sizeFilter === 'all' || v.size === sizeFilter)
+                .map((variant) => {
+                  const isOos = variant.stockQty === 0;
+                  const isLow = variant.stockQty > 0 && variant.stockQty <= variant.lowStockThreshold;
+                  return (
+                    <div
+                      key={variant.id}
+                      className={`p-3 border rounded-sharp flex flex-col justify-between gap-2 ${
+                        isOos
+                          ? 'border-[#DB0D75] bg-[#DB0D75]/5'
+                          : isLow
+                            ? 'border-[#134371] bg-[#D8E2EB]/45'
+                            : 'border-[var(--border-subtle)] bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-bold text-[#134371]">
+                          {variant.size}
+                        </span>
+                        <StatusBadge
+                          label={isOos ? 'OOS' : isLow ? 'LOW' : 'OK'}
+                          tone={isOos ? 'fuchsia' : isLow ? 'navy' : 'ice'}
+                        />
+                      </div>
+                      <div>
+                        <span className="font-editorial text-xl font-bold block">
+                          {variant.stockQty}
+                        </span>
+                        <span className="font-mono text-[9px] text-[var(--ink-muted)]">
+                          Min alert: {variant.lowStockThreshold}
+                        </span>
+                      </div>
+                      {canAdjust && (
+                        <button
+                          type="button"
+                          onClick={() => openAdjustModal(product, variant)}
+                          className="w-full py-1.5 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-[10px] uppercase tracking-[0.1em] rounded-sharp transition-colors cursor-pointer"
+                        >
+                          Adjust Stock
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Size-Wise Sales Analysis & Movement History */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
+          <h2 className="text-base font-bold text-[#134371] uppercase mb-3">
+            Size-Wise Sales & Best-Selling Size Report
+          </h2>
+          <div className="space-y-2.5 text-xs">
+            {SIZE_SALES_METRICS.map((row) => (
+              <div key={row.size} className="space-y-1">
+                <div className="flex justify-between font-mono">
+                  <span className="font-bold">
+                    Size {row.size} {row.size === 'M' && '(BEST SELLER)'}
+                  </span>
+                  <span>
+                    {row.unitsSold} units ({row.sharePct}%)
+                  </span>
+                </div>
+                <div className="h-2 bg-[#D8E2EB] rounded-sharp overflow-hidden">
+                  <div
+                    className={`h-full ${row.size === 'M' ? 'bg-[#DB0D75]' : 'bg-[#134371]'}`}
+                    style={{ width: `${row.sharePct * 2.5}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
+          <h2 className="text-base font-bold text-[#134371] uppercase mb-3">
+            Stock Movement Audit Log
+          </h2>
+          <div className="space-y-2.5 max-h-80 overflow-y-auto">
+            {stockMovements.map((m) => (
+              <div
+                key={m.id}
+                className="p-3 bg-[#D8E2EB]/25 border border-[var(--border-subtle)] rounded-sharp text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between font-mono">
+                  <strong>
+                    {m.variantSku} (Size {m.size})
+                  </strong>
+                  <StatusBadge
+                    label={`${m.deltaQty >= 0 ? '+' : ''}${m.deltaQty} (${m.beforeQty} → ${m.afterQty})`}
+                    tone={m.deltaQty < 0 ? 'fuchsia' : 'navy'}
+                  />
+                </div>
+                <p className="text-[#134371] font-medium">{m.reason}</p>
+                <p className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  By {m.adminName} [{m.adminRole}] · {m.timestamp}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Attributable Stock Adjustment Modal */}
+      {selected && (
+        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmAdjustment}
+            className="bg-white border border-[#134371] rounded-arch max-w-md w-full p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="eyebrow-label text-[#DB0D75] font-semibold">
+                  ATTRIBUTABLE STOCK ADJUSTMENT
+                </span>
+                <h2 className="text-lg font-bold text-[#134371] uppercase mt-0.5">
+                  {selected.product.name} · Size {selected.variant.size}
+                </h2>
+                <p className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  SKU: {selected.variant.sku} · Actor: {session.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                aria-label="Close stock modal"
+                className="p-1 hover:text-[#DB0D75]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {errorMsg && (
+              <div className="p-2.5 bg-[#DB0D75]/10 border border-[#DB0D75] text-[#DB0D75] text-xs font-semibold">
+                {errorMsg}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <label className="space-y-1">
+                <span className="font-mono text-[10px] uppercase">New Stock Quantity *</span>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={newQty}
+                  onChange={(e) => setNewQty(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-mono text-[10px] uppercase">Low-Stock Threshold *</span>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={lowThreshold}
+                  onChange={(e) => setLowThreshold(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-xs">
+              <span className="font-mono text-[10px] uppercase">
+                Adjustment Reason (Mandatory Audit Record) *
+              </span>
+              <input
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g., Atelier restock batch #04 or cycle count damage"
+                className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
+              />
+            </label>
+
+            <div className="pt-2 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="px-4 py-2 border border-[var(--border-strong)] font-mono text-xs uppercase rounded-sharp"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-[#DB0D75] hover:bg-[#134371] text-white font-mono text-xs font-semibold uppercase rounded-sharp cursor-pointer"
+              >
+                Confirm Adjustment
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
