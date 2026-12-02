@@ -1,0 +1,42 @@
+@import './styles/tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-ice-blue);
+    color: var(--color-deep-blue);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-ice-blue);
+    color: var(--color-deep-blue);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-editorial);
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer utilities {
+  .eyebrow-label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .card-elevation {
+    box-shadow: var(--shadow-card);
+  }
+}
