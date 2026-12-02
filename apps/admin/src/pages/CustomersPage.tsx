@@ -1,0 +1,158 @@
+import { useMemo, useState } from 'react';
+import { Search, ShieldCheck, X } from 'lucide-react';
+import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import { useAdminStore } from '@/context/AdminStoreContext';
+import type { AdminCustomer } from '@/types/admin';
+import { formatInr } from '@/utils/format';
+
+export function CustomersPage() {
+  return (
+    <PermissionRequired permission="customers:read">
+      <CustomersContent />
+    </PermissionRequired>
+  );
+}
+
+function CustomersContent() {
+  const { customers, globalSearch } = useAdminStore();
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<AdminCustomer | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = (query || globalSearch).trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter(
+      (c) =>
+        c.fullName.toLowerCase().includes(q) ||
+        c.email.toLowerCase().includes(q) ||
+        c.city.toLowerCase().includes(q)
+    );
+  }, [customers, globalSearch, query]);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="CLIENT DIRECTORY"
+        title="Customers & Spend History"
+        description="View verified customer profiles and order history. Passwords, OTP codes, session tokens, and payment credentials are never exposed to frontend admin clients."
+      />
+
+      <div className="p-3 bg-white border border-[var(--border-subtle)] rounded-arch flex items-center gap-2.5 text-xs">
+        <ShieldCheck className="w-4 h-4 text-[#DB0D75] shrink-0" />
+        <span>
+          PII Protection Active: Fields are strictly scoped to backend-permitted profile, city, contact, and aggregated INR spend metrics.
+        </span>
+      </div>
+
+      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-4 flex items-center gap-2">
+        <Search className="w-3.5 h-3.5 text-[#134371]" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search customer name, email, or city..."
+          className="w-full text-xs bg-transparent focus:outline-none"
+        />
+      </div>
+
+      <div className="bg-white border border-[var(--border-subtle)] rounded-arch overflow-hidden card-elevation">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#134371] text-white font-mono text-[10px] uppercase tracking-[0.12em]">
+              <tr>
+                <th className="py-3 px-4">Customer</th>
+                <th className="py-3 px-3">Contact</th>
+                <th className="py-3 px-3">City</th>
+                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3">Orders</th>
+                <th className="py-3 px-3 text-right">Total Spend</th>
+                <th className="py-3 px-4 text-right">Profile</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {filtered.map((c) => (
+                <tr key={c.id} className="hover:bg-[#D8E2EB]/25">
+                  <td className="py-3 px-4 font-semibold text-[#134371]">{c.fullName}</td>
+                  <td className="py-3 px-3">
+                    <p>{c.email}</p>
+                    <p className="font-mono text-[10px] text-[var(--ink-muted)]">{c.phone}</p>
+                  </td>
+                  <td className="py-3 px-3">{c.city}</td>
+                  <td className="py-3 px-3">
+                    <StatusBadge
+                      label={c.accountStatus}
+                      tone={c.accountStatus === 'vip' ? 'fuchsia' : 'ice'}
+                    />
+                  </td>
+                  <td className="py-3 px-3 font-mono font-semibold">{c.totalOrders}</td>
+                  <td className="py-3 px-3 text-right font-mono font-bold">
+                    {formatInr(c.totalSpentInr)}
+                  </td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelected(c)}
+                      className="px-2.5 py-1 border border-[var(--border-strong)] hover:bg-[#134371] hover:text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                    >
+                      View Profile
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {selected && (
+        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#134371] rounded-arch max-w-lg w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="eyebrow-label text-[#DB0D75] font-semibold">CUSTOMER PROFILE</span>
+                <h2 className="text-xl font-bold text-[#134371] uppercase mt-0.5">
+                  {selected.fullName}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                aria-label="Close customer profile"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs p-3.5 bg-[#D8E2EB]/35 rounded-sharp">
+              <div>
+                <span className="eyebrow-label text-[var(--ink-muted)] block">EMAIL</span>
+                <strong>{selected.email}</strong>
+              </div>
+              <div>
+                <span className="eyebrow-label text-[var(--ink-muted)] block">PHONE</span>
+                <strong className="font-mono">{selected.phone}</strong>
+              </div>
+              <div>
+                <span className="eyebrow-label text-[var(--ink-muted)] block">JOINED</span>
+                <span>{selected.joinedAtIst}</span>
+              </div>
+              <div>
+                <span className="eyebrow-label text-[var(--ink-muted)] block">TOTAL SPENT</span>
+                <strong className="font-mono">{formatInr(selected.totalSpentInr)}</strong>
+              </div>
+            </div>
+            <div>
+              <h3 className="font-mono text-xs font-bold uppercase text-[#134371] mb-2">
+                Associated Orders
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {selected.orderNumbers.map((num) => (
+                  <StatusBadge key={num} label={`#${num}`} tone="navy" />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
