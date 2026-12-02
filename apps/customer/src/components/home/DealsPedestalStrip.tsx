@@ -91,7 +91,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
           style={{
             transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
           }}
-          className="relative w-full h-full preserve-3d transition-transform duration-700 transition-architectural"
+          className="relative w-full h-full preserve-3d transition-transform duration-500 transition-architectural"
         >
           {/* FRONT FACE */}
           <article

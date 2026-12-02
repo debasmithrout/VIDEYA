@@ -36,7 +36,7 @@ export function HeroBannerBand() {
           {/* Sale Campaign Offer Pill */}
           <Link
             to="/collections/deals"
-            className="inline-flex flex-wrap items-center gap-2.5 px-3.5 py-1.5 bg-[var(--color-deep-blue)]/90 hover:bg-[var(--color-deep-blue)] border border-[var(--color-ice-blue)]/35 hover:border-[var(--color-fuchsia)] rounded-arch shadow-sm backdrop-blur-sm transition-colors"
+            className="inline-flex flex-wrap items-center gap-2.5 px-3.5 py-1.5 bg-[#134371]/95 hover:bg-[#134371] border border-[#D8E2EB]/40 hover:border-[#DB0D75] rounded-arch shadow-sm transition-colors"
           >
             <span className="px-2 py-0.5 bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-bold tracking-[0.16em] uppercase rounded-sharp">
               WINTER SALE
@@ -64,7 +64,7 @@ export function HeroBannerBand() {
             </Link>
             <Link
               to="/men-all-products"
-              className="inline-flex items-center justify-center gap-2.5 px-7 py-4 bg-[var(--color-deep-blue)]/50 border border-[var(--color-ice-blue)] text-white hover:bg-[var(--color-ice-blue)] hover:text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.18em] transition-colors rounded-arch backdrop-blur-xs"
+              className="inline-flex items-center justify-center gap-2.5 px-7 py-4 bg-[#134371]/75 border border-[#D8E2EB] text-white hover:bg-[#D8E2EB] hover:text-[#134371] font-mono text-xs font-semibold uppercase tracking-[0.18em] transition-colors rounded-arch"
             >
               Shop Men&apos;s Archive
             </Link>
