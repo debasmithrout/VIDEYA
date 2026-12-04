@@ -1,10 +1,20 @@
-import { useEffect } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Footer } from '@/components/layout/Footer';
 import { Navbar } from '@/components/layout/Navbar';
 import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
-import { CustomerAuthProvider } from '@/context/CustomerAuthContext';
+import { CustomerAuthProvider, useCustomerAuth } from '@/context/CustomerAuthContext';
 import { StorefrontProvider } from '@/context/StorefrontContext';
+import {
+  CustomerReturnsPlaceholderPage,
+  CustomerReviewsPlaceholderPage,
+  CustomerSettingsPage,
+  CustomerVipPlaceholderPage,
+} from '@/pages/account/AccountSubSectionPage';
+import { CustomerAccountPage } from '@/pages/account/CustomerAccountPage';
+import { CustomerAddressesPage } from '@/pages/account/CustomerAddressesPage';
+import { CustomerOrderDetailPage } from '@/pages/account/CustomerOrderDetailPage';
+import { CustomerOrdersPage } from '@/pages/account/CustomerOrdersPage';
 import { AuthPage } from '@/pages/AuthPage';
 import { CollectionPage } from '@/pages/CollectionPage';
 import { HomePage } from '@/pages/HomePage';
@@ -18,6 +28,25 @@ function ScrollToTop() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [pathname]);
   return null;
+}
+
+function RequireCustomerAuth({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const { isAuthenticated, isCheckingSession } = useCustomerAuth();
+
+  if (isCheckingSession && !isAuthenticated) {
+    return (
+      <main className="min-h-screen bg-[var(--color-ice-blue)] flex items-center justify-center p-6 font-mono text-xs uppercase tracking-[0.14em] text-[var(--color-deep-blue)]">
+        Verifying Client Session...
+      </main>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  return <>{children}</>;
 }
 
 export function App() {
@@ -36,6 +65,70 @@ export function App() {
                 <Route path="/register" element={<AuthPage initialMode="customer-register" />} />
                 <Route path="/forgot-password" element={<AuthPage initialMode="customer-forgot" />} />
                 <Route path="/admin-access" element={<AuthPage initialMode="admin-gateway" />} />
+                <Route
+                  path="/account"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerAccountPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/orders"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerOrdersPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/orders/:orderId"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerOrderDetailPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/addresses"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerAddressesPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/reviews"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerReviewsPlaceholderPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/returns"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerReturnsPlaceholderPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/vip"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerVipPlaceholderPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/settings"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerSettingsPage />
+                    </RequireCustomerAuth>
+                  }
+                />
                 <Route
                   path="/collections/all"
                 element={<CollectionPage collectionKey="all" />}

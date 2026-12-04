@@ -35,7 +35,8 @@ interface AuthPageProps {
 
 export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
   const navigate = useNavigate();
-  const { user, isAuthenticated, signIn, register, signOut } = useCustomerAuth();
+  const { user, isAuthenticated, signIn, register, signOut, enterDevCustomerPreview } =
+    useCustomerAuth();
 
   const [mode, setMode] = useState<AuthGatewayMode>(initialMode);
   useEffect(() => {
@@ -379,10 +380,16 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
 
                 <div className="flex flex-wrap gap-3">
                   <Link
-                    to="/collections/all"
+                    to="/account"
                     className="px-5 py-3 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch transition-colors inline-flex items-center gap-2"
                   >
-                    Continue Shopping <ArrowRight className="w-4 h-4" />
+                    Open My Account <ArrowRight className="w-4 h-4" />
+                  </Link>
+                  <Link
+                    to="/account/orders"
+                    className="px-5 py-3 border border-[var(--border-strong)] bg-white hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors"
+                  >
+                    My Orders
                   </Link>
                   <button
                     type="button"
@@ -841,6 +848,28 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                   </form>
                 )}
               </>
+            )}
+
+            {/* Development-only preview trigger (omitted completely from production bundles) */}
+            {!isAdminMode && !isAuthenticated && import.meta.env.DEV && (
+              <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[11px] text-[var(--ink-muted)] max-w-sm">
+                  <strong className="font-mono uppercase text-[var(--color-deep-blue)]">
+                    Dev Mode Only:
+                  </strong>{' '}
+                  Preview Profile, My Orders &amp; Addresses UI without faking real auth.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    enterDevCustomerPreview();
+                    navigate('/account');
+                  }}
+                  className="px-3.5 py-2 border border-[var(--color-deep-blue)] bg-[var(--color-ice-blue)]/45 hover:bg-[var(--color-deep-blue)] hover:text-white text-[var(--color-deep-blue)] font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp transition-colors cursor-pointer"
+                >
+                  Preview Customer Account (Dev)
+                </button>
+              </div>
             )}
           </section>
         </div>

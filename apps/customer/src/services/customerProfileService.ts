@@ -1,0 +1,100 @@
+import {
+  DEV_CUSTOMER_OVERVIEW_FIXTURE,
+  DEV_CUSTOMER_PROFILE_FIXTURE,
+} from '@/data/accountDevFixtures';
+import { ApiClientError, apiClient } from '@/lib/apiClient';
+import type {
+  AccountDataResult,
+  CustomerAccountOverview,
+  CustomerProfile,
+  UpdateCustomerProfilePayload,
+} from '@/types/account';
+
+export async function fetchCustomerProfile(options: {
+  isDevPreview: boolean;
+  simulateEmpty?: boolean;
+}): Promise<AccountDataResult<CustomerProfile>> {
+  if (options.isDevPreview && import.meta.env.DEV) {
+    return {
+      data: { ...DEV_CUSTOMER_PROFILE_FIXTURE },
+      source: 'dev_fixture',
+    };
+  }
+
+  const res = await apiClient.get<CustomerProfile>('/customer/profile', {
+    credentials: 'include',
+  });
+  return { data: res.data, source: 'api' };
+}
+
+export async function updateCustomerProfile(
+  payload: UpdateCustomerProfilePayload,
+  options: { isDevPreview: boolean }
+): Promise<AccountDataResult<CustomerProfile>> {
+  if (options.isDevPreview && import.meta.env.DEV) {
+    return {
+      data: {
+        ...DEV_CUSTOMER_PROFILE_FIXTURE,
+        fullName: payload.fullName.trim(),
+        mobile: payload.mobile.trim(),
+        avatarUrl: payload.avatarUrl ?? null,
+      },
+      source: 'dev_fixture',
+    };
+  }
+
+  const res = await apiClient.patch<CustomerProfile>(
+    '/customer/profile',
+    {
+      fullName: payload.fullName.trim(),
+      mobile: payload.mobile.trim(),
+      avatarUrl: payload.avatarUrl ?? null,
+    },
+    { credentials: 'include' }
+  );
+  return { data: res.data, source: 'api' };
+}
+
+export async function fetchCustomerAccountOverview(options: {
+  isDevPreview: boolean;
+  simulateEmpty?: boolean;
+}): Promise<AccountDataResult<CustomerAccountOverview>> {
+  if (options.isDevPreview && import.meta.env.DEV) {
+    if (options.simulateEmpty) {
+      return {
+        data: {
+          totalOrders: 0,
+          completedOrders: 0,
+          activeOrders: 0,
+          pendingReturns: 0,
+          vipTier: 'Not Enrolled',
+          qualifyingOrdersCount: 0,
+          recentPurchases: [],
+        },
+        source: 'dev_fixture',
+      };
+    }
+    return {
+      data: DEV_CUSTOMER_OVERVIEW_FIXTURE,
+      source: 'dev_fixture',
+    };
+  }
+
+  const res = await apiClient.get<CustomerAccountOverview>('/customer/overview', {
+    credentials: 'include',
+  });
+  return { data: res.data, source: 'api' };
+}
+
+export function formatAccountServiceError(error: unknown, endpoint: string): string {
+  if (error instanceof ApiClientError) {
+    if (error.status === 0 || error.code === 'NETWORK_UNREACHABLE' || error.code === 'REQUEST_TIMEOUT') {
+      return `Customer API unavailable (${endpoint}). Backend persistence is required before modifying or loading live records.`;
+    }
+    if (error.status === 401 || error.status === 403) {
+      return error.message || 'Authentication required to access your customer account records.';
+    }
+    return error.message;
+  }
+  return error instanceof Error ? error.message : 'Unable to reach VIDEYA customer API.';
+}

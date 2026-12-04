@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { DEV_CUSTOMER_PROFILE_FIXTURE } from '@/data/accountDevFixtures';
 import {
   fetchCustomerSession,
   loginCustomer,
@@ -14,6 +15,8 @@ import type {
 interface CustomerAuthContextValue {
   user: CustomerUser | null;
   isAuthenticated: boolean;
+  isDevPreview: boolean;
+  simulateEmpty: boolean;
   isCheckingSession: boolean;
   signIn: (payload: CustomerLoginPayload) => Promise<CustomerUser>;
   register: (payload: CustomerRegisterPayload) => Promise<{
@@ -22,6 +25,8 @@ interface CustomerAuthContextValue {
   }>;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  enterDevCustomerPreview: () => void;
+  toggleSimulateEmpty: () => void;
 }
 
 const CustomerAuthContext = createContext<CustomerAuthContextValue | undefined>(undefined);
@@ -32,13 +37,20 @@ const CustomerAuthContext = createContext<CustomerAuthContextValue | undefined>(
  */
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<CustomerUser | null>(null);
+  const [isDevPreview, setIsDevPreview] = useState<boolean>(false);
+  const [simulateEmpty, setSimulateEmpty] = useState<boolean>(false);
   const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
 
   const refreshSession = useCallback(async () => {
     setIsCheckingSession(true);
     try {
       const session = await fetchCustomerSession();
-      setUser(session?.user ?? null);
+      if (session?.user) {
+        setUser(session.user);
+        setIsDevPreview(false);
+      } else {
+        setUser(null);
+      }
     } finally {
       setIsCheckingSession(false);
     }
@@ -51,6 +63,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   const signIn = useCallback(async (payload: CustomerLoginPayload): Promise<CustomerUser> => {
     const res = await loginCustomer(payload);
     setUser(res.user);
+    setIsDevPreview(false);
     return res.user;
   }, []);
 
@@ -58,6 +71,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     const res = await registerCustomer(payload);
     if (!res.verificationRequired) {
       setUser(res.user);
+      setIsDevPreview(false);
     }
     return {
       user: res.user,
@@ -67,23 +81,64 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
 
   const signOut = useCallback(async () => {
     try {
-      await logoutCustomer();
+      if (!isDevPreview) {
+        await logoutCustomer();
+      }
+    } catch {
+      // Clear local session state cleanly even if logout API is unreachable
     } finally {
       setUser(null);
+      setIsDevPreview(false);
+      setSimulateEmpty(false);
     }
+  }, [isDevPreview]);
+
+  const enterDevCustomerPreview = useCallback(() => {
+    if (!import.meta.env.DEV) return;
+    setIsDevPreview(true);
+    setSimulateEmpty(false);
+    setUser({
+      id: DEV_CUSTOMER_PROFILE_FIXTURE.id,
+      fullName: DEV_CUSTOMER_PROFILE_FIXTURE.fullName,
+      email: DEV_CUSTOMER_PROFILE_FIXTURE.email,
+      mobile: DEV_CUSTOMER_PROFILE_FIXTURE.mobile,
+      emailVerified: DEV_CUSTOMER_PROFILE_FIXTURE.emailVerified,
+      mobileVerified: DEV_CUSTOMER_PROFILE_FIXTURE.mobileVerified,
+      role: 'customer',
+    });
   }, []);
+
+  const toggleSimulateEmpty = useCallback(() => {
+    if (!import.meta.env.DEV || !isDevPreview) return;
+    setSimulateEmpty((prev) => !prev);
+  }, [isDevPreview]);
 
   const value = useMemo<CustomerAuthContextValue>(
     () => ({
       user,
       isAuthenticated: user !== null,
+      isDevPreview: import.meta.env.DEV && isDevPreview,
+      simulateEmpty,
       isCheckingSession,
       signIn,
       register,
       signOut,
       refreshSession,
+      enterDevCustomerPreview,
+      toggleSimulateEmpty,
     }),
-    [user, isCheckingSession, signIn, register, signOut, refreshSession]
+    [
+      user,
+      isDevPreview,
+      simulateEmpty,
+      isCheckingSession,
+      signIn,
+      register,
+      signOut,
+      refreshSession,
+      enterDevCustomerPreview,
+      toggleSimulateEmpty,
+    ]
   );
 
   return <CustomerAuthContext.Provider value={value}>{children}</CustomerAuthContext.Provider>;

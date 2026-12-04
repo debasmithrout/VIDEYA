@@ -283,18 +283,35 @@ export function StorefrontDrawers() {
                 <p className="text-xs text-[var(--ink-secondary)]">
                   {user.email} · {user.mobile}
                 </p>
-                <div className="flex flex-wrap gap-2 pt-2">
+                <div className="grid grid-cols-1 gap-2 pt-2">
                   <Link
-                    to="/login"
+                    to="/account"
                     onClick={closeDrawer}
-                    className="px-4 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch"
+                    className="px-4 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
                   >
-                    Account Portal
+                    <span>My Profile</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <Link
+                    to="/account/orders"
+                    onClick={closeDrawer}
+                    className="px-4 py-2.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
+                  >
+                    <span>My Orders</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <Link
+                    to="/account/addresses"
+                    onClick={closeDrawer}
+                    className="px-4 py-2.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
+                  >
+                    <span>Saved Addresses</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                   <button
                     type="button"
                     onClick={() => void signOut()}
-                    className="px-4 py-2.5 border border-[var(--border-strong)] bg-white hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch cursor-pointer"
+                    className="px-4 py-2.5 border border-[var(--border-strong)] bg-white hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch cursor-pointer text-left"
                   >
                     Sign Out
                   </button>
