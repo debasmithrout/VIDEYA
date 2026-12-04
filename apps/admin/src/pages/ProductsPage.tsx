@@ -1,4 +1,5 @@
 import { FormEvent, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   Copy,
@@ -6,6 +7,7 @@ import {
   Eye,
   Plus,
   Search,
+  Star,
   X,
 } from 'lucide-react';
 import {
@@ -16,6 +18,7 @@ import {
 } from '@/components/common/AdminPrimitives';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
+import { getProductReviewStatsSync } from '@/services/reviewsService';
 import type {
   AdminProduct,
   AdminProductVariant,
@@ -104,8 +107,11 @@ function ProductsContent() {
 
   const canEdit = hasPermission('products:write');
   const canReadCost = hasPermission('products:cost_read');
+  const canViewReviews = hasPermission('reviews:read');
+  const reviewStatsByProduct = useMemo(() => getProductReviewStatsSync(), []);
 
-  const [localSearch, setLocalSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const [localSearch, setLocalSearch] = useState(searchParams.get('q') ?? '');
   const [categoryFilter, setCategoryFilter] = useState<'all' | GarmentCategory>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ProductStatus>('all');
   const [editing, setEditing] = useState<{ product: AdminProduct; isNew: boolean } | null>(null);
@@ -305,6 +311,16 @@ function ProductsContent() {
                           <div className="min-w-0">
                             <p className="font-semibold text-[#134371] truncate">{p.name}</p>
                             <p className="font-mono text-[10px] text-[var(--ink-muted)]">{p.id}</p>
+                            {canViewReviews && reviewStatsByProduct[p.id] && (
+                              <Link
+                                to={`/reviews?productId=${encodeURIComponent(p.id)}`}
+                                className="inline-flex items-center gap-1 mt-0.5 font-mono text-[10px] text-[#DB0D75] hover:underline"
+                              >
+                                <Star className="w-3 h-3 fill-current" />
+                                {reviewStatsByProduct[p.id].averageRating.toFixed(1)} (
+                                {reviewStatsByProduct[p.id].totalReviews})
+                              </Link>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -464,6 +480,47 @@ function ProductsContent() {
                 </strong>
               </div>
             </div>
+
+            {canViewReviews && (
+              <div className="p-3.5 rounded-sharp border border-[var(--border-subtle)] bg-white space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="eyebrow-label text-[#134371] font-semibold">
+                    CUSTOMER RATINGS &amp; DISTRIBUTION
+                  </span>
+                  <Link
+                    to={`/reviews?productId=${encodeURIComponent(previewProd.id)}`}
+                    className="font-mono text-[10px] font-bold uppercase text-[#DB0D75] hover:underline"
+                  >
+                    Moderate Reviews →
+                  </Link>
+                </div>
+                {reviewStatsByProduct[previewProd.id] ? (
+                  <div className="space-y-1.5">
+                    <p className="font-mono text-xs text-[#134371]">
+                      Average:{' '}
+                      <strong>
+                        {reviewStatsByProduct[previewProd.id].averageRating.toFixed(1)} / 5
+                      </strong>{' '}
+                      ({reviewStatsByProduct[previewProd.id].totalReviews} reviews)
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {reviewStatsByProduct[previewProd.id].distribution.map((b) => (
+                        <span
+                          key={b.rating}
+                          className="px-2 py-0.5 rounded-sharp bg-[#D8E2EB]/45 font-mono text-[10px] text-[#134371]"
+                        >
+                          {b.rating}★: {b.count}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    No customer reviews recorded for this SKU yet.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

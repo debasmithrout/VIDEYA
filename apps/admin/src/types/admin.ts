@@ -38,6 +38,12 @@ export type AdminPermission =
   | 'shipping:write'
   | 'returns:read'
   | 'returns:write'
+  | 'reviews:read'
+  | 'reviews:moderate'
+  | 'reviews:respond'
+  | 'reviews:customer_pii'
+  | 'reviews:analytics'
+  | 'reviews:permissions_manage'
   | 'analytics:read'
   | 'analytics:financial_details'
   | 'finance:read'
@@ -406,6 +412,7 @@ export interface ActivityLogEntry {
     | 'discount'
     | 'shipping'
     | 'return'
+    | 'review'
     | 'staff'
     | 'settings';
   resourceLabel: string;

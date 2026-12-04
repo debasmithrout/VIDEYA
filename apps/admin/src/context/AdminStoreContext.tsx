@@ -101,6 +101,12 @@ interface AdminStoreContextValue {
   updateReturnStatus: (id: string, status: ReturnExchangeRequest['status']) => void;
   updateStaffRole: (staffId: string, role: AdminRole, active: boolean) => void;
   saveSettings: (next: StoreSettings) => void;
+  recordReviewAuditLog: (
+    action: string,
+    reviewId: string,
+    beforeValue?: string,
+    afterValue?: string
+  ) => void;
 }
 
 const AdminStoreContext = createContext<AdminStoreContextValue | null>(null);
@@ -482,6 +488,14 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     [appendLog, requirePermission]
   );
 
+  const recordReviewAuditLog = useCallback(
+    (action: string, reviewId: string, beforeValue?: string, afterValue?: string) => {
+      requirePermission('reviews:moderate');
+      appendLog(action, 'review', reviewId, beforeValue, afterValue);
+    },
+    [appendLog, requirePermission]
+  );
+
   const value = useMemo<AdminStoreContextValue>(
     () => ({
       usingDevFixtures,
@@ -520,6 +534,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       updateReturnStatus,
       updateStaffRole,
       saveSettings,
+      recordReviewAuditLog,
     }),
     [
       activityLogs,
@@ -556,6 +571,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       updateOrderStatus,
       updateReturnStatus,
       updateStaffRole,
+      recordReviewAuditLog,
       usingDevFixtures,
     ]
   );

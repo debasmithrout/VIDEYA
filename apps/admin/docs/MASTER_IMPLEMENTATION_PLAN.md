@@ -45,11 +45,13 @@ Placed in authorized `docs/` folders (`apps/customer/docs/` & `apps/admin/docs/`
 - **Admin (`apps/admin/`):** New `SellingGstPage.tsx` (`/selling-gst`) + extended `AdminLayout.tsx` & `AdminStoreContext.tsx`: Sales metrics, GST split (CGST/SGST/IGST + product/charge tax view), 8 date range presets, separated COGS / courier charges vs delivery fee collected / packaging / gateway / marketing / return / operating expenses, gross & net profit waterfall, full SVG chart suite, CSV export, strict `INSUFFICIENT DATA TO CALCULATE` banner whenever server cost/tax rows are incomplete.
 - **Handoff Doc:** Update `ADMIN_API_REQUIREMENTS.md`.
 
-### Phase 5 — Product Reviews & Ratings (Customer + Admin)
-- **Customer (`apps/customer/`):** `ProductReviewsSection.tsx` on `ProductDetailPage.tsx` (rating distribution, Verified Purchase badges, photo gallery, fabric/fit/quality feedback bars, backend eligibility check before submission + duplicate guard) + My Reviews tab in `/account`.
-- **Admin (`apps/admin/`):** `ReviewsPage.tsx` (`/reviews`) with search/filters, approve/reject/flag + reason log, rating trends, repeated fabric/fit/quality complaint summary.
+### Phase 5 — Customer Product Reviews & Ratings *(Completed in Customer Frontend — `d5be140`)*
+- **Customer (`apps/customer/`):** `ProductReviewsSection.tsx` on `ProductDetailPage.tsx` (rating distribution, Verified Purchase badges, photo gallery, fabric/fit/quality feedback bars, backend eligibility check via `getEligibleReviewItems()`, duplicate guard) + My Reviews history in `/account/reviews`.
 
-### Phase 6 — Returns, Replacements & Refunds + Video Proof Workflow
+### Phase 6 — Admin Product Review Management & Moderation *(Completed in Admin Frontend)*
+- **Admin (`apps/admin/`):** `ReviewsPage.tsx` (`/reviews`) with 7 KPI summary cards, search/filters, sorting, pagination, bulk approve/reject confirmation dialogs, `ReviewDetailsDrawer`, `ReviewImageLightbox`, report dismissal, official `VIDEYA OFFICIAL RESPONSE` composer/preview, `ProductRatingInsightsTab`, RBAC (`OWNER`/`MANAGER`/`CONTENT_STAFF`/`ORDER_STAFF`/`INVENTORY_STAFF`), and cross-module navigation into Products/Customers/Orders/Activity Logs. Handoff: `PHASE_6_REVIEW_MANAGEMENT_BACKEND_HANDOFF.md`.
+
+### Phase 7 (Originally Phase 6) — Returns, Replacements & Refunds + Video Proof Workflow
 - **Customer (`apps/customer/`):** `ReturnsPage.tsx` (`/account/returns`) initiated from eligible delivered orders: item/size/qty/reason, auto-linked original invoice, Video Evidence Uploader (MP4/WebM/MOV checks, size validation, upload progress, preview before submit, error handling, non-public signed storage notice) + replacement/refund status lifecycle view.
 - **Admin (`apps/admin/`):** Extend `ReturnsPage.tsx` with Verification Queue drawer, Video Evidence player, Linked Invoice viewer, Request More Evidence modal, Pickup Scheduling, Inspection Outcome entry, and Cashfree refund lifecycle (`requested -> approved -> initiated -> processing -> completed | failed`) requiring authorized backend confirmation.
 - **Handoff Doc:** `RETURNS_REFUNDS_HANDOFF.md`.

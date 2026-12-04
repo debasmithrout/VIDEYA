@@ -1,0 +1,264 @@
+import { FormEvent, useState } from 'react';
+import { AlertCircle, CheckCircle2, EyeOff, Flag, Loader2, RotateCcw, ShieldAlert, X } from 'lucide-react';
+import { REVIEW_REJECTION_REASONS } from '@/components/reviews/ReviewPrimitives';
+import type { ReviewRejectionReason } from '@/types/reviews';
+
+export type ModerationDialogState =
+  | { mode: 'approve'; reviewIds: string[]; titleLabel: string }
+  | { mode: 'reject'; reviewIds: string[]; titleLabel: string }
+  | { mode: 'hide'; reviewId: string; titleLabel: string }
+  | { mode: 'restore'; reviewId: string; titleLabel: string }
+  | { mode: 'dismiss_report'; reviewId: string; reportId: string; titleLabel: string };
+
+interface ReviewModerationDialogsProps {
+  dialog: ModerationDialogState;
+  submitting: boolean;
+  onCancel: () => void;
+  onConfirmApprove: (reviewIds: string[]) => Promise<void>;
+  onConfirmReject: (
+    reviewIds: string[],
+    reason: ReviewRejectionReason,
+    internalNote: string
+  ) => Promise<void>;
+  onConfirmHide: (reviewId: string, reason: string) => Promise<void>;
+  onConfirmRestore: (reviewId: string) => Promise<void>;
+  onConfirmDismissReport: (
+    reportId: string,
+    reviewId: string,
+    reason: string
+  ) => Promise<void>;
+}
+
+export function ReviewModerationDialogs({
+  dialog,
+  submitting,
+  onCancel,
+  onConfirmApprove,
+  onConfirmReject,
+  onConfirmHide,
+  onConfirmRestore,
+  onConfirmDismissReport,
+}: ReviewModerationDialogsProps) {
+  const [rejectionReason, setRejectionReason] = useState<ReviewRejectionReason | ''>('');
+  const [internalNote, setInternalNote] = useState('');
+  const [textReason, setTextReason] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isReject = dialog.mode === 'reject';
+  const isHide = dialog.mode === 'hide';
+  const isDismiss = dialog.mode === 'dismiss_report';
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setErrorMsg(null);
+
+    if (dialog.mode === 'approve') {
+      await onConfirmApprove(dialog.reviewIds);
+      return;
+    }
+
+    if (dialog.mode === 'reject') {
+      if (!rejectionReason) {
+        setErrorMsg('Please select a rejection reason before continuing.');
+        return;
+      }
+      await onConfirmReject(dialog.reviewIds, rejectionReason, internalNote);
+      return;
+    }
+
+    if (dialog.mode === 'hide') {
+      if (textReason.trim().length < 5) {
+        setErrorMsg('Please provide a clear moderation reason (at least 5 characters) to hide this review.');
+        return;
+      }
+      await onConfirmHide(dialog.reviewId, textReason.trim());
+      return;
+    }
+
+    if (dialog.mode === 'restore') {
+      await onConfirmRestore(dialog.reviewId);
+      return;
+    }
+
+    if (dialog.mode === 'dismiss_report') {
+      if (textReason.trim().length < 5) {
+        setErrorMsg('Please state a dismissal justification (at least 5 characters).');
+        return;
+      }
+      await onConfirmDismissReport(dialog.reportId, dialog.reviewId, textReason.trim());
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[65] bg-[#134371]/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Confirm review moderation action"
+      data-testid="review-moderation-dialog"
+    >
+      <form
+        onSubmit={handleSubmit}
+        className="bg-white border border-[#134371] rounded-arch max-w-md w-full overflow-hidden shadow-2xl"
+      >
+        <div className="px-5 py-4 bg-[#D8E2EB]/55 border-b border-[var(--border-subtle)] flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            {dialog.mode === 'approve' && (
+              <CheckCircle2 className="w-5 h-5 text-[#134371] shrink-0 mt-0.5" />
+            )}
+            {isReject && (
+              <ShieldAlert className="w-5 h-5 text-[#DB0D75] shrink-0 mt-0.5" />
+            )}
+            {isHide && <EyeOff className="w-5 h-5 text-[#134371] shrink-0 mt-0.5" />}
+            {dialog.mode === 'restore' && (
+              <RotateCcw className="w-5 h-5 text-[#134371] shrink-0 mt-0.5" />
+            )}
+            {isDismiss && (
+              <Flag className="w-5 h-5 text-[#134371] shrink-0 mt-0.5" />
+            )}
+            <div>
+              <span className="eyebrow-label text-[#DB0D75] font-semibold block">
+                MODERATION CONFIRMATION
+              </span>
+              <h3 className="text-base font-bold text-[#134371] uppercase mt-0.5">
+                {dialog.titleLabel}
+              </h3>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onCancel}
+            aria-label="Cancel moderation dialog"
+            className="p-1 text-[#134371] hover:text-[#DB0D75] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 text-xs">
+          {dialog.mode === 'approve' && (
+            <p className="text-[var(--ink-secondary)] leading-relaxed">
+              Publishing {dialog.reviewIds.length > 1 ? `${dialog.reviewIds.length} reviews` : dialog.reviewIds[0]} will make customer text and approved photos visible on the public VIDEYA storefront once confirmed by the server.
+            </p>
+          )}
+
+          {dialog.mode === 'restore' && (
+            <p className="text-[var(--ink-secondary)] leading-relaxed">
+              Restoring review <strong className="font-mono">{dialog.reviewId}</strong> returns it to Published visibility while preserving full prior moderation audit history.
+            </p>
+          )}
+
+          {isReject && (
+            <>
+              <p className="text-[var(--ink-secondary)]">
+                Rejected reviews are never permanently deleted; the record and selected reason remain in authorized audit history.
+              </p>
+              <label className="block space-y-1.5">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#134371]">
+                  Rejection Reason <span className="text-[#DB0D75]">*</span>
+                </span>
+                <select
+                  aria-label="Rejection Reason"
+                  value={rejectionReason}
+                  onChange={(e) => {
+                    setRejectionReason(e.target.value as ReviewRejectionReason | '');
+                    if (errorMsg) setErrorMsg(null);
+                  }}
+                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp bg-white text-xs text-[#134371] focus:outline-none focus:border-[#DB0D75]"
+                >
+                  <option value="">-- Select mandatory reason --</option>
+                  {REVIEW_REJECTION_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#134371]">
+                  Internal Moderation Note (Optional)
+                </span>
+                <textarea
+                  rows={3}
+                  maxLength={400}
+                  value={internalNote}
+                  onChange={(e) => setInternalNote(e.target.value)}
+                  placeholder="Context for Owner/Manager audit log..."
+                  className="w-full px-3 py-2 border border-[var(--border-subtle)] rounded-sharp bg-white text-xs focus:outline-none focus:border-[#DB0D75]"
+                />
+              </label>
+            </>
+          )}
+
+          {(isHide || isDismiss) && (
+            <label className="block space-y-1.5">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#134371]">
+                {isHide ? 'Reason for Hiding Published Review' : 'Report Dismissal Reason'}{' '}
+                <span className="text-[#DB0D75]">*</span>
+              </span>
+              <textarea
+                rows={3}
+                maxLength={400}
+                value={textReason}
+                onChange={(e) => {
+                  setTextReason(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                placeholder={
+                  isHide
+                    ? 'State policy or privacy reason; record stays retained for audit...'
+                    : 'Explain why this report does not violate VIDEYA review policy...'
+                }
+                className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp bg-white text-xs focus:outline-none focus:border-[#DB0D75]"
+              />
+            </label>
+          )}
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-2.5 bg-[#FFF1F5] border-l-4 border-[#DB0D75] text-[#9D174D] flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onCancel}
+              className="px-4 py-2 border border-[var(--border-subtle)] text-[#134371] font-mono text-[11px] uppercase rounded-sharp cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-white rounded-sharp cursor-pointer disabled:opacity-60 ${
+                isReject
+                  ? 'bg-[#DB0D75] hover:bg-[#b50960]'
+                  : 'bg-[#134371] hover:bg-[#DB0D75]'
+              }`}
+            >
+              {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {dialog.mode === 'approve'
+                ? 'Confirm Publish'
+                : dialog.mode === 'reject'
+                  ? 'Confirm Reject'
+                  : dialog.mode === 'hide'
+                    ? 'Confirm Hide'
+                    : dialog.mode === 'restore'
+                      ? 'Confirm Restore'
+                      : 'Dismiss Report'}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

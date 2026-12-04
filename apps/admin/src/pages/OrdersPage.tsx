@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Eye, Search, ShieldAlert, X } from 'lucide-react';
 import {
   EmptyState,
@@ -40,7 +41,8 @@ function OrdersContent() {
   const { orders, globalSearch, updateOrderStatus } = useAdminStore();
   const canEdit = hasPermission('orders:write');
 
-  const [query, setQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState('');

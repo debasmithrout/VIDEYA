@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, ShieldCheck, X } from 'lucide-react';
 import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
+import { getCustomerReviewAggregatesSync } from '@/services/reviewsService';
 import type { AdminCustomer } from '@/types/admin';
 import { formatInr } from '@/utils/format';
 
@@ -14,8 +17,12 @@ export function CustomersPage() {
 }
 
 function CustomersContent() {
+  const { hasPermission } = useAdminAuth();
   const { customers, globalSearch } = useAdminStore();
-  const [query, setQuery] = useState('');
+  const canViewReviews = hasPermission('reviews:read');
+  const reviewAggs = useMemo(() => getCustomerReviewAggregatesSync(), []);
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [selected, setSelected] = useState<AdminCustomer | null>(null);
 
   const filtered = useMemo(() => {
@@ -150,6 +157,42 @@ function CustomersContent() {
                 ))}
               </div>
             </div>
+
+            {canViewReviews && (
+              <div className="p-3.5 rounded-sharp bg-[#F8FAFC] border border-[var(--border-subtle)] space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] font-bold uppercase text-[#134371]">
+                    Customer Review Summary
+                  </span>
+                  <Link
+                    to={`/reviews?customerId=${encodeURIComponent(selected.id)}`}
+                    className="font-mono text-[10px] font-bold uppercase text-[#DB0D75] hover:underline"
+                  >
+                    View Customer Reviews →
+                  </Link>
+                </div>
+                {reviewAggs[selected.id] ? (
+                  <div className="grid grid-cols-4 gap-2 font-mono text-[11px]">
+                    <div>
+                      Total: <strong>{reviewAggs[selected.id].totalReviews}</strong>
+                    </div>
+                    <div>
+                      Published: <strong>{reviewAggs[selected.id].publishedReviews}</strong>
+                    </div>
+                    <div>
+                      Pending: <strong>{reviewAggs[selected.id].pendingReviews}</strong>
+                    </div>
+                    <div className="text-[#DB0D75]">
+                      Reported: <strong>{reviewAggs[selected.id].reportedReviews}</strong>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    No submitted product reviews found for this client.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
