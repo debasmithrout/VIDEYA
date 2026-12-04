@@ -27,6 +27,7 @@ interface StorefrontContextValue {
   addToCart: (product: Product, size?: GarmentSize, colorName?: string) => void;
   updateCartQuantity: (productId: string, size: GarmentSize, delta: number) => void;
   removeFromCart: (productId: string, size: GarmentSize) => void;
+  clearCart: () => void;
   toggleWishlist: (productId: string) => void;
   isWishlisted: (productId: string) => boolean;
   cartCount: number;
@@ -136,6 +137,10 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     );
   }, []);
 
+  const clearCart = useCallback(() => {
+    setCart([]);
+  }, []);
+
   const toggleWishlist = useCallback((productId: string) => {
     setWishlistIds((prev) =>
       prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
@@ -167,6 +172,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       addToCart,
       updateCartQuantity,
       removeFromCart,
+      clearCart,
       toggleWishlist,
       isWishlisted,
       cartCount,
@@ -181,6 +187,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       addToCart,
       updateCartQuantity,
       removeFromCart,
+      clearCart,
       toggleWishlist,
       isWishlisted,
       cartCount,

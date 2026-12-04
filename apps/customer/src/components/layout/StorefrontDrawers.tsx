@@ -170,7 +170,7 @@ export function StorefrontDrawers() {
                   Inclusive of GST. Cashfree secure checkout &amp; Shiprocket express dispatch calculated at next step.
                 </p>
                 <Link
-                  to="/collections/all"
+                  to="/checkout"
                   onClick={closeDrawer}
                   className="w-full py-3.5 px-5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors rounded-arch"
                 >

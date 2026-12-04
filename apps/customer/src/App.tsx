@@ -16,6 +16,7 @@ import { CustomerAddressesPage } from '@/pages/account/CustomerAddressesPage';
 import { CustomerOrderDetailPage } from '@/pages/account/CustomerOrderDetailPage';
 import { CustomerOrdersPage } from '@/pages/account/CustomerOrdersPage';
 import { AuthPage } from '@/pages/AuthPage';
+import { CheckoutPage } from '@/pages/CheckoutPage';
 import { CollectionPage } from '@/pages/CollectionPage';
 import { HomePage } from '@/pages/HomePage';
 import { LookbookPage } from '@/pages/LookbookPage';
@@ -65,6 +66,7 @@ export function App() {
                 <Route path="/register" element={<AuthPage initialMode="customer-register" />} />
                 <Route path="/forgot-password" element={<AuthPage initialMode="customer-forgot" />} />
                 <Route path="/admin-access" element={<AuthPage initialMode="admin-gateway" />} />
+                <Route path="/checkout" element={<CheckoutPage />} />
                 <Route
                   path="/account"
                   element={
