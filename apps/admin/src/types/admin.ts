@@ -40,6 +40,8 @@ export type AdminPermission =
   | 'returns:write'
   | 'analytics:read'
   | 'analytics:financial_details'
+  | 'finance:read'
+  | 'finance:export'
   | 'staff:read'
   | 'staff:write'
   | 'logs:read'

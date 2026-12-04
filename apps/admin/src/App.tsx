@@ -16,6 +16,7 @@ import { OrdersPage } from '@/pages/OrdersPage';
 import { PreOrdersPage } from '@/pages/PreOrdersPage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { ReturnsPage } from '@/pages/ReturnsPage';
+import { SellingGstPage } from '@/pages/SellingGstPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { ShippingPage } from '@/pages/ShippingPage';
 import { StaffRolesPage } from '@/pages/StaffRolesPage';
@@ -61,6 +62,7 @@ export function App() {
                     <Route path="/discounts" element={<DiscountsPage />} />
                     <Route path="/shipping" element={<ShippingPage />} />
                     <Route path="/returns" element={<ReturnsPage />} />
+                    <Route path="/selling-gst" element={<SellingGstPage />} />
                     <Route path="/analytics" element={<AnalyticsPage />} />
                     <Route path="/staff" element={<StaffRolesPage />} />
                     <Route path="/activity-logs" element={<ActivityLogsPage />} />

@@ -49,6 +49,8 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     'returns:write',
     'analytics:read',
     'analytics:financial_details',
+    'finance:read',
+    'finance:export',
     'staff:read',
     'staff:write',
     'logs:read',
@@ -77,6 +79,8 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     'returns:read',
     'returns:write',
     'analytics:read',
+    'finance:read',
+    'finance:export',
     'logs:read',
   ],
   INVENTORY_STAFF: [
@@ -85,6 +89,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     'inventory:read',
     'inventory:write',
     'preorders:read',
+    'finance:read',
     'logs:read',
   ],
   ORDER_STAFF: [
@@ -97,6 +102,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     'returns:write',
     'customers:read',
     'preorders:read',
+    'finance:read',
   ],
   CONTENT_STAFF: [
     'dashboard:view',
