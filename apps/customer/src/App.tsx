@@ -3,7 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Footer } from '@/components/layout/Footer';
 import { Navbar } from '@/components/layout/Navbar';
 import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
+import { CustomerAuthProvider } from '@/context/CustomerAuthContext';
 import { StorefrontProvider } from '@/context/StorefrontContext';
+import { AuthPage } from '@/pages/AuthPage';
 import { CollectionPage } from '@/pages/CollectionPage';
 import { HomePage } from '@/pages/HomePage';
 import { LookbookPage } from '@/pages/LookbookPage';
@@ -21,16 +23,21 @@ function ScrollToTop() {
 export function App() {
   return (
     <BrowserRouter>
-      <StorefrontProvider>
-        <ScrollToTop />
-        <div className="min-h-screen flex flex-col bg-ivory text-[var(--ink-primary)]">
-          <Navbar />
-          <div className="flex-1">
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/men" element={<HomePage />} />
-              <Route
-                path="/collections/all"
+      <CustomerAuthProvider>
+        <StorefrontProvider>
+          <ScrollToTop />
+          <div className="min-h-screen flex flex-col bg-ivory text-[var(--ink-primary)]">
+            <Navbar />
+            <div className="flex-1">
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/men" element={<HomePage />} />
+                <Route path="/login" element={<AuthPage initialMode="customer-login" />} />
+                <Route path="/register" element={<AuthPage initialMode="customer-register" />} />
+                <Route path="/forgot-password" element={<AuthPage initialMode="customer-forgot" />} />
+                <Route path="/admin-access" element={<AuthPage initialMode="admin-gateway" />} />
+                <Route
+                  path="/collections/all"
                 element={<CollectionPage collectionKey="all" />}
               />
               <Route
@@ -63,10 +70,11 @@ export function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>
-          <Footer />
-          <StorefrontDrawers />
-        </div>
-      </StorefrontProvider>
+            <Footer />
+            <StorefrontDrawers />
+          </div>
+        </StorefrontProvider>
+      </CustomerAuthProvider>
     </BrowserRouter>
   );
 }

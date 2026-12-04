@@ -2,11 +2,13 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Minus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { VideyaLogo } from '@/components/common/VideyaLogo';
+import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import { formatInr } from '@/services/catalogService';
 
 export function StorefrontDrawers() {
+  const { user, isAuthenticated, signOut } = useCustomerAuth();
   const {
     activeDrawer,
     closeDrawer,
@@ -257,39 +259,92 @@ export function StorefrontDrawers() {
 
         {/* Account Panel */}
         {activeDrawer === 'account' && (
-          <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+          <div className="flex-1 overflow-y-auto px-6 py-6 space-y-5">
             <div className="p-5 bg-[var(--color-deep-blue)] text-white border border-white/15 rounded-arch">
               <div className="inline-flex items-center gap-2 px-2 py-0.5 bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold uppercase tracking-[0.16em] rounded-sharp">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 VIDEYA ATELIER PORTAL
               </div>
               <h3 className="font-editorial text-xl font-semibold mt-3">
-                Sign in for Early Drop Access
+                {isAuthenticated && user ? `Welcome, ${user.fullName}` : 'Customer & Admin Access'}
               </h3>
               <p className="text-xs text-[var(--color-ice-blue)] mt-2 leading-relaxed">
-                Track Shiprocket dispatches, unlock archive member pricing, and sync your saved silhouettes across devices.
+                {isAuthenticated && user
+                  ? `Signed in cleanly as ${user.email}. Session state is verified by VIDEYA auth endpoints.`
+                  : 'Sign in or create your VIDEYA customer account for early drop access and order tracking, or open the Admin gateway.'}
               </p>
             </div>
 
-            <div className="space-y-3 border border-[var(--border-subtle)] bg-white p-5 rounded-arch">
-              <p className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
-                AUTHENTICATION STATUS
-              </p>
-              <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                Guest session active. Supabase OTP &amp; JWT login hooks connect to{' '}
-                <code className="font-mono text-[11px] bg-[var(--color-ice-blue)] px-1.5 py-0.5 text-[var(--color-deep-blue)]">
-                  /api/v1/auth/session
-                </code>{' '}
-                once backend authentication routes are deployed.
-              </p>
-              <Link
-                to="/collections/deals"
-                onClick={closeDrawer}
-                className="inline-flex items-center gap-2 mt-2 px-4 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch"
-              >
-                Explore Active Deals <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
+            {isAuthenticated && user ? (
+              <div className="space-y-3 border border-[var(--border-subtle)] bg-white p-5 rounded-arch">
+                <p className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
+                  ACTIVE ACCOUNT
+                </p>
+                <p className="text-xs text-[var(--ink-secondary)]">
+                  {user.email} · {user.mobile}
+                </p>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <Link
+                    to="/login"
+                    onClick={closeDrawer}
+                    className="px-4 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch"
+                  >
+                    Account Portal
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void signOut()}
+                    className="px-4 py-2.5 border border-[var(--border-strong)] bg-white hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 border border-[var(--border-subtle)] bg-white p-5 rounded-arch">
+                <p className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
+                  CLIENT AUTHENTICATION
+                </p>
+                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                  Guest session active. Passwords are validated on our backend auth service and never stored in browser storage.
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 pt-1">
+                  <Link
+                    to="/login"
+                    onClick={closeDrawer}
+                    className="w-full py-2.5 px-4 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
+                  >
+                    <span>Customer Sign In</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <Link
+                    to="/register"
+                    onClick={closeDrawer}
+                    className="w-full py-2.5 px-4 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
+                  >
+                    <span>Create Customer Account</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <Link
+                    to="/forgot-password"
+                    onClick={closeDrawer}
+                    className="text-xs font-mono uppercase tracking-[0.12em] text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] underline pt-1"
+                  >
+                    Forgot Password?
+                  </Link>
+                </div>
+
+                <div className="pt-3 mt-3 border-t border-[var(--border-subtle)]">
+                  <Link
+                    to="/admin-access"
+                    onClick={closeDrawer}
+                    className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] transition-colors"
+                  >
+                    Admin Access Gateway <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </aside>

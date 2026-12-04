@@ -1,5 +1,20 @@
-import { createContext, ReactNode, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
+import {
+  fetchAdminSession,
+  loginAdmin,
+  logoutAdmin,
+} from '@/services/adminAuthService';
 import type { AdminPermission, AdminRole } from '@/types/admin';
+import type { AdminAuthStatus, AdminLoginPayload, AdminSessionPayload } from '@/types/auth';
 
 export const ROLE_LABELS: Record<AdminRole, string> = {
   OWNER: 'Owner (Full Access)',
@@ -105,69 +120,170 @@ export interface ActiveAdminSession {
 
 interface AdminAuthContextValue {
   session: ActiveAdminSession;
+  authStatus: AdminAuthStatus;
+  isAuthenticatedOrDevPreview: boolean;
+  isCheckingSession: boolean;
   permissions: AdminPermission[];
   hasPermission: (permission: AdminPermission) => boolean;
   hasAnyPermission: (required: AdminPermission[]) => boolean;
+  signInWithBackend: (payload: AdminLoginPayload) => Promise<AdminSessionPayload>;
+  signOut: () => Promise<void>;
   switchDevRole: (role: AdminRole) => void;
+  enterDevFixturePreview: () => void;
 }
 
 const DEV_ACCOUNTS_BY_ROLE: Record<AdminRole, ActiveAdminSession> = {
   OWNER: {
     adminId: 'adm-owner-01',
-    name: 'Aarav Mehta (Owner)',
+    name: 'Aarav Mehta (Owner — Dev Fixture)',
     email: 'owner@videya.in',
     role: 'OWNER',
     isDevSimulatedSession: true,
   },
   MANAGER: {
     adminId: 'adm-mgr-02',
-    name: 'Riya Kapoor (Manager)',
+    name: 'Riya Kapoor (Manager — Dev Fixture)',
     email: 'manager@videya.in',
     role: 'MANAGER',
     isDevSimulatedSession: true,
   },
   INVENTORY_STAFF: {
     adminId: 'adm-inv-03',
-    name: 'Kabir Nair (Inventory)',
+    name: 'Kabir Nair (Inventory — Dev Fixture)',
     email: 'inventory@videya.in',
     role: 'INVENTORY_STAFF',
     isDevSimulatedSession: true,
   },
   ORDER_STAFF: {
     adminId: 'adm-ord-04',
-    name: 'Diya Kulkarni (Orders)',
+    name: 'Diya Kulkarni (Orders — Dev Fixture)',
     email: 'orders@videya.in',
     role: 'ORDER_STAFF',
     isDevSimulatedSession: true,
   },
   CONTENT_STAFF: {
     adminId: 'adm-cnt-05',
-    name: 'Vikram Rao (Content)',
+    name: 'Vikram Rao (Content — Dev Fixture)',
     email: 'content@videya.in',
     role: 'CONTENT_STAFF',
     isDevSimulatedSession: true,
   },
 };
 
+const UNAUTHENTICATED_FALLBACK_SESSION: ActiveAdminSession = {
+  adminId: '',
+  name: 'Unauthenticated Visitor',
+  email: '',
+  role: 'ORDER_STAFF',
+  isDevSimulatedSession: false,
+};
+
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<AdminRole>('OWNER');
+  const canUseDevPreview = import.meta.env.DEV && isDevFixtureModeEnabled();
+
+  const [devRole, setDevRole] = useState<AdminRole>('OWNER');
+  const [backendSession, setBackendSession] = useState<AdminSessionPayload | null>(null);
+  const [devPreviewActive, setDevPreviewActive] = useState<boolean>(canUseDevPreview);
+  const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminSession().then((verified) => {
+      if (!active) return;
+      if (verified) {
+        setBackendSession(verified);
+      }
+      setIsCheckingSession(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const authStatus: AdminAuthStatus = useMemo(() => {
+    if (backendSession) return 'authenticated';
+    if (canUseDevPreview && devPreviewActive) return 'dev_fixture_preview';
+    return 'unauthenticated';
+  }, [backendSession, canUseDevPreview, devPreviewActive]);
+
+  const signInWithBackend = useCallback(async (payload: AdminLoginPayload) => {
+    const verified = await loginAdmin(payload);
+    setBackendSession(verified);
+    setDevPreviewActive(false);
+    return verified;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await logoutAdmin();
+    } catch {
+      // Clear runtime session state cleanly even if backend logout route is offline
+    } finally {
+      setBackendSession(null);
+      setDevPreviewActive(false);
+    }
+  }, []);
+
+  const switchDevRole = useCallback(
+    (nextRole: AdminRole) => {
+      if (!canUseDevPreview || backendSession) return;
+      setDevRole(nextRole);
+    },
+    [backendSession, canUseDevPreview]
+  );
+
+  const enterDevFixturePreview = useCallback(() => {
+    if (!canUseDevPreview) return;
+    setBackendSession(null);
+    setDevPreviewActive(true);
+  }, [canUseDevPreview]);
 
   const value = useMemo<AdminAuthContextValue>(() => {
-    const session = DEV_ACCOUNTS_BY_ROLE[role];
-    const permissions = ROLE_PERMISSIONS[role];
+    let session: ActiveAdminSession = UNAUTHENTICATED_FALLBACK_SESSION;
+    let permissions: AdminPermission[] = [];
+
+    if (backendSession) {
+      session = {
+        adminId: backendSession.adminId,
+        name: backendSession.name,
+        email: backendSession.email,
+        role: backendSession.role,
+        isDevSimulatedSession: false,
+      };
+      permissions = ROLE_PERMISSIONS[backendSession.role];
+    } else if (authStatus === 'dev_fixture_preview') {
+      session = DEV_ACCOUNTS_BY_ROLE[devRole];
+      permissions = ROLE_PERMISSIONS[devRole];
+    }
+
     const permSet = new Set(permissions);
 
     return {
       session,
+      authStatus,
+      isAuthenticatedOrDevPreview: authStatus !== 'unauthenticated',
+      isCheckingSession,
       permissions,
       hasPermission: (permission) => permSet.has(permission),
       hasAnyPermission: (required) =>
         required.length === 0 || required.some((perm) => permSet.has(perm)),
-      switchDevRole: (nextRole) => setRole(nextRole),
+      signInWithBackend,
+      signOut,
+      switchDevRole,
+      enterDevFixturePreview,
     };
-  }, [role]);
+  }, [
+    authStatus,
+    backendSession,
+    devRole,
+    enterDevFixturePreview,
+    isCheckingSession,
+    signInWithBackend,
+    signOut,
+    switchDevRole,
+  ]);
 
   return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>;
 }

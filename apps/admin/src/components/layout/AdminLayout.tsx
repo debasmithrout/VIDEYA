@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -11,6 +11,7 @@ import {
   Layers,
   LayoutDashboard,
   LayoutTemplate,
+  LogOut,
   Menu,
   Package,
   Percent,
@@ -54,7 +55,8 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 
 export function AdminLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
-  const { session, hasPermission, switchDevRole } = useAdminAuth();
+  const navigate = useNavigate();
+  const { session, authStatus, hasPermission, switchDevRole, signOut } = useAdminAuth();
   const { globalSearch, setGlobalSearch, orders, products, returns, usingDevFixtures } =
     useAdminStore();
 
@@ -254,21 +256,41 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 />
               </div>
 
-              <label className="flex items-center gap-1.5 text-[10px] font-mono uppercase">
-                <span className="hidden xl:inline text-[var(--ink-muted)]">ROLE:</span>
-                <select
-                  aria-label="Switch Admin Role (Development Simulator)"
-                  value={session.role}
-                  onChange={(e) => switchDevRole(e.target.value as AdminRole)}
-                  className="px-2 py-1.5 bg-white border border-[var(--border-strong)] rounded-sharp text-[11px] font-mono font-semibold text-[#134371] focus:outline-none focus:border-[#DB0D75] cursor-pointer"
-                >
-                  {(Object.keys(ROLE_LABELS) as AdminRole[]).map((roleKey) => (
-                    <option key={roleKey} value={roleKey}>
-                      {roleKey}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {authStatus === 'dev_fixture_preview' && (
+                <label className="flex items-center gap-1.5 text-[10px] font-mono uppercase">
+                  <span className="hidden xl:inline text-[var(--ink-muted)]">DEV ROLE:</span>
+                  <select
+                    aria-label="Switch Admin Role (Development Simulator)"
+                    value={session.role}
+                    onChange={(e) => switchDevRole(e.target.value as AdminRole)}
+                    className="px-2 py-1.5 bg-white border border-[var(--border-strong)] rounded-sharp text-[11px] font-mono font-semibold text-[#134371] focus:outline-none focus:border-[#DB0D75] cursor-pointer"
+                  >
+                    {(Object.keys(ROLE_LABELS) as AdminRole[]).map((roleKey) => (
+                      <option key={roleKey} value={roleKey}>
+                        {roleKey}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <Link
+                to="/login"
+                className="hidden sm:inline-flex items-center px-2.5 py-1.5 bg-white border border-[var(--border-strong)] hover:border-[#DB0D75] text-[#134371] font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp transition-colors"
+              >
+                Admin Login
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  void signOut().then(() => navigate('/login'));
+                }}
+                aria-label="Sign out of Admin session"
+                title="Sign out"
+                className="p-2 bg-white border border-[var(--border-subtle)] hover:border-[#DB0D75] text-[#134371] hover:text-[#DB0D75] rounded-sharp transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
 
               <div className="relative">
                 <button
