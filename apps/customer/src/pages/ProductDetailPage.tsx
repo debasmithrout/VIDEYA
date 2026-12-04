@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ProductCard } from '@/components/catalog/ProductCard';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { ProductReviewsSection } from '@/components/reviews/ProductReviewsSection';
 import { Garment360Viewer } from '@/components/showroom/Garment360Viewer';
 import { useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
@@ -422,6 +423,12 @@ export function ProductDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* Customer Product Reviews & Ratings (Phase 5) */}
+        <ProductReviewsSection
+          productId={product.id}
+          productTitle={product.title}
+        />
 
         {/* Related Products Section */}
         <div className="mt-16 pt-12 border-t border-[var(--border-subtle)]">

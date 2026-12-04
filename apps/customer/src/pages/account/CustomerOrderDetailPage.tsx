@@ -9,12 +9,12 @@ import {
   FileText,
   MapPin,
   RefreshCcw,
-  Star,
 } from 'lucide-react';
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { OrderTrackingTimeline } from '@/components/account/OrderTrackingTimeline';
 import { RateProductModal } from '@/components/account/RateProductModal';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { OrderItemReviewAction } from '@/components/reviews/OrderItemReviewAction';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { formatInr } from '@/services/catalogService';
 import {
@@ -22,7 +22,9 @@ import {
   fetchCustomerOrderDetail,
 } from '@/services/customerOrdersService';
 import { formatAccountServiceError } from '@/services/customerProfileService';
+import { getReviewByOrderItem } from '@/services/reviewsService';
 import type { CustomerOrder, OrderLineItem } from '@/types/account';
+import type { CustomerReviewHistoryItem } from '@/types/reviews';
 
 export function CustomerOrderDetailPage() {
   const { orderId = '' } = useParams<{ orderId: string }>();
@@ -32,7 +34,10 @@ export function CustomerOrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [billExpanded, setBillExpanded] = useState(true);
-  const [ratingItem, setRatingItem] = useState<OrderLineItem | null>(null);
+  const [ratingModalState, setRatingModalState] = useState<{
+    item: OrderLineItem;
+    existingReview?: CustomerReviewHistoryItem | null;
+  } | null>(null);
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
@@ -162,15 +167,27 @@ export function CustomerOrderDetailPage() {
                     </div>
                   </div>
 
-                  {order.orderStatus === 'delivered' && item.eligibleForReview && (
-                    <button
-                      type="button"
-                      onClick={() => setRatingItem(item)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-bold uppercase tracking-[0.14em] rounded-arch cursor-pointer transition-colors shrink-0"
-                    >
-                      <Star className="w-3.5 h-3.5 fill-current" /> RATE THIS PRODUCT
-                    </button>
-                  )}
+                  <OrderItemReviewAction
+                    orderStatus={order.orderStatus}
+                    paymentStatus={order.paymentStatus}
+                    item={item}
+                    compact
+                    onRate={(targetItem) =>
+                      setRatingModalState({ item: targetItem })
+                    }
+                    onViewReview={async (targetItem) => {
+                      const existing = await getReviewByOrderItem(
+                        targetItem.id,
+                        { isDevPreview }
+                      );
+                      if (existing) {
+                        setRatingModalState({
+                          item: targetItem,
+                          existingReview: existing,
+                        });
+                      }
+                    }}
+                  />
                 </div>
               ))}
             </div>
@@ -349,12 +366,13 @@ export function CustomerOrderDetailPage() {
         </div>
       )}
 
-      {order && ratingItem && (
+      {order && ratingModalState && (
         <RateProductModal
           orderId={order.id}
           orderNumber={order.orderNumber}
-          item={ratingItem}
-          onClose={() => setRatingItem(null)}
+          item={ratingModalState.item}
+          existingReview={ratingModalState.existingReview}
+          onClose={() => setRatingModalState(null)}
         />
       )}
     </AccountShellLayout>

@@ -6,11 +6,11 @@ import {
   Package,
   RefreshCcw,
   Search,
-  Star,
 } from 'lucide-react';
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { RateProductModal } from '@/components/account/RateProductModal';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { OrderItemReviewAction } from '@/components/reviews/OrderItemReviewAction';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { formatInr } from '@/services/catalogService';
 import {
@@ -18,12 +18,14 @@ import {
   filterAndSortOrders,
 } from '@/services/customerOrdersService';
 import { formatAccountServiceError } from '@/services/customerProfileService';
+import { getReviewByOrderItem } from '@/services/reviewsService';
 import type {
   CustomerOrder,
   OrderFilterTab,
   OrderLineItem,
   OrderSortOrder,
 } from '@/types/account';
+import type { CustomerReviewHistoryItem } from '@/types/reviews';
 
 const ORDER_TABS: Array<{ key: OrderFilterTab; label: string }> = [
   { key: 'all', label: 'All Orders' },
@@ -47,6 +49,7 @@ export function CustomerOrdersPage() {
     orderId: string;
     orderNumber: string;
     item: OrderLineItem;
+    existingReview?: CustomerReviewHistoryItem | null;
   } | null>(null);
 
   const loadOrders = useCallback(async () => {
@@ -290,21 +293,33 @@ export function CustomerOrdersPage() {
                       View Details <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
 
-                    {isDelivered && firstItem.eligibleForReview && (
-                      <button
-                        type="button"
-                        onClick={() =>
+                    <OrderItemReviewAction
+                      orderStatus={order.orderStatus}
+                      paymentStatus={order.paymentStatus}
+                      item={firstItem}
+                      compact
+                      onRate={(targetItem) =>
+                        setRatingTarget({
+                          orderId: order.id,
+                          orderNumber: order.orderNumber,
+                          item: targetItem,
+                        })
+                      }
+                      onViewReview={async (targetItem) => {
+                        const existing = await getReviewByOrderItem(
+                          targetItem.id,
+                          { isDevPreview }
+                        );
+                        if (existing) {
                           setRatingTarget({
                             orderId: order.id,
                             orderNumber: order.orderNumber,
-                            item: firstItem,
-                          })
+                            item: targetItem,
+                            existingReview: existing,
+                          });
                         }
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-[11px] font-bold uppercase tracking-[0.14em] rounded-arch cursor-pointer transition-colors"
-                      >
-                        <Star className="w-3.5 h-3.5 fill-current" /> RATE THIS PRODUCT
-                      </button>
-                    )}
+                      }}
+                    />
                   </div>
                 </div>
               </article>
@@ -318,6 +333,7 @@ export function CustomerOrdersPage() {
           orderId={ratingTarget.orderId}
           orderNumber={ratingTarget.orderNumber}
           item={ratingTarget.item}
+          existingReview={ratingTarget.existingReview}
           onClose={() => setRatingTarget(null)}
         />
       )}

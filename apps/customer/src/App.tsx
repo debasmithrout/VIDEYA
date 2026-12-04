@@ -7,10 +7,10 @@ import { CustomerAuthProvider, useCustomerAuth } from '@/context/CustomerAuthCon
 import { StorefrontProvider } from '@/context/StorefrontContext';
 import {
   CustomerReturnsPlaceholderPage,
-  CustomerReviewsPlaceholderPage,
   CustomerSettingsPage,
   CustomerVipPlaceholderPage,
 } from '@/pages/account/AccountSubSectionPage';
+import { AccountReviewsPage } from '@/pages/account/AccountReviewsPage';
 import { CustomerAccountPage } from '@/pages/account/CustomerAccountPage';
 import { CustomerAddressesPage } from '@/pages/account/CustomerAddressesPage';
 import { CustomerOrderDetailPage } from '@/pages/account/CustomerOrderDetailPage';
@@ -103,7 +103,7 @@ export function App() {
                   path="/account/reviews"
                   element={
                     <RequireCustomerAuth>
-                      <CustomerReviewsPlaceholderPage />
+                      <AccountReviewsPage />
                     </RequireCustomerAuth>
                   }
                 />
