@@ -31,7 +31,7 @@ import { CheckoutStepIndicator } from '@/components/checkout/CheckoutStepIndicat
 import { InvoicePreviewModal } from '@/components/checkout/InvoicePreviewModal';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
-import { useStorefront } from '@/context/StorefrontContext';
+import { getCartItemKey, useStorefront } from '@/context/StorefrontContext';
 import {
   DEV_SUBMISSION_RESULT_PRESETS,
   type DevQuoteScenario,
@@ -681,8 +681,9 @@ export function CheckoutPage() {
                       <div className="space-y-4">
                         {validatedLines.map(({ item, mrpUnitInr, sellingUnitInr, unitDiscountInr, lineTotalInr, availabilityStatus, availableQty }) => (
                           <article
-                            key={`${item.productId}-${item.size}`}
+                            key={getCartItemKey(item)}
                             data-checkout-line={item.productId}
+                            data-color={item.colorName}
                             className="flex flex-col sm:flex-row gap-4 p-4 border border-[var(--border-subtle)] rounded-arch"
                           >
                             <Link
@@ -717,8 +718,10 @@ export function CheckoutPage() {
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() => removeFromCart(item.productId, item.size)}
-                                  aria-label={`Remove ${item.title}`}
+                                  onClick={() =>
+                                    removeFromCart(item.productId, item.size, item.colorName)
+                                  }
+                                  aria-label={`Remove ${item.title} (${item.colorName})`}
                                   className="p-1.5 text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -746,9 +749,9 @@ export function CheckoutPage() {
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      updateCartQuantity(item.productId, item.size, -1)
+                                      updateCartQuantity(item.productId, item.size, -1, item.colorName)
                                     }
-                                    aria-label={`Decrease quantity for ${item.title}`}
+                                    aria-label={`Decrease quantity for ${item.title} (${item.colorName})`}
                                     className="p-2 hover:bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] cursor-pointer"
                                   >
                                     <Minus className="w-3 h-3" />
@@ -763,9 +766,9 @@ export function CheckoutPage() {
                                     type="button"
                                     disabled={availableQty !== null && item.quantity >= availableQty}
                                     onClick={() =>
-                                      updateCartQuantity(item.productId, item.size, 1)
+                                      updateCartQuantity(item.productId, item.size, 1, item.colorName)
                                     }
-                                    aria-label={`Increase quantity for ${item.title}`}
+                                    aria-label={`Increase quantity for ${item.title} (${item.colorName})`}
                                     className="p-2 hover:bg-[var(--color-ice-blue)] disabled:opacity-40 text-[var(--color-deep-blue)] cursor-pointer"
                                   >
                                     <Plus className="w-3 h-3" />
@@ -1267,8 +1270,8 @@ export function CheckoutPage() {
                           </p>
                           <ul className="mt-1 space-y-0.5 font-medium text-[var(--color-deep-blue)]">
                             {validatedLines.map((l) => (
-                              <li key={`${l.item.productId}-${l.item.size}`}>
-                                {l.item.title} · Size {l.item.size} × {l.item.quantity} ({formatInr(l.lineTotalInr)})
+                              <li key={getCartItemKey(l.item)}>
+                                {l.item.title} · Size {l.item.size} ({l.item.colorName}) × {l.item.quantity} ({formatInr(l.lineTotalInr)})
                               </li>
                             ))}
                           </ul>

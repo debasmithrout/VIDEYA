@@ -25,11 +25,13 @@ import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
 import {
   downloadCsvWithMetadata,
   fetchSellingGstDashboard,
+  FinanceServiceError,
 } from '@/services/sellingGstService';
 import type { GarmentCategory } from '@/types/admin';
 import type {
   DevFinanceScenario,
   FinanceDatePreset,
+  FinanceErrorCategory,
   OrderFinanceLedgerRow,
   SellingGstDashboardData,
 } from '@/types/sellingGst';
@@ -74,7 +76,11 @@ function SellingGstContent() {
 
   const [data, setData] = useState<SellingGstDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    message: string;
+    category: FinanceErrorCategory;
+    status: number;
+  } | null>(null);
   const [exportToast, setExportToast] = useState<string | null>(null);
 
   // Expandable sections A..E
@@ -102,7 +108,7 @@ function SellingGstContent() {
   const loadDashboard = useCallback(async () => {
     if (customDateInvalid) return;
     setLoading(true);
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       const res = await fetchSellingGstDashboard({
         preset,
@@ -110,19 +116,47 @@ function SellingGstContent() {
         endDateIst,
         isDevPreview,
         devScenario,
+        permissions: {
+          canSeeFinancialDetails,
+          canSeeCost,
+          canReadOrders,
+          canReadProducts,
+        },
       });
       setData(res);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Unable to reach VIDEYA financial reporting backend.'
-      );
+      if (err instanceof FinanceServiceError) {
+        setErrorState({
+          message: err.message,
+          category: err.category,
+          status: err.status,
+        });
+      } else {
+        setErrorState({
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Unable to reach VIDEYA financial reporting backend.',
+          category: 'network',
+          status: 0,
+        });
+      }
       setData(null);
     } finally {
       setLoading(false);
     }
-  }, [customDateInvalid, devScenario, endDateIst, isDevPreview, preset, startDateIst]);
+  }, [
+    canReadOrders,
+    canReadProducts,
+    canSeeCost,
+    canSeeFinancialDetails,
+    customDateInvalid,
+    devScenario,
+    endDateIst,
+    isDevPreview,
+    preset,
+    startDateIst,
+  ]);
 
   useEffect(() => {
     void loadDashboard();
@@ -315,8 +349,14 @@ function SellingGstContent() {
           <div>
             <p className="font-mono text-[11px] font-bold uppercase tracking-[0.1em]">
               {data?.freshnessLabel ??
-                (errorMsg
-                  ? 'PENDING BACKEND INTEGRATION · LIVE API OFFLINE'
+                (errorState
+                  ? errorState.category === 'session_expired'
+                    ? 'SESSION EXPIRED (401) · AUTHENTICATION REQUIRED'
+                    : errorState.category === 'forbidden'
+                      ? 'ACCESS RESTRICTED (403) · ROLE NOT AUTHORIZED'
+                      : errorState.category === 'server'
+                        ? `FINANCIAL SERVER ERROR (${errorState.status})`
+                        : 'PENDING BACKEND INTEGRATION · LIVE API OFFLINE'
                   : 'LOADING FINANCIAL LEDGER...')}
             </p>
             <p className="text-[11px] text-[#D8E2EB] mt-0.5">
@@ -423,38 +463,54 @@ function SellingGstContent() {
         </div>
       )}
 
-      {!loading && errorMsg && (
+      {!loading && errorState && (
         <div
           role="alert"
+          data-testid={`finance-error-${errorState.category}`}
           className="bg-white border border-[var(--border-strong)] border-l-4 border-l-[#DB0D75] rounded-arch p-6 space-y-3"
         >
           <div className="flex items-start gap-2.5">
             <AlertCircle className="w-5 h-5 text-[#DB0D75] shrink-0 mt-0.5" />
             <div>
               <h2 className="font-bold text-sm uppercase text-[#134371]">
-                Financial &amp; GST Backend Unavailable
+                {errorState.category === 'session_expired'
+                  ? 'Admin Session Expired / Unauthenticated (401)'
+                  : errorState.category === 'forbidden'
+                    ? 'Financial Role Permission Restricted (403)'
+                    : errorState.category === 'server'
+                      ? `Financial Server Error (${errorState.status || 500})`
+                      : 'Financial & GST Backend Unavailable'}
               </h2>
-              <p className="text-xs text-[var(--ink-secondary)] mt-1">{errorMsg}</p>
+              <p className="text-xs text-[var(--ink-secondary)] mt-1">{errorState.message}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadDashboard()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer transition-colors"
-          >
-            <RefreshCcw className="w-3.5 h-3.5" /> Retry Connection
-          </button>
+          {errorState.category === 'session_expired' ? (
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp"
+            >
+              Sign In Again
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void loadDashboard()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer transition-colors"
+            >
+              <RefreshCcw className="w-3.5 h-3.5" /> Retry Connection
+            </button>
+          )}
         </div>
       )}
 
-      {!loading && !errorMsg && data && data.dataSourceMode === 'NO_DATA' && (
+      {!loading && !errorState && data && data.dataSourceMode === 'NO_DATA' && (
         <EmptyState
           title="No Financial Transactions Recorded"
           message={`Zero completed orders, GST invoices, or expenses match ${data.dateRange.periodLabel}.`}
         />
       )}
 
-      {!loading && !errorMsg && data && data.dataSourceMode !== 'NO_DATA' && (
+      {!loading && !errorState && data && data.dataSourceMode !== 'NO_DATA' && (
         <div className="space-y-6">
           {/* 3. MAIN 10-METRIC FINANCIAL OVERVIEW */}
           <section aria-label="Main financial overview KPIs">
@@ -515,30 +571,49 @@ function SellingGstContent() {
                 },
                 {
                   label: '9. Total Expenses',
-                  val: !canSeeFinancialDetails
-                    ? 'OWNER ONLY'
-                    : data.overview.totalExpensesInr !== null
-                    ? formatInr(data.overview.totalExpensesInr)
-                    : 'INSUFFICIENT DATA',
-                  sub: canSeeFinancialDetails
-                    ? 'COGS + Shiprocket + Gateway + Marketing + Ops'
-                    : 'Requires analytics:financial_details',
+                  val:
+                    !canSeeFinancialDetails ||
+                    data.sectionStatus?.expenses?.status === 'restricted'
+                      ? 'OWNER ONLY'
+                      : data.sectionStatus?.expenses?.status === 'unavailable'
+                        ? 'UNAVAILABLE'
+                        : data.overview.totalExpensesInr !== null
+                          ? formatInr(data.overview.totalExpensesInr)
+                          : 'INSUFFICIENT DATA',
+                  sub:
+                    !canSeeFinancialDetails ||
+                    data.sectionStatus?.expenses?.status === 'restricted'
+                      ? 'Requires analytics:financial_details'
+                      : data.sectionStatus?.expenses?.status === 'unavailable'
+                        ? data.sectionStatus.expenses.message || 'Expenses service unavailable'
+                        : 'COGS + Shiprocket + Gateway + Marketing + Ops',
                   tip: 'All recorded product & operating business outflows.',
-                  accent: canSeeFinancialDetails && data.overview.totalExpensesInr === null,
+                  accent:
+                    data.sectionStatus?.expenses?.status === 'unavailable' ||
+                    (canSeeFinancialDetails && data.overview.totalExpensesInr === null),
                 },
                 {
                   label: '10. Estimated Profit',
-                  val: !canSeeFinancialDetails
-                    ? 'OWNER ONLY'
-                    : data.overview.estimatedProfitInr !== null
-                    ? formatInr(data.overview.estimatedProfitInr)
-                    : 'INSUFFICIENT DATA TO CALCULATE',
-                  sub: canSeeFinancialDetails
-                    ? 'Net Revenue - Recorded Expenses (Excl. GST)'
-                    : 'Restricted to Owner role',
+                  val:
+                    !canSeeFinancialDetails ||
+                    data.sectionStatus?.profit?.status === 'restricted'
+                      ? 'OWNER ONLY'
+                      : data.sectionStatus?.profit?.status === 'unavailable'
+                        ? 'UNAVAILABLE'
+                        : data.overview.estimatedProfitInr !== null
+                          ? formatInr(data.overview.estimatedProfitInr)
+                          : 'INSUFFICIENT DATA TO CALCULATE',
+                  sub:
+                    !canSeeFinancialDetails ||
+                    data.sectionStatus?.profit?.status === 'restricted'
+                      ? 'Restricted to Owner role'
+                      : data.sectionStatus?.profit?.status === 'unavailable'
+                        ? data.sectionStatus.profit.message || 'Profit service unavailable'
+                        : 'Net Revenue - Recorded Expenses (Excl. GST)',
                   tip: 'Strict Net Profit guard refuses estimation when COGS/expenses are incomplete.',
                   accent:
                     !canSeeFinancialDetails ||
+                    data.sectionStatus?.profit?.status !== 'ok' ||
                     data.overview.estimatedProfitInr === null ||
                     data.overview.estimatedProfitInr < 0,
                 },
@@ -710,9 +785,21 @@ function SellingGstContent() {
               </button>
               {expandedSections.D && (
                 <div className="p-5">
-                  {!canSeeFinancialDetails ? (
-                    <div className="p-4 bg-[#D8E2EB]/35 border border-[var(--border-strong)] rounded-arch text-xs text-[#134371]">
+                  {!canSeeFinancialDetails ||
+                  data.sectionStatus?.expenses?.status === 'restricted' ? (
+                    <div
+                      data-testid="expenses-restricted-notice"
+                      className="p-4 bg-[#D8E2EB]/35 border border-[var(--border-strong)] rounded-arch text-xs text-[#134371]"
+                    >
                       COGS, Shiprocket courier bills, gateway MDR, and operating expense ledgers are restricted strictly to <strong>OWNER</strong> (`analytics:financial_details`).
+                    </div>
+                  ) : data.sectionStatus?.expenses?.status === 'unavailable' ? (
+                    <div
+                      data-testid="expenses-unavailable-notice"
+                      className="p-4 bg-[#DB0D75]/10 border-l-4 border-[#DB0D75] text-xs text-[#134371]"
+                    >
+                      {data.sectionStatus.expenses.message ||
+                        'Business expenses endpoint returned an error; remaining metrics loaded safely.'}
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
@@ -771,9 +858,26 @@ function SellingGstContent() {
               </button>
               {expandedSections.E && (
                 <div className="p-5 space-y-3 text-xs">
-                  {!canSeeFinancialDetails ? (
-                    <div className="p-4 bg-[#D8E2EB]/35 border border-[var(--border-strong)] rounded-arch">
+                  {!canSeeFinancialDetails ||
+                  data.sectionStatus?.profit?.status === 'restricted' ? (
+                    <div
+                      data-testid="profit-restricted-notice"
+                      className="p-4 bg-[#D8E2EB]/35 border border-[var(--border-strong)] rounded-arch"
+                    >
                       Gross Profit and Operating Profit are visible to <strong>OWNER</strong> accounts only.
+                    </div>
+                  ) : data.sectionStatus?.profit?.status === 'unavailable' ? (
+                    <div
+                      data-testid="profit-unavailable-notice"
+                      className="p-4 bg-[#DB0D75]/10 border-l-4 border-[#DB0D75] space-y-1.5"
+                    >
+                      <strong className="font-mono text-xs text-[#DB0D75] uppercase block">
+                        PROFIT TELEMETRY UNAVAILABLE
+                      </strong>
+                      <p className="text-[var(--ink-secondary)]">
+                        {data.sectionStatus.profit.message ||
+                          'Profit waterfall endpoint failed without crashing remaining finance views.'}
+                      </p>
                     </div>
                   ) : !data.profitWaterfall.calculable ? (
                     <div
@@ -904,8 +1008,20 @@ function SellingGstContent() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+              {data.sectionStatus?.products && data.sectionStatus.products.status !== 'ok' ? (
+                <div
+                  data-testid={`products-section-${data.sectionStatus.products.status}`}
+                  className="p-5 bg-[#D8E2EB]/30 text-xs text-[#134371]"
+                >
+                  {data.sectionStatus.products.status === 'restricted'
+                    ? `Product-wise financial rows restricted (HTTP ${data.sectionStatus.products.httpStatus ?? 403}).`
+                    : data.sectionStatus.products.message ||
+                      'Product-wise financial rows unavailable from backend.'}
+                </div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
                   <thead className="bg-[#134371] text-white font-mono text-[10px] uppercase tracking-[0.1em]">
                     <tr>
                       <th className="py-3 px-4">Product</th>
@@ -989,6 +1105,8 @@ function SellingGstContent() {
                   </button>
                 </div>
               </div>
+              </>
+              )}
             </section>
           )}
 
@@ -1018,8 +1136,19 @@ function SellingGstContent() {
                 )}
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+              {data.sectionStatus?.orders && data.sectionStatus.orders.status !== 'ok' ? (
+                <div
+                  data-testid={`orders-section-${data.sectionStatus.orders.status}`}
+                  className="p-5 bg-[#D8E2EB]/30 text-xs text-[#134371]"
+                >
+                  {data.sectionStatus.orders.status === 'restricted'
+                    ? `Order-wise financial ledger restricted (HTTP ${data.sectionStatus.orders.httpStatus ?? 403}).`
+                    : data.sectionStatus.orders.message ||
+                      'Order-wise financial ledger unavailable from backend.'}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
                   <thead className="bg-[#134371] text-white font-mono text-[10px] uppercase tracking-[0.08em]">
                     <tr>
                       <th className="py-3 px-3">Order ID</th>
@@ -1085,6 +1214,7 @@ function SellingGstContent() {
                   </tbody>
                 </table>
               </div>
+              )}
             </section>
           )}
         </div>

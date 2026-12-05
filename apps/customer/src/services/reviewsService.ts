@@ -225,7 +225,7 @@ export async function getProductReviews(
       summary?: ReviewRatingBreakdown;
       totalMatching?: number;
       hasMore?: boolean;
-    }>(`/api/v1/products/${encodeURIComponent(productId)}/reviews?${qs}`);
+    }>(`/products/${encodeURIComponent(productId)}/reviews?${qs}`);
 
     const data = envelope.data;
     const reviews = Array.isArray(data?.reviews) ? data.reviews : [];
@@ -289,7 +289,7 @@ export async function getProductRatingSummary(
 
   try {
     const res = await apiClient.get<ReviewRatingBreakdown>(
-      `/api/v1/products/${encodeURIComponent(productId)}/reviews/summary`
+      `/products/${encodeURIComponent(productId)}/reviews/summary`
     );
     return res.data ?? computeRatingBreakdown(productId, [], false);
   } catch {
@@ -309,7 +309,7 @@ export async function getEligibleReviewItems(
 
   try {
     const res = await apiClient.get<{ items: EligibleReviewOrderItem[] }>(
-      '/api/v1/customer/reviews/eligible-items'
+      '/customer/reviews/eligible-items'
     );
     return Array.isArray(res.data?.items) ? res.data.items : [];
   } catch {
@@ -326,7 +326,7 @@ export async function submitProductReview(
     const createdEnvelope = await apiClient.post<{
       review: ProductReview;
       message?: string;
-    }>('/api/v1/customer/reviews', {
+    }>('/customer/reviews', {
       ...jsonBody,
       title: jsonBody.title?.trim() || undefined,
       comment: jsonBody.comment.trim(),
@@ -337,7 +337,7 @@ export async function submitProductReview(
     if (imageFiles.length > 0 && created?.review?.id) {
       // Request signed upload intent for review images when backend media endpoints are live.
       await apiClient.post(
-        `/api/v1/customer/reviews/${encodeURIComponent(created.review.id)}/images/upload-intent`,
+        `/customer/reviews/${encodeURIComponent(created.review.id)}/images/upload-intent`,
         {
           files: imageFiles.map((file) => ({
             filename: file.name,
@@ -386,7 +386,7 @@ export async function getMyReviews(
 
   try {
     const res = await apiClient.get<{ reviews: CustomerReviewHistoryItem[] }>(
-      '/api/v1/customer/reviews'
+      '/customer/reviews'
     );
     return {
       reviews: Array.isArray(res.data?.reviews) ? res.data.reviews : [],
@@ -416,7 +416,7 @@ export async function getReviewByOrderItem(
 
   try {
     const res = await apiClient.get<{ review: CustomerReviewHistoryItem | null }>(
-      `/api/v1/customer/reviews/order-item/${encodeURIComponent(orderItemId)}`
+      `/customer/reviews/order-item/${encodeURIComponent(orderItemId)}`
     );
     return res.data?.review ?? null;
   } catch {

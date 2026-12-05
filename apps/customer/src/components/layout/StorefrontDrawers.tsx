@@ -3,7 +3,7 @@ import { ArrowRight, Minus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { VideyaLogo } from '@/components/common/VideyaLogo';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
-import { useStorefront } from '@/context/StorefrontContext';
+import { getCartItemKey, useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import { formatInr } from '@/services/catalogService';
 
@@ -82,7 +82,7 @@ export function StorefrontDrawers() {
               ) : (
                 cart.map((item) => (
                   <div
-                    key={`${item.productId}-${item.size}`}
+                    key={getCartItemKey(item)}
                     className="flex gap-4 p-3 bg-white border border-[var(--border-subtle)] rounded-arch"
                   >
                     <Link
@@ -114,9 +114,9 @@ export function StorefrontDrawers() {
                           </Link>
                           <button
                             type="button"
-                            onClick={() => removeFromCart(item.productId, item.size)}
+                            onClick={() => removeFromCart(item.productId, item.size, item.colorName)}
                             className="text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] transition-colors"
-                            aria-label={`Remove ${item.title}`}
+                            aria-label={`Remove ${item.title} (${item.colorName})`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -130,9 +130,11 @@ export function StorefrontDrawers() {
                         <div className="inline-flex items-center border border-[var(--border-subtle)] rounded-arch">
                           <button
                             type="button"
-                            onClick={() => updateCartQuantity(item.productId, item.size, -1)}
+                            onClick={() =>
+                              updateCartQuantity(item.productId, item.size, -1, item.colorName)
+                            }
                             className="p-1.5 hover:bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] transition-colors"
-                            aria-label="Decrease quantity"
+                            aria-label={`Decrease quantity for ${item.title} (${item.colorName})`}
                           >
                             <Minus className="w-3 h-3" />
                           </button>
@@ -141,9 +143,11 @@ export function StorefrontDrawers() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => updateCartQuantity(item.productId, item.size, 1)}
+                            onClick={() =>
+                              updateCartQuantity(item.productId, item.size, 1, item.colorName)
+                            }
                             className="p-1.5 hover:bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] transition-colors"
-                            aria-label="Increase quantity"
+                            aria-label={`Increase quantity for ${item.title} (${item.colorName})`}
                           >
                             <Plus className="w-3 h-3" />
                           </button>

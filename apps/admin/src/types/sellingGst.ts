@@ -162,6 +162,27 @@ export interface OrderFinanceLedgerRow {
   actualCourierExpenseInr: number | null;
 }
 
+export type FinanceErrorCategory =
+  | 'session_expired'
+  | 'forbidden'
+  | 'network'
+  | 'server';
+
+export interface FinanceSectionStatus {
+  status: 'ok' | 'restricted' | 'unavailable';
+  httpStatus?: number;
+  message?: string;
+}
+
+export interface FinanceSectionAvailability {
+  trends?: FinanceSectionStatus;
+  gst?: FinanceSectionStatus;
+  expenses?: FinanceSectionStatus;
+  profit?: FinanceSectionStatus;
+  products?: FinanceSectionStatus;
+  orders?: FinanceSectionStatus;
+}
+
 export interface SellingGstDashboardData {
   dataSourceMode: FinanceDataSourceMode;
   freshnessLabel: string;
@@ -176,6 +197,7 @@ export interface SellingGstDashboardData {
   paymentMethods: PaymentMethodSummary[];
   productRows: ProductFinanceRow[];
   orderRows: OrderFinanceLedgerRow[];
+  sectionStatus?: FinanceSectionAvailability;
 }
 
 export type DevFinanceScenario =

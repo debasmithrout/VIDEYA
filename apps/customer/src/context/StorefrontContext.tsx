@@ -25,8 +25,13 @@ interface StorefrontContextValue {
   openDrawer: (drawer: ActiveDrawer) => void;
   closeDrawer: () => void;
   addToCart: (product: Product, size?: GarmentSize, colorName?: string) => void;
-  updateCartQuantity: (productId: string, size: GarmentSize, delta: number) => void;
-  removeFromCart: (productId: string, size: GarmentSize) => void;
+  updateCartQuantity: (
+    productId: string,
+    size: GarmentSize,
+    delta: number,
+    colorName?: string
+  ) => void;
+  removeFromCart: (productId: string, size: GarmentSize, colorName?: string) => void;
   clearCart: () => void;
   toggleWishlist: (productId: string) => void;
   isWishlisted: (productId: string) => boolean;
@@ -38,6 +43,132 @@ const StorefrontContext = createContext<StorefrontContextValue | undefined>(unde
 
 const CART_STORAGE_KEY = 'videya_customer_cart_v1';
 const WISHLIST_STORAGE_KEY = 'videya_customer_wishlist_v1';
+const LEGACY_DEFAULT_CART_COLOR = 'Default';
+
+export function normalizeCartColor(colorName?: string | null): string {
+  return typeof colorName === 'string' ? colorName.trim().toLowerCase() : '';
+}
+
+export function getCartItemKey(item: Pick<CartItem, 'productId' | 'size' | 'colorName'>): string {
+  return `${item.productId}::${item.size}::${normalizeCartColor(item.colorName) || 'default'}`;
+}
+
+function isMatchingCartVariant(
+  item: CartItem,
+  productId: string,
+  size: GarmentSize,
+  colorName?: string
+): boolean {
+  if (item.productId !== productId || item.size !== size) {
+    return false;
+  }
+  if (colorName === undefined) {
+    return true;
+  }
+  return normalizeCartColor(item.colorName) === normalizeCartColor(colorName);
+}
+
+/**
+ * Safely hydrates persisted cart entries from localStorage, preserving legacy entries
+ * created before colorName was tracked strictly per cart row.
+ */
+export function sanitizePersistedCart(rawItems: unknown): CartItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry) => {
+      const safeColor =
+        typeof entry.colorName === 'string' && entry.colorName.trim().length > 0
+          ? entry.colorName.trim()
+          : LEGACY_DEFAULT_CART_COLOR;
+      const qty =
+        typeof entry.quantity === 'number' && Number.isFinite(entry.quantity)
+          ? Math.max(1, Math.floor(entry.quantity))
+          : 1;
+      const priceInr =
+        typeof entry.priceInr === 'number' && Number.isFinite(entry.priceInr)
+          ? entry.priceInr
+          : 0;
+      return {
+        productId: String(entry.productId ?? ''),
+        slug: String(entry.slug ?? ''),
+        title: String(entry.title ?? ''),
+        subtitle: String(entry.subtitle ?? ''),
+        size: (entry.size as GarmentSize) || 'M',
+        colorName: safeColor,
+        priceInr,
+        quantity: qty,
+        publicId: String(entry.publicId ?? ''),
+        tone: entry.tone as CartItem['tone'],
+        silhouette: entry.silhouette as CartItem['silhouette'],
+      };
+    })
+    .filter((item) => item.productId.length > 0);
+}
+
+export function addCartVariantItem(
+  prev: CartItem[],
+  product: Product,
+  size?: GarmentSize,
+  colorName?: string
+): CartItem[] {
+  const resolvedSize = size ?? product.available_sizes[0] ?? 'M';
+  const resolvedColor =
+    (typeof colorName === 'string' && colorName.trim().length > 0 ? colorName.trim() : null) ??
+    product.available_colors[0]?.name ??
+    LEGACY_DEFAULT_CART_COLOR;
+  const primaryImage = product.images.find((img) => img.is_primary) ?? product.images[0];
+
+  const idx = prev.findIndex((item) =>
+    isMatchingCartVariant(item, product.id, resolvedSize, resolvedColor)
+  );
+  if (idx >= 0) {
+    const updated = [...prev];
+    updated[idx] = { ...updated[idx], quantity: updated[idx].quantity + 1 };
+    return updated;
+  }
+  return [
+    ...prev,
+    {
+      productId: product.id,
+      slug: product.slug,
+      title: product.title,
+      subtitle: product.subtitle,
+      size: resolvedSize,
+      colorName: resolvedColor,
+      priceInr: product.price_inr,
+      quantity: 1,
+      publicId: primaryImage?.public_id ?? '',
+      tone: primaryImage?.tone,
+      silhouette: primaryImage?.silhouette,
+    },
+  ];
+}
+
+export function updateCartVariantQty(
+  prev: CartItem[],
+  productId: string,
+  size: GarmentSize,
+  delta: number,
+  colorName?: string
+): CartItem[] {
+  return prev
+    .map((item) =>
+      isMatchingCartVariant(item, productId, size, colorName)
+        ? { ...item, quantity: item.quantity + delta }
+        : item
+    )
+    .filter((item) => item.quantity > 0);
+}
+
+export function removeCartVariantItem(
+  prev: CartItem[],
+  productId: string,
+  size: GarmentSize,
+  colorName?: string
+): CartItem[] {
+  return prev.filter((item) => !isMatchingCartVariant(item, productId, size, colorName));
+}
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -49,7 +180,9 @@ function readStorage<T>(key: string, fallback: T): T {
 }
 
 export function StorefrontProvider({ children }: { children: React.ReactNode }) {
-  const [cart, setCart] = useState<CartItem[]>(() => readStorage<CartItem[]>(CART_STORAGE_KEY, []));
+  const [cart, setCart] = useState<CartItem[]>(() =>
+    sanitizePersistedCart(readStorage<unknown>(CART_STORAGE_KEY, []))
+  );
   const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
     readStorage<string[]>(WISHLIST_STORAGE_KEY, [])
   );
@@ -81,61 +214,25 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
 
   const addToCart = useCallback(
     (product: Product, size?: GarmentSize, colorName?: string) => {
-      const resolvedSize = size ?? product.available_sizes[0] ?? 'M';
-      const resolvedColor = colorName ?? product.available_colors[0]?.name ?? 'Midnight Navy';
-      const primaryImage = product.images.find((img) => img.is_primary) ?? product.images[0];
-
-      setCart((prev) => {
-        const idx = prev.findIndex(
-          (item) => item.productId === product.id && item.size === resolvedSize
-        );
-        if (idx >= 0) {
-          const updated = [...prev];
-          updated[idx] = { ...updated[idx], quantity: updated[idx].quantity + 1 };
-          return updated;
-        }
-        return [
-          ...prev,
-          {
-            productId: product.id,
-            slug: product.slug,
-            title: product.title,
-            subtitle: product.subtitle,
-            size: resolvedSize,
-            colorName: resolvedColor,
-            priceInr: product.price_inr,
-            quantity: 1,
-            publicId: primaryImage?.public_id ?? '',
-            tone: primaryImage?.tone,
-            silhouette: primaryImage?.silhouette,
-          },
-        ];
-      });
+      setCart((prev) => addCartVariantItem(prev, product, size, colorName));
       setActiveDrawer('cart');
     },
     []
   );
 
   const updateCartQuantity = useCallback(
-    (productId: string, size: GarmentSize, delta: number) => {
-      setCart((prev) =>
-        prev
-          .map((item) =>
-            item.productId === productId && item.size === size
-              ? { ...item, quantity: item.quantity + delta }
-              : item
-          )
-          .filter((item) => item.quantity > 0)
-      );
+    (productId: string, size: GarmentSize, delta: number, colorName?: string) => {
+      setCart((prev) => updateCartVariantQty(prev, productId, size, delta, colorName));
     },
     []
   );
 
-  const removeFromCart = useCallback((productId: string, size: GarmentSize) => {
-    setCart((prev) =>
-      prev.filter((item) => !(item.productId === productId && item.size === size))
-    );
-  }, []);
+  const removeFromCart = useCallback(
+    (productId: string, size: GarmentSize, colorName?: string) => {
+      setCart((prev) => removeCartVariantItem(prev, productId, size, colorName));
+    },
+    []
+  );
 
   const clearCart = useCallback(() => {
     setCart([]);
