@@ -185,6 +185,8 @@ export function CustomerOrderDetailPage() {
                           item: targetItem,
                           existingReview: existing,
                         });
+                      } else {
+                        setErrorMsg('Unable to load submitted review details from server.');
                       }
                     }}
                   />

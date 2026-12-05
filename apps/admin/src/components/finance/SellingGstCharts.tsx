@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatInr } from '@/utils/format';
 import type {
+  FinanceSectionAvailability,
   FinanceTrendGranularity,
   PaymentMethodSummary,
   ProductFinanceRow,
@@ -14,6 +15,7 @@ interface SellingGstChartsProps {
   gstAvailable: boolean;
   canSeeProfitAndExpenses: boolean;
   profitCalculable: boolean;
+  sectionStatus?: FinanceSectionAvailability;
 }
 
 const GRANULARITY_TABS: Array<{ key: FinanceTrendGranularity; label: string }> = [
@@ -30,11 +32,19 @@ export function SellingGstCharts({
   gstAvailable,
   canSeeProfitAndExpenses,
   profitCalculable,
+  sectionStatus,
 }: SellingGstChartsProps) {
   const [granularity, setGranularity] = useState<FinanceTrendGranularity>('daily');
   const [hoveredTrendIdx, setHoveredTrendIdx] = useState<number | null>(null);
   const [hoveredGstIdx, setHoveredGstIdx] = useState<number | null>(null);
   const [hoveredDiscIdx, setHoveredDiscIdx] = useState<number | null>(null);
+
+  const trendsStatus = sectionStatus?.trends;
+  const trendsFailed = Boolean(trendsStatus && trendsStatus.status !== 'ok');
+  const productsStatus = sectionStatus?.products;
+  const productsFailed = Boolean(productsStatus && productsStatus.status !== 'ok');
+  const gstFailed = Boolean(sectionStatus?.gst && sectionStatus.gst.status !== 'ok');
+  const profitFailed = Boolean(sectionStatus?.profit && sectionStatus.profit.status !== 'ok');
 
   const activeSeries = trends[granularity] ?? [];
   const maxSales = Math.max(1, ...activeSeries.map((d) => Math.max(d.grossSalesInr, d.netRevenueInr)));
@@ -109,7 +119,21 @@ export function SellingGstCharts({
             </div>
           </div>
 
-          {activeSeries.length === 0 ? (
+          {trendsFailed ? (
+            <div
+              data-testid="trends-chart-error"
+              className="h-44 flex flex-col items-center justify-center border border-dashed border-[#DB0D75]/60 bg-[#DB0D75]/5 rounded-arch p-4 text-center text-xs text-[#134371]"
+            >
+              <strong className="font-mono text-xs text-[#DB0D75] uppercase">
+                {trendsStatus?.status === 'restricted'
+                  ? `SALES TRENDS RESTRICTED (HTTP ${trendsStatus.httpStatus ?? 403})`
+                  : `SALES TRENDS UNAVAILABLE (HTTP ${trendsStatus?.httpStatus ?? 500})`}
+              </strong>
+              <p className="text-[var(--ink-secondary)] mt-1">
+                {trendsStatus?.message || 'Unable to load trend telemetry from backend.'}
+              </p>
+            </div>
+          ) : activeSeries.length === 0 ? (
             <div className="h-44 flex items-center justify-center border border-dashed border-[var(--border-strong)] rounded-arch text-xs text-[var(--ink-muted)]">
               No trend records available for this period.
             </div>
@@ -185,9 +209,19 @@ export function SellingGstCharts({
             </h3>
           </div>
 
-          {!canSeeProfitAndExpenses ? (
+          {!canSeeProfitAndExpenses || sectionStatus?.profit?.status === 'restricted' ? (
             <div className="h-44 flex items-center justify-center border border-dashed border-[var(--border-strong)] rounded-arch p-4 text-center text-xs text-[var(--ink-secondary)]">
               Expenses &amp; estimated profit comparison restricted to Owner role (`analytics:financial_details`).
+            </div>
+          ) : profitFailed || trendsFailed ? (
+            <div className="h-44 flex flex-col items-center justify-center border border-dashed border-[#DB0D75]/50 bg-[#DB0D75]/5 rounded-arch p-4 text-center space-y-1">
+              <strong className="font-mono text-xs text-[#DB0D75] uppercase">
+                MARGIN CHART UNAVAILABLE
+              </strong>
+              <p className="text-xs text-[var(--ink-secondary)]">
+                {(profitFailed ? sectionStatus?.profit?.message : trendsStatus?.message) ||
+                  'Profit or sales-trends endpoint returned an error.'}
+              </p>
             </div>
           ) : !profitCalculable || activeSeries.length === 0 ? (
             <div className="h-44 flex flex-col items-center justify-center border border-dashed border-[#DB0D75]/50 bg-[#DB0D75]/5 rounded-arch p-4 text-center space-y-1">
@@ -250,12 +284,27 @@ export function SellingGstCharts({
             </h3>
           </div>
 
-          {!gstAvailable ? (
+          {gstFailed ? (
+            <div className="h-40 flex flex-col items-center justify-center border border-dashed border-[#DB0D75]/50 bg-[#DB0D75]/5 rounded-arch p-4 text-center">
+              <strong className="font-mono text-xs text-[#DB0D75]">
+                {sectionStatus?.gst?.status === 'restricted'
+                  ? 'GST TREND RESTRICTED (403)'
+                  : 'GST TREND UNAVAILABLE'}
+              </strong>
+              <p className="text-[11px] text-[var(--ink-muted)] mt-1">
+                {sectionStatus?.gst?.message || 'Unable to load GST trend breakdown.'}
+              </p>
+            </div>
+          ) : !gstAvailable ? (
             <div className="h-40 flex flex-col items-center justify-center border border-dashed border-[#DB0D75]/50 rounded-arch p-4 text-center">
               <strong className="font-mono text-xs text-[#DB0D75]">GST DATA PENDING BACKEND</strong>
               <p className="text-[11px] text-[var(--ink-muted)] mt-1">
                 Server GST breakdown unavailable — zero values are never fabricated.
               </p>
+            </div>
+          ) : trendsFailed ? (
+            <div className="h-40 flex items-center justify-center text-center p-4 text-xs text-[#DB0D75]">
+              {trendsStatus?.message || 'Sales trends unavailable for GST period split.'}
             </div>
           ) : activeSeries.length === 0 ? (
             <div className="h-40 flex items-center justify-center text-xs text-[var(--ink-muted)]">
@@ -285,8 +334,11 @@ export function SellingGstCharts({
                       key={pt.label}
                       type="button"
                       onMouseEnter={() => setHoveredGstIdx(idx)}
+                      onFocus={() => setHoveredGstIdx(idx)}
                       onMouseLeave={() => setHoveredGstIdx(null)}
-                      className="flex-1 flex flex-col items-center justify-end h-full gap-1 cursor-pointer"
+                      onBlur={() => setHoveredGstIdx(null)}
+                      aria-label={`${pt.label}: CGST ${formatInr(pt.cgstInr ?? 0)}, SGST ${formatInr(pt.sgstInr ?? 0)}, IGST ${formatInr(pt.igstInr ?? 0)}`}
+                      className="flex-1 flex flex-col items-center justify-end h-full gap-1 cursor-pointer focus:outline-none"
                     >
                       <div
                         style={{ height: `${h}%` }}
@@ -309,7 +361,11 @@ export function SellingGstCharts({
               Delivery vs Packaging Collected
             </h3>
           </div>
-          {activeSeries.length === 0 ? (
+          {trendsFailed ? (
+            <div className="h-40 flex items-center justify-center text-center p-4 text-xs text-[#DB0D75]">
+              {trendsStatus?.message || 'Collection trend endpoint unavailable.'}
+            </div>
+          ) : activeSeries.length === 0 ? (
             <div className="h-40 flex items-center justify-center text-xs text-[var(--ink-muted)]">
               No collection records in range.
             </div>
@@ -346,7 +402,11 @@ export function SellingGstCharts({
               Discounts &amp; Refund Trends
             </h3>
           </div>
-          {activeSeries.length === 0 ? (
+          {trendsFailed ? (
+            <div className="h-40 flex items-center justify-center text-center p-4 text-xs text-[#DB0D75]">
+              {trendsStatus?.message || 'Discounts & refunds trend endpoint unavailable.'}
+            </div>
+          ) : activeSeries.length === 0 ? (
             <div className="h-40 flex items-center justify-center text-xs text-[var(--ink-muted)]">
               No discount or refund records.
             </div>
@@ -373,8 +433,11 @@ export function SellingGstCharts({
                       key={pt.label}
                       type="button"
                       onMouseEnter={() => setHoveredDiscIdx(idx)}
+                      onFocus={() => setHoveredDiscIdx(idx)}
                       onMouseLeave={() => setHoveredDiscIdx(null)}
-                      className="flex-1 flex flex-col items-center justify-end h-full gap-1 cursor-pointer"
+                      onBlur={() => setHoveredDiscIdx(null)}
+                      aria-label={`${pt.label}: Discounts ${formatInr(pt.discountsInr)}, Refunds ${formatInr(pt.refundsInr)}`}
+                      className="flex-1 flex flex-col items-center justify-end h-full gap-1 cursor-pointer focus:outline-none"
                     >
                       <div className="w-full flex items-end justify-center gap-0.5 h-28">
                         <div style={{ height: `${discH}%` }} className="w-2.5 bg-[#134371]" />
@@ -395,7 +458,13 @@ export function SellingGstCharts({
         <section className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation space-y-3">
           <span className="eyebrow-label text-[#DB0D75] font-semibold">SKU MIX</span>
           <h3 className="text-sm font-bold text-[#134371] uppercase">Product-Wise Net Sales</h3>
-          {topProducts.length === 0 ? (
+          {productsFailed ? (
+            <p className="text-xs text-[#DB0D75] py-6">
+              {productsStatus?.status === 'restricted'
+                ? 'Product breakdown restricted for your role.'
+                : productsStatus?.message || 'Product performance data unavailable.'}
+            </p>
+          ) : topProducts.length === 0 ? (
             <p className="text-xs text-[var(--ink-muted)] py-6">No product sales in period.</p>
           ) : (
             <div className="space-y-2.5 text-xs">
@@ -420,7 +489,13 @@ export function SellingGstCharts({
         <section className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation space-y-3">
           <span className="eyebrow-label text-[#DB0D75] font-semibold">CATEGORY SHARE</span>
           <h3 className="text-sm font-bold text-[#134371] uppercase">Category-Wise Sales</h3>
-          {categories.length === 0 ? (
+          {productsFailed ? (
+            <p className="text-xs text-[#DB0D75] py-6">
+              {productsStatus?.status === 'restricted'
+                ? 'Category sales breakdown restricted for your role.'
+                : productsStatus?.message || 'Category sales data unavailable.'}
+            </p>
+          ) : categories.length === 0 ? (
             <p className="text-xs text-[var(--ink-muted)] py-6">No category sales in period.</p>
           ) : (
             <div className="space-y-2.5 text-xs">

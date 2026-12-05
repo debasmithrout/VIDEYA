@@ -52,6 +52,11 @@ export const Garment360Viewer: React.FC<Garment360ViewerProps> = ({
   const [loadProgress, setLoadProgress] = useState<number>(0);
   const [loadResult, setLoadResult] = useState<GarmentLoadResult | null>(null);
   const [autoRotate, setAutoRotate] = useState<boolean>(false);
+  const autoRotateRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    autoRotateRef.current = autoRotate;
+  }, [autoRotate]);
 
   // 1. Initialize Scene & Three.js Canvas
   useEffect(() => {
@@ -141,7 +146,7 @@ export const Garment360Viewer: React.FC<Garment360ViewerProps> = ({
 
       const s = sphericalRef.current;
 
-      if (autoRotate && !isDraggingRef.current) {
+      if (autoRotateRef.current && !isDraggingRef.current) {
         s.targetTheta += 0.008;
       }
 
@@ -174,10 +179,17 @@ export const Garment360Viewer: React.FC<Garment360ViewerProps> = ({
     };
 
     window.addEventListener('resize', handleResize);
+    const handleNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const s = sphericalRef.current;
+      s.targetRadius = Math.max(1.3, Math.min(3.4, s.targetRadius + e.deltaY * 0.002));
+    };
+    canvas.addEventListener('wheel', handleNativeWheel, { passive: false });
 
     return () => {
       disposed = true;
       window.removeEventListener('resize', handleResize);
+      canvas.removeEventListener('wheel', handleNativeWheel);
       if (animFrameRef.current) {
         cancelAnimationFrame(animFrameRef.current);
       }
@@ -277,13 +289,6 @@ export const Garment360Viewer: React.FC<Garment360ViewerProps> = ({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const s = sphericalRef.current;
-    s.targetRadius = Math.max(1.3, Math.min(3.4, s.targetRadius + e.deltaY * 0.002));
-  };
-
-  // Touch Pinch Zoom Handler
   const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (e.touches.length === 2) {
       const t1 = e.touches[0];
@@ -324,7 +329,6 @@ export const Garment360Viewer: React.FC<Garment360ViewerProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onWheel={handleWheel}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         className="block w-full h-[360px] sm:h-[400px] cursor-grab active:cursor-grabbing touch-none"

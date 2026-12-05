@@ -197,7 +197,7 @@ export const PRODUCT_FIXTURES: Product[] = [
         variant: 'detail',
       },
     ],
-    variants: buildVariants('VDY-SW-04', ['XS', 'S', 'M', 'L', 'XL', 'XXL'], [
+    variants: buildVariants('VDY-SW-04', ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'], [
       { name: 'Midnight Navy', hex: '#07142F' },
       { name: 'Electric Cobalt', hex: '#0047FF' },
       { name: 'Crisp Ivory', hex: '#F8F7F4' },
@@ -334,7 +334,7 @@ export const PRODUCT_FIXTURES: Product[] = [
         variant: 'detail',
       },
     ],
-    variants: buildVariants('VDY-SW-07', ['XS', 'S', 'M', 'L', 'XL', 'XXL'], [
+    variants: buildVariants('VDY-SW-07', ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'], [
       { name: 'Obsidian Black', hex: '#030711' },
       { name: 'Slate Grey', hex: '#4B556B' },
     ]),
@@ -557,7 +557,7 @@ export const PRODUCT_FIXTURES: Product[] = [
         variant: 'detail',
       },
     ],
-    variants: buildVariants('VDY-SW-12', ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'], [
+    variants: buildVariants('VDY-SW-12', ['S', 'M', 'L', 'XL', 'XXL'], [
       { name: 'Obsidian Black', hex: '#030711' },
       { name: 'Electric Cobalt', hex: '#0047FF' },
     ]),

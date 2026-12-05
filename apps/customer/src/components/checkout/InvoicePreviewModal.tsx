@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { FileText, ShieldAlert, X } from 'lucide-react';
 import { VideyaLogo } from '@/components/common/VideyaLogo';
 import { formatInr } from '@/services/catalogService';
@@ -12,14 +13,28 @@ export function InvoicePreviewModal({ invoice, onClose }: InvoicePreviewModalPro
   const isBackendIssued = invoice.invoiceMode === 'BACKEND_ISSUED';
   const { quote } = invoice;
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Invoice Preview"
+      onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-deep-blue)]/65 backdrop-blur-xs"
     >
-      <div className="w-full max-w-3xl bg-white border border-[var(--border-strong)] rounded-arch overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-3xl bg-white border border-[var(--border-strong)] rounded-arch overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
+      >
         {/* Top Modal Bar */}
         <div className="px-5 py-4 bg-[var(--color-deep-blue)] text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

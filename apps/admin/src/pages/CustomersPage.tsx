@@ -1,7 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, ShieldCheck, X } from 'lucide-react';
-import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import {
+  EmptyState,
+  PageHeader,
+  PermissionRequired,
+  StatusBadge,
+} from '@/components/common/AdminPrimitives';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import { getCustomerReviewAggregatesSync } from '@/services/reviewsService';
@@ -24,6 +29,17 @@ function CustomersContent() {
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [selected, setSelected] = useState<AdminCustomer | null>(null);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selected]);
 
   const filtered = useMemo(() => {
     const q = (query || globalSearch).trim().toLowerCase();
@@ -77,7 +93,17 @@ function CustomersContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filtered.map((c) => (
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-4">
+                    <EmptyState
+                      title="No Matching Customer Profiles"
+                      message="Adjust your search query or connect /api/v1/admin/customers."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((c) => (
                 <tr key={c.id} className="hover:bg-[#D8E2EB]/25">
                   <td className="py-3 px-4 font-semibold text-[#134371]">{c.fullName}</td>
                   <td className="py-3 px-3">
@@ -105,15 +131,25 @@ function CustomersContent() {
                     </button>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
       {selected && (
-        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#134371] rounded-arch max-w-lg w-full p-6 space-y-4 shadow-xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Customer profile for ${selected.fullName}`}
+          onClick={() => setSelected(null)}
+          className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-[#134371] rounded-arch max-w-lg w-full p-6 space-y-4 shadow-xl"
+          >
             <div className="flex items-start justify-between">
               <div>
                 <span className="eyebrow-label text-[#DB0D75] font-semibold">CUSTOMER PROFILE</span>
@@ -153,7 +189,14 @@ function CustomersContent() {
               </h3>
               <div className="flex flex-wrap gap-2">
                 {selected.orderNumbers.map((num) => (
-                  <StatusBadge key={num} label={`#${num}`} tone="navy" />
+                  <Link
+                    key={num}
+                    to={`/orders?q=${encodeURIComponent(num)}`}
+                    onClick={() => setSelected(null)}
+                    className="hover:opacity-85 transition-opacity"
+                  >
+                    <StatusBadge label={`#${num}`} tone="navy" />
+                  </Link>
                 ))}
               </div>
             </div>

@@ -1,5 +1,11 @@
+import { useState } from 'react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
-import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import {
+  EmptyState,
+  PageHeader,
+  PermissionRequired,
+  StatusBadge,
+} from '@/components/common/AdminPrimitives';
 import { ROLE_LABELS, ROLE_PERMISSIONS, useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import type { AdminRole } from '@/types/admin';
@@ -13,9 +19,43 @@ export function StaffRolesPage() {
 }
 
 function StaffRolesContent() {
-  const { hasPermission } = useAdminAuth();
+  const { session, hasPermission } = useAdminAuth();
   const { staff, updateStaffRole } = useAdminStore();
   const canEdit = hasPermission('staff:write');
+  const [roleNotice, setRoleNotice] = useState<string | null>(null);
+
+  const activeOwnerCount = staff.filter((m) => m.role === 'OWNER' && m.active).length;
+
+  const handleSafeStaffUpdate = (
+    member: (typeof staff)[number],
+    nextRole: AdminRole,
+    nextActive: boolean
+  ) => {
+    setRoleNotice(null);
+    const isSelf =
+      Boolean(session.email) &&
+      member.email.toLowerCase() === session.email.toLowerCase();
+    if (isSelf && (!nextActive || nextRole !== member.role)) {
+      setRoleNotice('You cannot demote or suspend your own active Admin account.');
+      return;
+    }
+    if (
+      member.role === 'OWNER' &&
+      member.active &&
+      (nextRole !== 'OWNER' || !nextActive) &&
+      activeOwnerCount <= 1
+    ) {
+      setRoleNotice('Store must retain at least one active OWNER account.');
+      return;
+    }
+    if (member.active && !nextActive) {
+      const confirmed = window.confirm(
+        `Suspend Admin access for ${member.name} (${member.email})?`
+      );
+      if (!confirmed) return;
+    }
+    updateStaffRole(member.id, nextRole, nextActive);
+  };
 
   return (
     <div className="space-y-6">
@@ -32,6 +72,22 @@ function StaffRolesContent() {
         </span>
       </div>
 
+      {roleNotice && (
+        <div
+          role="alert"
+          className="bg-white border-l-4 border-[#DB0D75] border border-[var(--border-strong)] px-4 py-3 text-xs font-medium text-[#134371] flex items-center justify-between"
+        >
+          <span>{roleNotice}</span>
+          <button
+            type="button"
+            onClick={() => setRoleNotice(null)}
+            className="font-mono text-[10px] uppercase text-[#DB0D75] cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Staff Accounts */}
       <div className="bg-white border border-[var(--border-subtle)] rounded-arch overflow-hidden card-elevation">
         <div className="overflow-x-auto">
@@ -46,7 +102,17 @@ function StaffRolesContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {staff.map((member) => (
+              {staff.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-4">
+                    <EmptyState
+                      title="No Staff Profiles Loaded"
+                      message="Connect /api/v1/admin/staff or enable Dev Fixtures in local development."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                staff.map((member) => (
                 <tr key={member.id} className="hover:bg-[#D8E2EB]/25">
                   <td className="py-3 px-4">
                     <p className="font-semibold text-[#134371]">{member.name}</p>
@@ -58,7 +124,7 @@ function StaffRolesContent() {
                         aria-label={`Assign role for ${member.name}`}
                         value={member.role}
                         onChange={(e) =>
-                          updateStaffRole(member.id, e.target.value as AdminRole, member.active)
+                          handleSafeStaffUpdate(member, e.target.value as AdminRole, member.active)
                         }
                         className="px-2.5 py-1 border border-[var(--border-strong)] bg-white font-mono text-[11px] rounded-sharp"
                       >
@@ -83,7 +149,7 @@ function StaffRolesContent() {
                     {canEdit ? (
                       <button
                         type="button"
-                        onClick={() => updateStaffRole(member.id, member.role, !member.active)}
+                        onClick={() => handleSafeStaffUpdate(member, member.role, !member.active)}
                         className={`px-2.5 py-1 font-mono text-[10px] uppercase rounded-sharp border cursor-pointer ${
                           member.active
                             ? 'bg-[#134371] text-white border-[#134371]'
@@ -97,7 +163,8 @@ function StaffRolesContent() {
                     )}
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>

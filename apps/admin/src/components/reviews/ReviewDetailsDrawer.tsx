@@ -502,12 +502,16 @@ export function ReviewDetailsDrawer({
                     <button
                       type="button"
                       disabled={mutationBusy}
-                      onClick={() =>
+                      onClick={() => {
+                        const ok = window.confirm(
+                          'Remove the official VIDEYA response from this review?'
+                        );
+                        if (!ok) return;
                         void onDeleteResponse(
                           review.officialResponse!.id,
                           review.id
-                        )
-                      }
+                        );
+                      }}
                       className="inline-flex items-center gap-1 text-[10px] font-mono uppercase text-[#DB0D75] cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" /> Remove

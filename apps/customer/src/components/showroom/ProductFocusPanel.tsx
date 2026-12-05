@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ShoppingBag, Sparkles, X, Box, Eye } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { Garment360Viewer } from './Garment360Viewer';
@@ -24,6 +24,22 @@ export function ProductFocusPanel({ item, onClose }: ProductFocusPanelProps) {
     product.available_colors[0]?.name ?? 'Midnight Navy'
   );
   const [addedAnimation, setAddedAnimation] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, [onClose]);
 
   const selectedColorHex = useMemo(() => {
     const match = product.available_colors.find((c) => c.name === selectedColor);
@@ -37,7 +53,10 @@ export function ProductFocusPanel({ item, onClose }: ProductFocusPanelProps) {
   const handleAddToCart = () => {
     addToCart(product, selectedSize, selectedColor);
     setAddedAnimation(true);
-    setTimeout(() => setAddedAnimation(false), 1600);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => setAddedAnimation(false), 1600);
   };
 
   return (

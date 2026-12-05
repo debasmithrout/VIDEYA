@@ -25,10 +25,20 @@ export function getAdminApiBaseUrl(): string {
  * Production mode expects live /api/v1/admin/* endpoints backed by JWT auth + Supabase RLS.
  */
 export function isDevFixtureModeEnabled(): boolean {
+  if (!import.meta.env.DEV) return false;
   const explicit = import.meta.env.VITE_ADMIN_USE_FIXTURES?.trim();
   if (explicit === 'false') return false;
   if (explicit === 'true') return true;
-  return import.meta.env.DEV;
+  return true;
+}
+
+let adminUnauthorizedHandler: (() => void) | null = null;
+
+/**
+ * Registers a callback triggered when any non-login Admin API call receives HTTP 401.
+ */
+export function setAdminUnauthorizedHandler(handler: (() => void) | null): void {
+  adminUnauthorizedHandler = handler;
 }
 
 export interface AdminRequestOptions extends Omit<RequestInit, 'body'> {
@@ -44,6 +54,7 @@ async function request<T>(path: string, options: AdminRequestOptions = {}): Prom
 
   try {
     const response = await fetch(url, {
+      credentials: 'include',
       ...init,
       headers: {
         Accept: 'application/json',
@@ -54,13 +65,23 @@ async function request<T>(path: string, options: AdminRequestOptions = {}): Prom
       signal: controller.signal,
     });
 
+    if (response.status === 204) {
+      return { success: true, data: null as T, error: null };
+    }
+
     const ct = response.headers.get('content-type') ?? '';
     if (!ct.includes('application/json')) {
+      if (response.status === 401 && !path.startsWith('/admin/auth/login')) {
+        adminUnauthorizedHandler?.();
+      }
       throw new AdminApiError(`Unexpected content-type (${response.status})`, response.status, 'INVALID_RESPONSE');
     }
 
     const payload = (await response.json()) as ApiEnvelope<T>;
     if (!response.ok || !payload.success) {
+      if (response.status === 401 && !path.startsWith('/admin/auth/login')) {
+        adminUnauthorizedHandler?.();
+      }
       throw new AdminApiError(
         payload.error?.message ?? `Request failed (${response.status})`,
         response.status,

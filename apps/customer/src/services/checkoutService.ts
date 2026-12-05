@@ -31,10 +31,14 @@ export async function validateCheckoutCart(
   if (options.isDevPreview && import.meta.env.DEV) {
     const lines: ValidatedCartLine[] = cart.map((item) => {
       const product = PRODUCT_FIXTURES.find((p) => p.id === item.productId);
+      const targetColor = item.colorName.trim().toLowerCase();
       const variant =
         product?.variants.find(
-          (v) => v.size === item.size && v.color_name === item.colorName
-        ) ?? product?.variants.find((v) => v.size === item.size);
+          (v) => v.size === item.size && v.color_name.trim().toLowerCase() === targetColor
+        ) ??
+        (targetColor === 'default'
+          ? product?.variants.find((v) => v.size === item.size)
+          : undefined);
 
       const mrpUnitInr = Math.max(
         item.priceInr,

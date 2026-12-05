@@ -190,6 +190,7 @@ export const ShowroomCanvas: React.FC<ShowroomCanvasProps> = ({
         />
         {selectedItem && (
           <ProductFocusPanel
+            key={selectedItem.id}
             item={selectedItem}
             onClose={() => setSelectedItem(null)}
           />
@@ -235,6 +236,7 @@ export const ShowroomCanvas: React.FC<ShowroomCanvasProps> = ({
       {/* Sliding Product Focus Panel */}
       {selectedItem && (
         <ProductFocusPanel
+          key={selectedItem.id}
           item={selectedItem}
           onClose={handleClosePanel}
         />

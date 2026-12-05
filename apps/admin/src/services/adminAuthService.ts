@@ -6,13 +6,13 @@ import type {
   AdminSessionPayload,
 } from '@/types/auth';
 
-export function getCustomerLoginUrl(): string {
+export function getCustomerLoginUrl(): string | null {
   const configured = import.meta.env.VITE_CUSTOMER_APP_URL?.trim();
   if (configured && configured.length > 0) {
     const clean = configured.replace(/\/+$/, '');
     return clean.endsWith('/login') ? clean : `${clean}/login`;
   }
-  return import.meta.env.DEV ? 'http://localhost:5173/login' : '/login';
+  return import.meta.env.DEV ? 'http://localhost:5173/login' : null;
 }
 
 export function formatAdminAuthError(error: unknown, endpointLabel: string): string {
@@ -26,11 +26,17 @@ export function formatAdminAuthError(error: unknown, endpointLabel: string): str
     if (error.status === 403) {
       return error.message || 'Forbidden: this account is not authorized for VIDEYA Admin operations.';
     }
+    if (error.status === 422 || error.status === 400) {
+      return error.message || 'Invalid input format. Check your Admin credentials and try again.';
+    }
     if (error.status === 423) {
       return error.message || 'Admin account is locked. Contact the Store Owner for unlock approval.';
     }
     if (error.status === 429) {
       return error.message || 'Too many failed login attempts. Try again later or contact the Owner.';
+    }
+    if (error.status >= 500) {
+      return error.message || `Admin authentication service error (HTTP ${error.status}).`;
     }
     return error.message;
   }

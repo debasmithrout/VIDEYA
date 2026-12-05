@@ -156,12 +156,12 @@ export class GarmentModelLoader {
         if (Array.isArray(obj.material)) {
           obj.material.forEach((m) => {
             if ('map' in m && m.map) m.map.dispose();
-            if ('bumpMap' in m && m.bumpMap) m.bumpMap.dispose();
+            // Do not dispose shared cached bumpMap textures owned by GarmentMaterialManager.textureCache
             m.dispose();
           });
         } else if (obj.material) {
           if ('map' in obj.material && obj.material.map) obj.material.map.dispose();
-          if ('bumpMap' in obj.material && obj.material.bumpMap) obj.material.bumpMap.dispose();
+          // Do not dispose shared cached bumpMap textures owned by GarmentMaterialManager.textureCache
           obj.material.dispose();
         }
       }

@@ -7,7 +7,10 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
+import {
+  isDevFixtureModeEnabled,
+  setAdminUnauthorizedHandler,
+} from '@/services/adminApiClient';
 import {
   fetchAdminSession,
   loginAdmin,
@@ -224,6 +227,14 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    setAdminUnauthorizedHandler(() => {
+      setBackendSession(null);
+      setDevPreviewActive(false);
+    });
+    return () => setAdminUnauthorizedHandler(null);
+  }, []);
+
   const authStatus: AdminAuthStatus = useMemo(() => {
     if (backendSession) return 'authenticated';
     if (canUseDevPreview && devPreviewActive) return 'dev_fixture_preview';
@@ -274,7 +285,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         role: backendSession.role,
         isDevSimulatedSession: false,
       };
-      permissions = ROLE_PERMISSIONS[backendSession.role];
+      permissions = ROLE_PERMISSIONS[backendSession.role] ?? [];
     } else if (authStatus === 'dev_fixture_preview') {
       session = DEV_ACCOUNTS_BY_ROLE[devRole];
       permissions = ROLE_PERMISSIONS[devRole];

@@ -125,6 +125,7 @@ function ReviewsManagementContent() {
   const [queryResult, setQueryResult] = useState<AdminReviewsQueryResult | null>(null);
   const [insights, setInsights] = useState<ProductReviewInsights[]>([]);
   const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insightsError, setInsightsError] = useState<string | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedReview, setSelectedReview] = useState<AdminProductReview | null>(
@@ -148,8 +149,24 @@ function ReviewsManagementContent() {
   useEffect(() => {
     const pId = searchParams.get('productId');
     const cId = searchParams.get('customerId');
-    if (pId) setProductFilter(pId);
-    if (cId) setCustomerFilter(cId);
+    const st = searchParams.get('status') as 'all' | ReviewModerationStatus | null;
+    const qParam = searchParams.get('q');
+    if (pId) {
+      setProductFilter(pId);
+      setPage(1);
+    }
+    if (cId) {
+      setCustomerFilter(cId);
+      setPage(1);
+    }
+    if (st) {
+      setStatusFilter(st);
+      setPage(1);
+    }
+    if (qParam !== null) {
+      setSearch(qParam);
+      setPage(1);
+    }
   }, [searchParams]);
 
   const serviceCtx = useMemo(
@@ -201,25 +218,38 @@ function ReviewsManagementContent() {
     setQueryResult(res);
     setSelectedIds([]);
     setLoading(false);
+  }, [currentFilters, serviceCtx]);
 
-    if (canViewAnalytics) {
-      setInsightsLoading(true);
-      const ins = await getProductReviewInsights(
-        {
-          category: categoryFilter,
-          productId: productFilter,
-          dateRange,
-        },
-        serviceCtx
-      );
-      setInsights(ins.insights);
-      setInsightsLoading(false);
-    }
-  }, [currentFilters, serviceCtx, canViewAnalytics, categoryFilter, productFilter, dateRange]);
+  const loadInsights = useCallback(async () => {
+    if (!canViewAnalytics) return;
+    setInsightsLoading(true);
+    setInsightsError(null);
+    const ins = await getProductReviewInsights(
+      {
+        category: categoryFilter,
+        productId: productFilter,
+        dateRange,
+      },
+      serviceCtx
+    );
+    setInsights(ins.insights);
+    setInsightsError(
+      ins.source === 'backend_offline'
+        ? ins.backendMessage ?? 'Product review insights endpoint is unavailable.'
+        : null
+    );
+    setInsightsLoading(false);
+  }, [canViewAnalytics, categoryFilter, productFilter, dateRange, serviceCtx]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (activeTab === 'insights' && canViewAnalytics) {
+      void loadInsights();
+    }
+  }, [activeTab, canViewAnalytics, loadInsights]);
 
   // If role drops permissions dynamically (Dev Role switcher), guard restricted tabs
   useEffect(() => {
@@ -270,10 +300,16 @@ function ReviewsManagementContent() {
       let okCount = 0;
       let failMsg = '';
       for (const id of ids) {
+        const current = reviews.find((r) => r.id === id);
         const res = await approveReview(id, serviceCtx);
         if (res.ok) {
           okCount += 1;
-          logModerationInStore('Review approved & published', id, 'pending', 'published');
+          logModerationInStore(
+            'Review approved & published',
+            id,
+            current?.moderationStatus ?? 'pending',
+            'published'
+          );
         } else {
           failMsg = res.message;
         }
@@ -933,23 +969,21 @@ function ReviewsManagementContent() {
           </div>
         </div>
       ) : activeTab === 'insights' && canViewAnalytics ? (
-        queryResult?.source === 'backend_offline' ? (
+        insightsError ? (
           <div
-            data-testid="admin-reviews-offline"
+            data-testid="admin-reviews-insights-offline"
             className="bg-white border border-l-4 border-l-[#DB0D75] border-[var(--border-strong)] rounded-arch p-6 space-y-3"
           >
             <div className="flex items-start gap-2.5 text-sm text-[#134371]">
               <AlertTriangle className="w-5 h-5 text-[#DB0D75] shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold">Product Review Insights Unavailable</p>
-                <p className="text-xs text-[var(--ink-secondary)] mt-1">
-                  {queryResult.backendMessage}
-                </p>
+                <p className="text-xs text-[var(--ink-secondary)] mt-1">{insightsError}</p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => void loadData()}
+              onClick={() => void loadInsights()}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#134371] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
             >
               <RefreshCcw className="w-3.5 h-3.5" /> Retry
@@ -982,19 +1016,34 @@ function ReviewsManagementContent() {
         >
           <AlertCircle className="w-7 h-7 text-[#DB0D75] mx-auto" />
           <h2 className="text-base font-bold text-[#134371] uppercase">
-            Reviews Moderation API Unavailable
+            {queryResult.errorCategory === 'session_expired'
+              ? 'Admin Session Expired (401)'
+              : queryResult.errorCategory === 'forbidden'
+                ? 'Reviews Access Restricted (403)'
+                : queryResult.errorCategory === 'server'
+                  ? `Reviews Server Error (${queryResult.httpStatus ?? 500})`
+                  : 'Reviews Moderation API Unavailable'}
           </h2>
           <p className="text-xs text-[var(--ink-secondary)] max-w-md mx-auto">
             {queryResult.backendMessage ??
               'Unable to connect to /api/v1/admin/reviews. Retry once the backend API is live.'}
           </p>
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
-          >
-            <RefreshCcw className="w-3.5 h-3.5" /> Retry Connection
-          </button>
+          {queryResult.errorCategory === 'session_expired' ? (
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp"
+            >
+              Sign In Again
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
+            >
+              <RefreshCcw className="w-3.5 h-3.5" /> Retry Connection
+            </button>
+          )}
         </div>
       ) : reviews.length === 0 ? (
         <div data-testid="admin-reviews-empty">

@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { AlertCircle, Compass, MapPin, Navigation, Search, X } from 'lucide-react';
 import { validateCustomerAddress } from '@/services/customerAddressService';
 import type {
@@ -43,6 +43,16 @@ export function AddressFormModal({
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, saving]);
 
   const handleUseCurrentLocation = () => {
     setGeoStatus(null);

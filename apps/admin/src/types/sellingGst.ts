@@ -50,7 +50,7 @@ export interface FinanceOverviewMetrics {
 export interface ProductSalesSummarySection {
   totalMrpInr: number;
   totalSellingPriceInr: number;
-  unitsSold: number;
+  unitsSold: number | null;
   productDiscountsInr: number;
   couponDiscountsInr: number;
   netProductSalesInr: number;

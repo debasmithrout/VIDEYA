@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -35,8 +35,15 @@ interface AuthPageProps {
 
 export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, isAuthenticated, signIn, register, signOut, enterDevCustomerPreview } =
     useCustomerAuth();
+
+  const rawFrom = (location.state as { from?: unknown } | null)?.from;
+  const safeRedirectTarget =
+    typeof rawFrom === 'string' && rawFrom.startsWith('/') && !rawFrom.startsWith('//')
+      ? rawFrom
+      : '/';
 
   const [mode, setMode] = useState<AuthGatewayMode>(initialMode);
   useEffect(() => {
@@ -109,7 +116,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
       });
       setLoginPassword('');
       setLoginNotice(`Signed in cleanly as ${signedInUser.fullName}.`);
-      navigate('/');
+      navigate(safeRedirectTarget, { replace: true });
     } catch (err) {
       setLoginError(formatAuthError(err, 'POST /api/v1/auth/login'));
     } finally {
@@ -164,7 +171,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
           `Account created for ${result.user.email}. Verification pending: confirm the email/mobile link sent by VIDEYA before signing in.`
         );
       } else {
-        navigate('/');
+        navigate(safeRedirectTarget, { replace: true });
       }
     } catch (err) {
       setRegError(formatAuthError(err, 'POST /api/v1/auth/register'));

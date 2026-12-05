@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { Component, ErrorInfo, ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AdminAuthProvider, useAdminAuth } from '@/context/AdminAuthContext';
@@ -40,8 +40,53 @@ function AdminProtectedShell({ children }: { children: ReactNode }) {
   return <AdminLayout>{children}</AdminLayout>;
 }
 
+class AdminErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Unexpected Admin UI error' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    if (import.meta.env.DEV) {
+      console.error('VIDEYA Admin ErrorBoundary:', error, info);
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="min-h-screen bg-[#D8E2EB] text-[#134371] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-[var(--border-strong)] rounded-arch p-8 text-center space-y-4">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#DB0D75]">
+              ADMIN CONSOLE RECOVERY
+            </p>
+            <h1 className="font-editorial text-2xl font-bold uppercase">View Encountered an Error</h1>
+            <p className="text-xs text-[var(--ink-secondary)]">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.assign('/')}
+              className="px-5 py-2.5 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
+            >
+              Reload Admin Console
+            </button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
   return (
+    <AdminErrorBoundary>
     <AdminAuthProvider>
       <AdminStoreProvider>
         <BrowserRouter>
@@ -78,6 +123,7 @@ export function App() {
         </BrowserRouter>
       </AdminStoreProvider>
     </AdminAuthProvider>
+    </AdminErrorBoundary>
   );
 }
 

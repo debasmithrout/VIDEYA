@@ -1,5 +1,5 @@
-import { ReactNode, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Component, ErrorInfo, ReactNode, useEffect } from 'react';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Footer } from '@/components/layout/Footer';
 import { Navbar } from '@/components/layout/Navbar';
 import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
@@ -24,11 +24,95 @@ import { PoliciesPage } from '@/pages/PoliciesPage';
 import { ProductDetailPage } from '@/pages/ProductDetailPage';
 
 function ScrollToTop() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   useEffect(() => {
+    if (hash) {
+      const targetId = hash.replace(/^#/, '');
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [pathname]);
+  }, [pathname, hash]);
   return null;
+}
+
+class CustomerErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Unexpected interface error' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    if (import.meta.env.DEV) {
+      console.error('VIDEYA Customer ErrorBoundary:', error, info);
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="min-h-screen bg-[var(--color-ice-blue)] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-[var(--border-strong)] rounded-arch p-8 text-center space-y-4">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-fuchsia)]">
+              VIEW RECOVERY // RUNTIME ERROR
+            </p>
+            <h1 className="editorial-heading text-2xl font-bold text-[var(--color-deep-blue)] uppercase">
+              Something Went Wrong
+            </h1>
+            <p className="text-xs text-[var(--ink-secondary)]">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.assign('/')}
+              className="px-5 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs uppercase rounded-arch cursor-pointer"
+            >
+              Return Home
+            </button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function NotFoundPage() {
+  return (
+    <main className="min-h-[70vh] bg-[var(--color-ice-blue)] flex items-center justify-center p-6">
+      <div className="max-w-lg w-full bg-white border border-[var(--border-subtle)] rounded-arch p-8 sm:p-10 text-center space-y-4">
+        <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">404 // PAGE NOT FOUND</p>
+        <h1 className="editorial-heading text-3xl font-bold text-[var(--color-deep-blue)] uppercase">
+          Archive Route Unavailable
+        </h1>
+        <p className="text-sm text-[var(--ink-secondary)]">
+          The requested VIDEYA storefront path could not be found. Explore our active collections or return to the main editorial feed.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <Link
+            to="/"
+            className="px-5 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors"
+          >
+            Back to Home
+          </Link>
+          <Link
+            to="/collections/all"
+            className="px-5 py-2.5 border border-[var(--border-strong)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)] font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors"
+          >
+            Browse Collections
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
 }
 
 function RequireCustomerAuth({ children }: { children: ReactNode }) {
@@ -59,6 +143,7 @@ export function App() {
           <div className="min-h-screen flex flex-col bg-ivory text-[var(--ink-primary)]">
             <Navbar />
             <div className="flex-1">
+              <CustomerErrorBoundary>
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/men" element={<HomePage />} />
@@ -162,8 +247,9 @@ export function App() {
               <Route path="/lookbook" element={<LookbookPage />} />
               <Route path="/products/:slug" element={<ProductDetailPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
             </Routes>
+              </CustomerErrorBoundary>
           </div>
             <Footer />
             <StorefrontDrawers />

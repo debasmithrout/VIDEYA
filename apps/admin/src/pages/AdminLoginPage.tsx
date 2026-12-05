@@ -139,12 +139,18 @@ export function AdminLoginPage() {
     <main className="min-h-screen bg-[#D8E2EB] text-[#134371] flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-10">
       <div className="max-w-5xl w-full mx-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <a
-            href={customerLoginUrl}
-            className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#134371] hover:text-[#DB0D75] transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Customer Login
-          </a>
+          {customerLoginUrl ? (
+            <a
+              href={customerLoginUrl}
+              className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#134371] hover:text-[#DB0D75] transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Back to Customer Login
+            </a>
+          ) : (
+            <span className="font-mono text-xs uppercase tracking-[0.14em] text-[#134371]">
+              VIDEYA Storefront Admin
+            </span>
+          )}
           <span className="px-2.5 py-1 bg-[#134371] text-white font-mono text-[10px] font-bold uppercase tracking-[0.16em] rounded-sharp">
             VIDEYA OPERATIONS · ADMIN GATE
           </span>
@@ -447,6 +453,8 @@ export function AdminLoginPage() {
                   type="button"
                   onClick={() => {
                     setRecoveryError(null);
+                    setRecoveryNotice(null);
+                    setRecoveryStage('request');
                     setViewMode('login');
                   }}
                   className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.14em] text-[#134371] hover:text-[#DB0D75] cursor-pointer"

@@ -157,6 +157,10 @@ function sanitizeScopedFinancialFields(
       totalExpensesInr: expensesRestricted ? null : data.overview.totalExpensesInr,
       estimatedProfitInr: profitRestricted ? null : data.overview.estimatedProfitInr,
     },
+    productSalesSummary: {
+      ...data.productSalesSummary,
+      unitsSold: productsRestricted ? null : data.productSalesSummary.unitsSold,
+    },
     expenses: expensesRestricted ? [] : data.expenses,
     profitWaterfall: profitRestricted
       ? {
@@ -372,7 +376,10 @@ export async function fetchSellingGstDashboard(params: {
     productSalesSummary: {
       totalMrpInr: overview.grossProductSalesInr,
       totalSellingPriceInr: overview.grossProductSalesInr,
-      unitsSold: productRows.reduce((s, r) => s + r.unitsSold, 0),
+      unitsSold:
+        productsParsed.sectionStatus.status === 'ok'
+          ? productRows.reduce((s, r) => s + r.unitsSold, 0)
+          : null,
       productDiscountsInr: overview.totalDiscountsInr,
       couponDiscountsInr: 0,
       netProductSalesInr: overview.netProductSalesInr,
@@ -398,7 +405,15 @@ export async function fetchSellingGstDashboard(params: {
 }
 
 function escapeCsvCell(val: string | number | null | undefined): string {
-  const s = val === null || val === undefined ? 'INSUFFICIENT_DATA' : String(val);
+  if (val === null || val === undefined) return 'INSUFFICIENT_DATA';
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? String(val) : 'INSUFFICIENT_DATA';
+  }
+  let s = String(val);
+  // Prevent CSV spreadsheet formula injection on string cells.
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (s.includes(',') || s.includes('"') || s.includes('\n')) {
     return `"${s.replace(/"/g, '""')}"`;
   }

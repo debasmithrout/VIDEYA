@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Eye, Search, ShieldAlert, X } from 'lucide-react';
 import {
@@ -47,6 +47,22 @@ function OrdersContent() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) setQuery(q);
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!selectedOrderId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedOrderId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedOrderId]);
 
   const filtered = useMemo(() => {
     const q = (query || globalSearch).trim().toLowerCase();
@@ -192,8 +208,17 @@ function OrdersContent() {
 
       {/* Order Detail Drawer */}
       {activeOrder && (
-        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex justify-end">
-          <div className="bg-white w-full max-w-2xl h-full overflow-y-auto p-6 space-y-5 border-l border-[#134371] shadow-2xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Order details for #${activeOrder.orderNumber}`}
+          onClick={() => setSelectedOrderId(null)}
+          className="fixed inset-0 z-50 bg-[#134371]/60 flex justify-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-2xl h-full overflow-y-auto p-6 space-y-5 border-l border-[#134371] shadow-2xl"
+          >
             <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-4">
               <div>
                 <span className="eyebrow-label text-[#DB0D75] font-semibold">
@@ -299,6 +324,12 @@ function OrdersContent() {
                       key={act.next}
                       type="button"
                       onClick={() => {
+                        if (act.next === 'cancelled') {
+                          const ok = window.confirm(
+                            `Cancel Order #${activeOrder.orderNumber}? This action should only be executed when fulfillment has not dispatched.`
+                          );
+                          if (!ok) return;
+                        }
                         updateOrderStatus(activeOrder.id, act.next, actionNote);
                         setFeedback(`Order #${activeOrder.orderNumber} transitioned to ${act.next}.`);
                         setActionNote('');

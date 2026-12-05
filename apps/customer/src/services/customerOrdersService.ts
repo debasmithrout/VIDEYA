@@ -2,7 +2,7 @@ import {
   DEV_CUSTOMER_ORDERS_FIXTURE,
   DEV_CUSTOMER_REVIEWS_FIXTURE,
 } from '@/data/accountDevFixtures';
-import { apiClient } from '@/lib/apiClient';
+import { ApiClientError, apiClient } from '@/lib/apiClient';
 import type {
   AccountDataResult,
   CustomerOrder,
@@ -47,7 +47,8 @@ export const CANONICAL_ORDER_STAGES: Array<{
 export function buildTrackingTimeline(
   backendEvents: OrderTrackingStage[]
 ): OrderTrackingStage[] {
-  const byKey = new Map(backendEvents.map((ev) => [ev.key, ev]));
+  const safeEvents = Array.isArray(backendEvents) ? backendEvents : [];
+  const byKey = new Map(safeEvents.map((ev) => [ev.key, ev]));
   return CANONICAL_ORDER_STAGES.map((stage) => {
     const match = byKey.get(stage.key);
     if (match) return match;
@@ -69,8 +70,9 @@ export function filterAndSortOrders(
   sort: OrderSortOrder
 ): CustomerOrder[] {
   const q = searchQuery.trim().toLowerCase();
+  const safeOrders = Array.isArray(orders) ? orders : [];
 
-  const filtered = orders.filter((order) => {
+  const filtered = safeOrders.filter((order) => {
     if (filter === 'active') {
       if (['delivered', 'cancelled', 'returned'].includes(order.orderStatus)) return false;
     } else if (filter === 'delivered' && order.orderStatus !== 'delivered') {
@@ -108,6 +110,9 @@ export async function fetchCustomerOrders(options: {
   const res = await apiClient.get<CustomerOrder[]>('/customer/orders', {
     credentials: 'include',
   });
+  if (!Array.isArray(res.data)) {
+    throw new ApiClientError('Malformed orders response from backend (expected list).', 502, 'INVALID_RESPONSE');
+  }
   return { data: res.data, source: 'api' };
 }
 

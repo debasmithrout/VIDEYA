@@ -255,26 +255,44 @@ export function CustomerOrdersPage() {
 
                 {/* Card Body */}
                 <div className="p-4 sm:p-6 flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
-                  <div className="flex gap-4 min-w-0">
-                    <div className="w-20 aspect-[4/5] bg-[var(--color-ice-blue)] shrink-0 overflow-hidden">
-                      <CloudinaryImage
-                        publicId={firstItem.publicId}
-                        alt={firstItem.title}
-                        className="w-full h-full object-cover"
-                        fallbackSpec={{
-                          title: firstItem.title,
-                          code: firstItem.size,
-                          tone: firstItem.tone ?? 'navy',
-                          silhouette: firstItem.silhouette ?? 'blazer',
-                        }}
-                      />
+                  {firstItem ? (
+                    <div className="flex gap-4 min-w-0">
+                      <div className="w-20 aspect-[4/5] bg-[var(--color-ice-blue)] shrink-0 overflow-hidden">
+                        <CloudinaryImage
+                          publicId={firstItem.publicId}
+                          alt={firstItem.title}
+                          className="w-full h-full object-cover"
+                          fallbackSpec={{
+                            title: firstItem.title,
+                            code: firstItem.size,
+                            tone: firstItem.tone ?? 'navy',
+                            silhouette: firstItem.silhouette ?? 'blazer',
+                          }}
+                        />
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <h2 className="font-editorial text-base sm:text-lg font-bold text-[var(--color-deep-blue)] truncate">
+                          {firstItem.title}
+                          {order.items.length > 1 ? ` + ${order.items.length - 1} more` : ''}
+                        </h2>
+                        <p className="font-mono text-xs text-[var(--ink-secondary)]">
+                          Size {firstItem.size} · Qty {firstItem.quantity} ·{' '}
+                          <strong className="text-[var(--color-deep-blue)]">
+                            {formatInr(order.billing.finalPayableInr)}
+                          </strong>
+                        </p>
+                        <p className="text-xs text-[var(--ink-muted)]">
+                          {order.estimatedDeliveryText}
+                        </p>
+                      </div>
                     </div>
+                  ) : (
                     <div className="min-w-0 space-y-1">
-                      <h2 className="font-editorial text-base sm:text-lg font-bold text-[var(--color-deep-blue)] truncate">
-                        {firstItem.title}
+                      <h2 className="font-editorial text-base sm:text-lg font-bold text-[var(--color-deep-blue)]">
+                        Order #{order.orderNumber}
                       </h2>
                       <p className="font-mono text-xs text-[var(--ink-secondary)]">
-                        Size {firstItem.size} · Qty {firstItem.quantity} ·{' '}
+                        Total:{' '}
                         <strong className="text-[var(--color-deep-blue)]">
                           {formatInr(order.billing.finalPayableInr)}
                         </strong>
@@ -283,7 +301,7 @@ export function CustomerOrdersPage() {
                         {order.estimatedDeliveryText}
                       </p>
                     </div>
-                  </div>
+                  )}
 
                   <div className="flex flex-wrap sm:flex-col items-stretch sm:items-end gap-2 w-full sm:w-auto">
                     <Link
@@ -293,33 +311,37 @@ export function CustomerOrdersPage() {
                       View Details <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
 
-                    <OrderItemReviewAction
-                      orderStatus={order.orderStatus}
-                      paymentStatus={order.paymentStatus}
-                      item={firstItem}
-                      compact
-                      onRate={(targetItem) =>
-                        setRatingTarget({
-                          orderId: order.id,
-                          orderNumber: order.orderNumber,
-                          item: targetItem,
-                        })
-                      }
-                      onViewReview={async (targetItem) => {
-                        const existing = await getReviewByOrderItem(
-                          targetItem.id,
-                          { isDevPreview }
-                        );
-                        if (existing) {
+                    {firstItem && (
+                      <OrderItemReviewAction
+                        orderStatus={order.orderStatus}
+                        paymentStatus={order.paymentStatus}
+                        item={firstItem}
+                        compact
+                        onRate={(targetItem) =>
                           setRatingTarget({
                             orderId: order.id,
                             orderNumber: order.orderNumber,
                             item: targetItem,
-                            existingReview: existing,
-                          });
+                          })
                         }
-                      }}
-                    />
+                        onViewReview={async (targetItem) => {
+                          const existing = await getReviewByOrderItem(
+                            targetItem.id,
+                            { isDevPreview }
+                          );
+                          if (existing) {
+                            setRatingTarget({
+                              orderId: order.id,
+                              orderNumber: order.orderNumber,
+                              item: targetItem,
+                              existingReview: existing,
+                            });
+                          } else {
+                            setErrorMsg('Unable to load submitted review details right now. Please try again later.');
+                          }
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               </article>

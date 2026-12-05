@@ -21,6 +21,16 @@ export class ApiClientError extends Error {
   }
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+/**
+ * Registers a callback triggered when an authenticated API request receives HTTP 401.
+ * Avoids hard-coding browser redirects inside the transport utility.
+ */
+export function setCustomerUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
   const base = configured && configured.length > 0 ? configured : DEFAULT_API_BASE_URL;
@@ -56,9 +66,22 @@ function buildUrl(
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiEnvelope<T>> {
-  const { params, body, timeoutMs = 2500, headers, ...fetchInit } = options;
+  const { params, body, timeoutMs = 8000, headers, signal: externalSignal, ...fetchInit } = options;
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
 
   const mergedHeaders: HeadersInit = {
     Accept: 'application/json',
@@ -88,6 +111,13 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<A
     const payload = (await response.json()) as ApiEnvelope<T>;
 
     if (!response.ok || !payload.success) {
+      if (
+        response.status === 401 &&
+        !path.startsWith('/auth/login') &&
+        !path.startsWith('/admin/auth/login')
+      ) {
+        unauthorizedHandler?.();
+      }
       const err: ApiErrorPayload | null = payload?.error ?? null;
       throw new ApiClientError(
         err?.message ?? `Request failed with status ${response.status}`,
@@ -103,12 +133,16 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<A
       throw error;
     }
     if (error instanceof DOMException && error.name === 'AbortError') {
+      if (externalSignal?.aborted && !timedOut) {
+        throw new ApiClientError('Request cancelled', 0, 'REQUEST_ABORTED');
+      }
       throw new ApiClientError('API request timed out', 408, 'REQUEST_TIMEOUT');
     }
     const message = error instanceof Error ? error.message : 'Network request failed';
     throw new ApiClientError(message, 0, 'NETWORK_UNREACHABLE');
   } finally {
     window.clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 

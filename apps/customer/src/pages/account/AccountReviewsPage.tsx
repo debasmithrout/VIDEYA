@@ -34,6 +34,17 @@ export function AccountReviewsPage() {
   );
   const [lightboxImage, setLightboxImage] = useState<ReviewImage | null>(null);
 
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxImage(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxImage]);
+
   const loadHistory = useCallback(async () => {
     setLoading(true);
     const data = await getMyReviews({ isDevPreview, simulateEmpty });

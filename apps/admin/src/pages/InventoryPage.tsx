@@ -1,6 +1,7 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Boxes, Search, X } from 'lucide-react';
 import {
+  EmptyState,
   PageHeader,
   PermissionRequired,
   StatCard,
@@ -29,7 +30,7 @@ export function InventoryPage() {
 
 function InventoryContent() {
   const { session, hasPermission } = useAdminAuth();
-  const { products, stockMovements, globalSearch, adjustVariantStock } = useAdminStore();
+  const { usingDevFixtures, products, stockMovements, globalSearch, adjustVariantStock } = useAdminStore();
   const canAdjust = hasPermission('inventory:write');
 
   const [query, setQuery] = useState('');
@@ -45,6 +46,17 @@ function InventoryContent() {
   const [reason, setReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selected]);
 
   const stats = useMemo(() => {
     const allVariants = products.flatMap((p) => p.variants);
@@ -158,8 +170,12 @@ function InventoryContent() {
         />
         <StatCard
           label="Best-Selling Size"
-          value="M (33%)"
-          subtext="54 units sold · Followed by L (26%)"
+          value={usingDevFixtures ? 'M (33%)' : 'AWAITING API'}
+          subtext={
+            usingDevFixtures
+              ? '54 units sold · Followed by L (26%)'
+              : 'Size sales telemetry requires /api/v1/admin/finance/products'
+          }
           accent
         />
       </div>
@@ -203,7 +219,13 @@ function InventoryContent() {
 
       {/* Size Matrix per Product */}
       <div className="space-y-4">
-        {filteredProducts.map((product) => (
+        {filteredProducts.length === 0 ? (
+          <EmptyState
+            title="No Matching Inventory SKUs"
+            message="Adjust your size/stock filters or connect /api/v1/admin/inventory."
+          />
+        ) : (
+          filteredProducts.map((product) => (
           <div
             key={product.id}
             className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-3 card-elevation"
@@ -268,36 +290,49 @@ function InventoryContent() {
                 })}
             </div>
           </div>
-        ))}
+          ))
+        )}
       </div>
 
       {/* Size-Wise Sales Analysis & Movement History */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
-          <h2 className="text-base font-bold text-[#134371] uppercase mb-3">
-            Size-Wise Sales & Best-Selling Size Report
-          </h2>
-          <div className="space-y-2.5 text-xs">
-            {SIZE_SALES_METRICS.map((row) => (
-              <div key={row.size} className="space-y-1">
-                <div className="flex justify-between font-mono">
-                  <span className="font-bold">
-                    Size {row.size} {row.size === 'M' && '(BEST SELLER)'}
-                  </span>
-                  <span>
-                    {row.unitsSold} units ({row.sharePct}%)
-                  </span>
+        {usingDevFixtures ? (
+          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-4 card-elevation">
+            <div>
+              <span className="eyebrow-label text-[#DB0D75] font-semibold">SIZE DEMAND TELEMETRY</span>
+              <h2 className="text-base font-bold text-[#134371] uppercase mt-0.5">
+                Sales By Garment Size (Last 30 Days — Dev Preview)
+              </h2>
+            </div>
+            <div className="space-y-2.5 text-xs">
+              {SIZE_SALES_METRICS.map((row) => (
+                <div key={row.size} className="space-y-1">
+                  <div className="flex justify-between font-mono">
+                    <span className="font-bold">
+                      Size {row.size} {row.size === 'M' && '(BEST SELLER)'}
+                    </span>
+                    <span>
+                      {row.unitsSold} units ({row.sharePct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 bg-[#D8E2EB] rounded-sharp overflow-hidden">
+                    <div
+                      className={`h-full ${row.size === 'M' ? 'bg-[#DB0D75]' : 'bg-[#134371]'}`}
+                      style={{ width: `${Math.min(100, row.sharePct * 2.5)}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 bg-[#D8E2EB] rounded-sharp overflow-hidden">
-                  <div
-                    className={`h-full ${row.size === 'M' ? 'bg-[#DB0D75]' : 'bg-[#134371]'}`}
-                    style={{ width: `${row.sharePct * 2.5}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
+            <EmptyState
+              title="Size Demand Telemetry Awaiting Backend API"
+              message="Static size sales breakdown fixtures are disabled in production."
+            />
+          </div>
+        )}
 
         <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
           <h2 className="text-base font-bold text-[#134371] uppercase mb-3">
@@ -330,8 +365,15 @@ function InventoryContent() {
 
       {/* Attributable Stock Adjustment Modal */}
       {selected && (
-        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Adjust stock for ${selected.product.name} size ${selected.variant.size}`}
+          onClick={() => setSelected(null)}
+          className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleConfirmAdjustment}
             className="bg-white border border-[#134371] rounded-arch max-w-md w-full p-6 space-y-4 shadow-xl"
           >

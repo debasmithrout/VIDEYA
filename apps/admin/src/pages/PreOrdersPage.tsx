@@ -1,6 +1,7 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { Clock, Edit3, Plus, ShieldAlert, Users, X } from 'lucide-react';
 import {
+  EmptyState,
   PageHeader,
   PermissionRequired,
   StatCard,
@@ -218,7 +219,17 @@ function PreOrdersContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filtered.map((po) => (
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-4">
+                    <EmptyState
+                      title="No Matching Pre-Order Campaigns"
+                      message="Create a pre-order campaign or adjust your status filter."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((po) => (
                 <tr key={po.id} className="hover:bg-[#D8E2EB]/25">
                   <td className="py-3 px-4">
                     <p className="font-semibold text-[#134371]">{po.productName}</p>
@@ -295,7 +306,8 @@ function PreOrdersContent() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -17,6 +17,9 @@ export function ProductCard({ product }: ProductCardProps) {
   const wishlisted = isWishlisted(product.id);
   const primaryImage = product.images.find((img) => img.is_primary) ?? product.images[0];
   const secondaryImage = product.images.find((img) => !img.is_primary) ?? primaryImage;
+  const hasSecondarySwap = Boolean(
+    primaryImage && secondaryImage && secondaryImage.id !== primaryImage.id
+  );
 
   const hasDiscount =
     product.compare_at_price_inr !== null && product.compare_at_price_inr > product.price_inr;
@@ -39,7 +42,7 @@ export function ProductCard({ product }: ProductCardProps) {
             alt={primaryImage?.alt ?? product.title}
             transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
             className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 transition-architectural ${
-              isHovered && secondaryImage.id !== primaryImage.id
+              isHovered && hasSecondarySwap
                 ? 'opacity-0 scale-105'
                 : 'opacity-100 group-hover:scale-105'
             }`}
@@ -52,14 +55,13 @@ export function ProductCard({ product }: ProductCardProps) {
             }}
           />
 
-          {secondaryImage && secondaryImage.id !== primaryImage.id && (
+          {hasSecondarySwap && secondaryImage && (
             <CloudinaryImage
               publicId={secondaryImage.public_id}
               alt={secondaryImage.alt}
               transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
-              className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 transition-architectural ${
-                isHovered ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
-              }`}
+              className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 transition-architectural ${isHovered ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
+                }`}
               fallbackSpec={{
                 title: product.title,
                 code: `${product.sku_prefix} // DETAIL`,
@@ -75,11 +77,10 @@ export function ProductCard({ product }: ProductCardProps) {
         <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 z-10 pointer-events-none">
           {product.badge ? (
             <span
-              className={`px-2 py-1 font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.14em] uppercase rounded-sharp ${
-                hasDiscount
-                  ? 'bg-[var(--color-fuchsia)] text-white'
-                  : 'bg-[var(--color-deep-blue)] text-white'
-              }`}
+              className={`px-2 py-1 font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.14em] uppercase rounded-sharp ${hasDiscount
+                ? 'bg-[var(--color-fuchsia)] text-white'
+                : 'bg-[var(--color-deep-blue)] text-white'
+                }`}
             >
               {product.badge}
             </span>
@@ -89,9 +90,9 @@ export function ProductCard({ product }: ProductCardProps) {
 
           <button
             type="button"
-            onClick={(e) => {
+              onClick={(e) => {
               e.preventDefault();
-              toggleWishlist(product.id);
+              toggleWishlist(product.id, product);
             }}
             aria-label={
               wishlisted
@@ -99,11 +100,10 @@ export function ProductCard({ product }: ProductCardProps) {
                 : `Add ${product.title} to wishlist`
             }
             aria-pressed={wishlisted}
-            className={`pointer-events-auto p-2 border transition-colors rounded-sharp shadow-2xs ${
-              wishlisted
-                ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white'
-                : 'bg-white/95 border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)] hover:text-[var(--color-fuchsia)]'
-            }`}
+            className={`pointer-events-auto p-2 border transition-colors rounded-sharp shadow-2xs ${wishlisted
+              ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white'
+              : 'bg-white/95 border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)] hover:text-[var(--color-fuchsia)]'
+              }`}
           >
             <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-current' : ''}`} />
           </button>

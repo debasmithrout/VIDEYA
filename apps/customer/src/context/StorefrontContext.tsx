@@ -21,6 +21,7 @@ export type ActiveDrawer = 'cart' | 'wishlist' | 'account' | null;
 interface StorefrontContextValue {
   cart: CartItem[];
   wishlistIds: string[];
+  wishlistProducts: Product[];
   activeDrawer: ActiveDrawer;
   openDrawer: (drawer: ActiveDrawer) => void;
   closeDrawer: () => void;
@@ -33,7 +34,7 @@ interface StorefrontContextValue {
   ) => void;
   removeFromCart: (productId: string, size: GarmentSize, colorName?: string) => void;
   clearCart: () => void;
-  toggleWishlist: (productId: string) => void;
+  toggleWishlist: (productId: string, productSnapshot?: Product) => void;
   isWishlisted: (productId: string) => boolean;
   cartCount: number;
   cartSubtotalInr: number;
@@ -43,6 +44,7 @@ const StorefrontContext = createContext<StorefrontContextValue | undefined>(unde
 
 const CART_STORAGE_KEY = 'videya_customer_cart_v1';
 const WISHLIST_STORAGE_KEY = 'videya_customer_wishlist_v1';
+const WISHLIST_SNAPSHOTS_KEY = 'videya_customer_wishlist_snapshots_v1';
 const LEGACY_DEFAULT_CART_COLOR = 'Default';
 
 export function normalizeCartColor(colorName?: string | null): string {
@@ -74,7 +76,7 @@ function isMatchingCartVariant(
  */
 export function sanitizePersistedCart(rawItems: unknown): CartItem[] {
   if (!Array.isArray(rawItems)) return [];
-  return rawItems
+  const normalized = rawItems
     .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
     .map((entry) => {
       const safeColor =
@@ -104,6 +106,37 @@ export function sanitizePersistedCart(rawItems: unknown): CartItem[] {
       };
     })
     .filter((item) => item.productId.length > 0);
+
+  // Deduplicate corrupted storage rows sharing the same productId + size + color key.
+  const deduped = new Map<string, CartItem>();
+  for (const item of normalized) {
+    const key = getCartItemKey(item);
+    const existing = deduped.get(key);
+    if (existing) {
+      deduped.set(key, { ...existing, quantity: existing.quantity + item.quantity });
+    } else {
+      deduped.set(key, item);
+    }
+  }
+  return Array.from(deduped.values());
+}
+
+function sanitizePersistedWishlistIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(raw.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0))
+  );
+}
+
+function sanitizePersistedWishlistSnapshots(raw: unknown): Record<string, Product> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, Product> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (val && typeof val === 'object' && typeof (val as Product).id === 'string') {
+      result[key] = val as Product;
+    }
+  }
+  return result;
 }
 
 export function addCartVariantItem(
@@ -184,7 +217,10 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     sanitizePersistedCart(readStorage<unknown>(CART_STORAGE_KEY, []))
   );
   const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
-    readStorage<string[]>(WISHLIST_STORAGE_KEY, [])
+    sanitizePersistedWishlistIds(readStorage<unknown>(WISHLIST_STORAGE_KEY, []))
+  );
+  const [wishlistSnapshots, setWishlistSnapshots] = useState<Record<string, Product>>(() =>
+    sanitizePersistedWishlistSnapshots(readStorage<unknown>(WISHLIST_SNAPSHOTS_KEY, {}))
   );
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
 
@@ -203,6 +239,14 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       // Ignore storage quota restrictions
     }
   }, [wishlistIds]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WISHLIST_SNAPSHOTS_KEY, JSON.stringify(wishlistSnapshots));
+    } catch {
+      // Ignore storage quota restrictions
+    }
+  }, [wishlistSnapshots]);
 
   const openDrawer = useCallback((drawer: ActiveDrawer) => {
     setActiveDrawer(drawer);
@@ -238,11 +282,29 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     setCart([]);
   }, []);
 
-  const toggleWishlist = useCallback((productId: string) => {
-    setWishlistIds((prev) =>
-      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
-    );
+  const toggleWishlist = useCallback((productId: string, productSnapshot?: Product) => {
+    setWishlistIds((prev) => {
+      const exists = prev.includes(productId);
+      setWishlistSnapshots((snapPrev) => {
+        if (exists) {
+          if (!(productId in snapPrev)) return snapPrev;
+          const next = { ...snapPrev };
+          delete next[productId];
+          return next;
+        }
+        return productSnapshot ? { ...snapPrev, [productId]: productSnapshot } : snapPrev;
+      });
+      return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
+    });
   }, []);
+
+  const wishlistProducts = useMemo(
+    () =>
+      wishlistIds
+        .map((id) => wishlistSnapshots[id])
+        .filter((p): p is Product => Boolean(p)),
+    [wishlistIds, wishlistSnapshots]
+  );
 
   const isWishlisted = useCallback(
     (productId: string) => wishlistIds.includes(productId),
@@ -263,6 +325,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     () => ({
       cart,
       wishlistIds,
+      wishlistProducts,
       activeDrawer,
       openDrawer,
       closeDrawer,
@@ -278,6 +341,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     [
       cart,
       wishlistIds,
+      wishlistProducts,
       activeDrawer,
       openDrawer,
       closeDrawer,

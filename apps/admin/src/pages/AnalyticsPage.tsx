@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BarChart3, ShieldAlert } from 'lucide-react';
 import {
+  EmptyState,
   PageHeader,
   PermissionRequired,
   StatCard,
@@ -8,6 +10,7 @@ import {
 } from '@/components/common/AdminPrimitives';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { FINANCIAL_BREAKDOWN_BY_RANGE } from '@/fixtures/adminFixtures';
+import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
 import { formatInr } from '@/utils/format';
 
 export function AnalyticsPage() {
@@ -22,6 +25,34 @@ function AnalyticsContent() {
   const { hasPermission } = useAdminAuth();
   const canSeeFinancials = hasPermission('analytics:financial_details');
   const [range, setRange] = useState<'today' | '7d' | '30d' | 'month'>('30d');
+  const usingDevFixtures = import.meta.env.DEV && isDevFixtureModeEnabled();
+
+  if (!usingDevFixtures) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow="REVENUE VS COST TRANSPARENCY"
+          title="Analytics & Profit Ledger"
+          description="Live analytics & profit ledger are served via Selling & GST Count (/api/v1/admin/finance/*)."
+        />
+        <div className="bg-white border border-[var(--border-strong)] rounded-arch p-6 space-y-3">
+          <EmptyState
+            title="Live Financial Analytics Available in Selling & GST Count"
+            message="Static development fixtures are disabled in production. Use Selling & GST Count for verified API totals."
+          />
+          <div className="flex justify-center">
+            <Link
+              to="/selling-gst"
+              className="px-4 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp"
+            >
+              Open Selling &amp; GST Count
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const data = FINANCIAL_BREAKDOWN_BY_RANGE[range];
 
   const collectionsPerf = [
@@ -29,6 +60,7 @@ function AnalyticsContent() {
     { name: 'Contemporary Tailoring', revenueInr: 221400, orders: 12 },
     { name: 'Minimalist Streetwear', revenueInr: 102550, orders: 10 },
   ];
+  const maxColRev = Math.max(1, ...collectionsPerf.map((c) => c.revenueInr));
 
   const monthlyComparison = [
     { month: 'October 2026', grossInr: 584200, netInr: 539100 },
@@ -155,7 +187,7 @@ function AnalyticsContent() {
                 <div className="h-2 bg-[#D8E2EB] rounded-sharp overflow-hidden">
                   <div
                     className="h-full bg-[#DB0D75]"
-                    style={{ width: `${Math.round((c.revenueInr / 420000) * 100)}%` }}
+                    style={{ width: `${Math.round((c.revenueInr / maxColRev) * 100)}%` }}
                   />
                 </div>
               </li>

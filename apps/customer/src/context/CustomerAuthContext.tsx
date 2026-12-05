@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { DEV_CUSTOMER_PROFILE_FIXTURE } from '@/data/accountDevFixtures';
+import { setCustomerUnauthorizedHandler } from '@/lib/apiClient';
 import {
   fetchCustomerSession,
   loginCustomer,
@@ -59,6 +60,15 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     void refreshSession();
   }, [refreshSession]);
+
+  useEffect(() => {
+    setCustomerUnauthorizedHandler(() => {
+      if (isDevPreview) return;
+      setUser(null);
+      setIsDevPreview(false);
+    });
+    return () => setCustomerUnauthorizedHandler(null);
+  }, [isDevPreview]);
 
   const signIn = useCallback(async (payload: CustomerLoginPayload): Promise<CustomerUser> => {
     const res = await loginCustomer(payload);

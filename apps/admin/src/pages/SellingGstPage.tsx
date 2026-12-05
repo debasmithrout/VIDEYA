@@ -162,6 +162,17 @@ function SellingGstContent() {
     void loadDashboard();
   }, [loadDashboard]);
 
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedOrder(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedOrder]);
+
   const toggleSection = (key: 'A' | 'B' | 'C' | 'D' | 'E') => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
@@ -214,7 +225,7 @@ function SellingGstContent() {
   };
 
   const handleExportGstSummary = () => {
-    if (!data || !canExport) return;
+    if (!data || !canExport || !data.gstSummary.available) return;
     downloadCsvWithMetadata({
       filename: `videya-gst-summary-${preset}.csv`,
       reportTitle: 'VIDEYA GST Reconciliation Summary',
@@ -235,7 +246,7 @@ function SellingGstContent() {
   };
 
   const handleExportProducts = () => {
-    if (!data || !canExport) return;
+    if (!data || !canExport || data.sectionStatus?.products?.status !== 'ok') return;
     downloadCsvWithMetadata({
       filename: `videya-product-sales-${preset}.csv`,
       reportTitle: 'VIDEYA Product-Wise Sales & Margin Report',
@@ -271,7 +282,7 @@ function SellingGstContent() {
   };
 
   const handleExportOrders = () => {
-    if (!data || !canExport) return;
+    if (!data || !canExport || data.sectionStatus?.orders?.status !== 'ok') return;
     downloadCsvWithMetadata({
       filename: `videya-order-ledger-${preset}.csv`,
       reportTitle: 'VIDEYA Order-Wise Financial Ledger',
@@ -331,9 +342,9 @@ function SellingGstContent() {
               </button>
               <button
                 type="button"
-                disabled={!data}
+                disabled={!data || !data.gstSummary.available}
                 onClick={handleExportGstSummary}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[var(--border-strong)] hover:border-[#DB0D75] text-[#134371] font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[var(--border-strong)] hover:border-[#DB0D75] disabled:opacity-45 text-[#134371] font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-[#DB0D75]" /> GST Summary CSV
               </button>
@@ -372,7 +383,10 @@ function SellingGstContent() {
             <select
               aria-label="Selling GST Dev Data Scenario"
               value={devScenario}
-              onChange={(e) => setDevScenario(e.target.value as DevFinanceScenario)}
+              onChange={(e) => {
+                setDevScenario(e.target.value as DevFinanceScenario);
+                setProductPage(1);
+              }}
               className="px-2 py-1 bg-white text-[#134371] font-mono text-[10px] font-bold rounded-sharp cursor-pointer"
             >
               <option value="complete">DEVELOPMENT PREVIEW DATA</option>
@@ -549,12 +563,18 @@ function SellingGstContent() {
                 {
                   label: '6. Total GST (Liability)',
                   val:
-                    data.overview.totalGstInr !== null
-                      ? formatInr(data.overview.totalGstInr)
-                      : 'GST DATA PENDING',
+                    data.sectionStatus?.gst?.status === 'unavailable'
+                      ? 'UNAVAILABLE'
+                      : data.sectionStatus?.gst?.status === 'restricted'
+                        ? 'RESTRICTED'
+                        : data.overview.totalGstInr !== null
+                          ? formatInr(data.overview.totalGstInr)
+                          : 'GST DATA PENDING',
                   sub: 'CGST + SGST + IGST (Never counted as profit)',
                   tip: 'Statutory indirect tax payable; excluded from profit.',
-                  accent: data.overview.totalGstInr === null,
+                  accent:
+                    data.overview.totalGstInr === null ||
+                    data.sectionStatus?.gst?.status !== 'ok',
                 },
                 {
                   label: '7. Total Refunds',
@@ -665,7 +685,13 @@ function SellingGstContent() {
                   </div>
                   <div className="flex justify-between">
                     <span>Units Sold ({data.dateRange.periodLabel})</span>
-                    <strong className="font-mono">{data.productSalesSummary.unitsSold} units</strong>
+                    <strong className="font-mono" data-testid="section-a-units-sold">
+                      {data.productSalesSummary.unitsSold !== null
+                        ? `${data.productSalesSummary.unitsSold} units`
+                        : data.sectionStatus?.products?.status === 'restricted'
+                          ? 'RESTRICTED (403)'
+                          : 'UNAVAILABLE'}
+                    </strong>
                   </div>
                   <div className="flex justify-between text-[#DB0D75]">
                     <span>Product Discounts + Coupon Discounts</span>
@@ -715,7 +741,21 @@ function SellingGstContent() {
               </button>
               {expandedSections.C && (
                 <div className="p-5 space-y-3 text-xs">
-                  {!data.gstSummary.available ? (
+                  {data.sectionStatus?.gst && data.sectionStatus.gst.status !== 'ok' ? (
+                    <div
+                      data-testid={`gst-section-${data.sectionStatus.gst.status}`}
+                      className="p-4 bg-[#DB0D75]/10 border-l-4 border-[#DB0D75] space-y-1"
+                    >
+                      <strong className="font-mono text-xs text-[#DB0D75] uppercase block">
+                        {data.sectionStatus.gst.status === 'restricted'
+                          ? 'GST BREAKDOWN RESTRICTED (403)'
+                          : `GST SUMMARY UNAVAILABLE (HTTP ${data.sectionStatus.gst.httpStatus ?? 500})`}
+                      </strong>
+                      <p className="text-[var(--ink-secondary)]">
+                        {data.sectionStatus.gst.message || data.gstSummary.statusBanner}
+                      </p>
+                    </div>
+                  ) : !data.gstSummary.available ? (
                     <div className="p-4 bg-[#DB0D75]/10 border-l-4 border-[#DB0D75] space-y-1">
                       <strong className="font-mono text-xs text-[#DB0D75] uppercase block">
                         GST DATA PENDING BACKEND
@@ -813,26 +853,34 @@ function SellingGstContent() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border-subtle)]">
-                          {data.expenses.map((exp) => (
-                            <tr key={exp.id}>
-                              <td className="py-2.5 pr-3">
-                                <p className="font-semibold text-[#134371]">{exp.category}</p>
-                                <p className="text-[10px] text-[var(--ink-muted)]">{exp.explanation}</p>
-                              </td>
-                              <td className="py-2.5 px-3 font-mono text-[10px] text-[var(--ink-secondary)]">
-                                {exp.source}
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <StatusBadge
-                                  label={exp.recordingStatus}
-                                  tone={exp.recordingStatus === 'Recorded' ? 'navy' : 'fuchsia'}
-                                />
-                              </td>
-                              <td className="py-2.5 pl-3 text-right font-mono font-bold">
-                                {exp.amountInr !== null ? formatInr(exp.amountInr) : 'PENDING'}
+                          {data.expenses.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="py-5 text-center text-[var(--ink-muted)] font-mono">
+                                No business expense entries recorded for this period.
                               </td>
                             </tr>
-                          ))}
+                          ) : (
+                            data.expenses.map((exp) => (
+                              <tr key={exp.id}>
+                                <td className="py-2.5 pr-3">
+                                  <p className="font-semibold text-[#134371]">{exp.category}</p>
+                                  <p className="text-[10px] text-[var(--ink-muted)]">{exp.explanation}</p>
+                                </td>
+                                <td className="py-2.5 px-3 font-mono text-[10px] text-[var(--ink-secondary)]">
+                                  {exp.source}
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <StatusBadge
+                                    label={exp.recordingStatus}
+                                    tone={exp.recordingStatus === 'Recorded' ? 'navy' : 'fuchsia'}
+                                  />
+                                </td>
+                                <td className="py-2.5 pl-3 text-right font-mono font-bold">
+                                  {exp.amountInr !== null ? formatInr(exp.amountInr) : 'PENDING'}
+                                </td>
+                              </tr>
+                            ))
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -930,7 +978,7 @@ function SellingGstContent() {
             </section>
           </div>
 
-          {/* 5. ALL 11 INTERACTIVE FINANCIAL CHARTS */}
+          {/* 5. INTERACTIVE FINANCIAL CHARTS */}
           <SellingGstCharts
             trends={data.trends}
             productRows={data.productRows}
@@ -938,6 +986,7 @@ function SellingGstContent() {
             gstAvailable={data.gstSummary.available}
             canSeeProfitAndExpenses={canSeeFinancialDetails}
             profitCalculable={data.profitWaterfall.calculable}
+            sectionStatus={data.sectionStatus}
           />
 
           {/* 7. PRODUCT-WISE FINANCIAL PERFORMANCE TABLE */}
@@ -996,7 +1045,7 @@ function SellingGstContent() {
                     <option value="grossSales">Sort: Gross Sales</option>
                     {canSeeFinancialDetails && <option value="profit">Sort: Gross Profit</option>}
                   </select>
-                  {canExport && (
+                  {canExport && data.sectionStatus?.products?.status === 'ok' && (
                     <button
                       type="button"
                       onClick={handleExportProducts}
@@ -1037,7 +1086,14 @@ function SellingGstContent() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)]">
-                    {pagedProducts.map((p) => (
+                    {pagedProducts.length === 0 ? (
+                      <tr>
+                        <td colSpan={10} className="py-6 text-center text-[var(--ink-muted)] font-mono">
+                          No product financial rows match the selected filters or period.
+                        </td>
+                      </tr>
+                    ) : (
+                      pagedProducts.map((p) => (
                       <tr key={p.productId} className="hover:bg-[#D8E2EB]/25">
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2.5">
@@ -1045,7 +1101,7 @@ function SellingGstContent() {
                               {p.sku.slice(-2)}
                             </span>
                             <Link
-                              to="/products"
+                              to={`/products?q=${encodeURIComponent(p.sku)}`}
                               className="font-semibold text-[#134371] hover:text-[#DB0D75] flex items-center gap-1"
                             >
                               {p.name}
@@ -1077,7 +1133,8 @@ function SellingGstContent() {
                         </td>
                         <td className="py-3 px-4 text-right font-mono">{p.returnQty}</td>
                       </tr>
-                    ))}
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1125,7 +1182,7 @@ function SellingGstContent() {
                     Order-Wise Financial Ledger
                   </h2>
                 </div>
-                {canExport && (
+                {canExport && data.sectionStatus?.orders?.status === 'ok' && (
                   <button
                     type="button"
                     onClick={handleExportOrders}
@@ -1168,7 +1225,14 @@ function SellingGstContent() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)]">
-                    {data.orderRows.map((o) => (
+                    {data.orderRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={14} className="py-6 text-center text-[var(--ink-muted)] font-mono">
+                          No order financial ledger rows recorded for this period.
+                        </td>
+                      </tr>
+                    ) : (
+                      data.orderRows.map((o) => (
                       <tr
                         key={o.orderId}
                         onClick={() => setSelectedOrder(o)}
@@ -1210,7 +1274,8 @@ function SellingGstContent() {
                           />
                         </td>
                       </tr>
-                    ))}
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1226,9 +1291,13 @@ function SellingGstContent() {
           role="dialog"
           aria-modal="true"
           aria-label={`Financial breakdown for ${selectedOrder.orderNumber}`}
+          onClick={() => setSelectedOrder(null)}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#134371]/65 backdrop-blur-xs"
         >
-          <div className="w-full max-w-lg bg-white border border-[var(--border-strong)] rounded-arch overflow-hidden shadow-2xl">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white border border-[var(--border-strong)] rounded-arch overflow-hidden shadow-2xl"
+          >
             <div className="px-5 py-4 bg-[#134371] text-white flex items-center justify-between">
               <div>
                 <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#DB0D75]">
@@ -1293,7 +1362,7 @@ function SellingGstContent() {
 
               <div className="pt-3 flex justify-between items-center">
                 <Link
-                  to="/orders"
+                  to={`/orders?q=${encodeURIComponent(selectedOrder.orderNumber)}`}
                   onClick={() => setSelectedOrder(null)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-[11px] uppercase rounded-sharp"
                 >

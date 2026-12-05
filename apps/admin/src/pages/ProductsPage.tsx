@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Archive,
@@ -119,6 +119,23 @@ function ProductsContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) setLocalSearch(q);
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!editing && !previewProd) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setEditing(null);
+        setPreviewProd(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editing, previewProd]);
+
   const filtered = useMemo(() => {
     const q = (localSearch || globalSearch).trim().toLowerCase();
     return products.filter((p) => {
@@ -179,9 +196,9 @@ function ProductsContent() {
     }
 
     const computedDiscount =
-      p.salePriceInr && p.regularPriceInr > 0
+      p.salePriceInr !== null && p.salePriceInr > 0 && p.regularPriceInr > 0
         ? Math.round(((p.regularPriceInr - p.salePriceInr) / p.regularPriceInr) * 100)
-        : p.discountPercent;
+        : 0;
 
     const cleanSlug =
       p.slug.trim() ||
@@ -415,7 +432,13 @@ function ProductsContent() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setProductStatus(p.id, 'archived')}
+                                onClick={() => {
+                                  const confirmed = window.confirm(
+                                    `Archive "${p.name}"? Archived products are hidden from public catalog discovery.`
+                                  );
+                                  if (!confirmed) return;
+                                  setProductStatus(p.id, 'archived');
+                                }}
                                 title="Archive"
                                 aria-label={`Archive ${p.name}`}
                                 className="p-1.5 border border-[var(--border-subtle)] hover:border-[#DB0D75] rounded-sharp cursor-pointer"

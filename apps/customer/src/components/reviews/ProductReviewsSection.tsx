@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -58,12 +58,24 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
     useState<EligibleReviewOrderItem | null>(null);
   const [lightboxImage, setLightboxImage] = useState<ReviewImage | null>(null);
   const [eligibilityNotice, setEligibilityNotice] = useState<string | null>(null);
+  const loadRequestIdRef = useRef(0);
 
   // Sync empty toggle when Auth context simulateEmpty changes
   useEffect(() => {
     if (!isDevPreview) return;
     setDevScenario(simulateEmpty ? 'empty' : 'with_reviews');
   }, [simulateEmpty, isDevPreview]);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxImage(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxImage]);
 
   const filters: ReviewFilters = useMemo(
     () => ({
@@ -79,6 +91,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
 
   const loadReviews = useCallback(
     async (isLoadMore = false) => {
+      const requestId = ++loadRequestIdRef.current;
       if (isLoadMore) setLoadingMore(true);
       else setLoading(true);
 
@@ -88,7 +101,22 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
         devScenario,
       });
 
-      setPayload(response);
+      if (loadRequestIdRef.current !== requestId) return;
+
+      setPayload((prev) => {
+        if (isLoadMore && prev && response.source === 'backend_api') {
+          const existingIds = new Set(prev.reviews.map((r) => r.id));
+          const appended = [
+            ...prev.reviews,
+            ...response.reviews.filter((r) => !existingIds.has(r.id)),
+          ];
+          return {
+            ...response,
+            reviews: appended,
+          };
+        }
+        return response;
+      });
       setLoading(false);
       setLoadingMore(false);
     },

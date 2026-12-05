@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Minus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
@@ -17,18 +18,46 @@ export function StorefrontDrawers() {
     updateCartQuantity,
     removeFromCart,
     wishlistIds,
+    wishlistProducts,
     toggleWishlist,
     addToCart,
   } = useStorefront();
+
+  useEffect(() => {
+    if (!activeDrawer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeDrawer();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeDrawer, closeDrawer]);
 
   if (!activeDrawer) {
     return null;
   }
 
-  const wishlistedProducts = PRODUCT_FIXTURES.filter((p) => wishlistIds.includes(p.id));
+  const snapshotMap = new Map(wishlistProducts.map((p) => [p.id, p]));
+  const fixtureMap = new Map(PRODUCT_FIXTURES.map((p) => [p.id, p]));
+  const wishlistedProducts = wishlistIds
+    .map((id) => snapshotMap.get(id) ?? fixtureMap.get(id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" data-drawer="storefront">
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={
+        activeDrawer === 'cart'
+          ? 'Shopping Bag'
+          : activeDrawer === 'wishlist'
+          ? 'Saved Archive'
+          : 'Member Access'
+      }
+      data-drawer="storefront"
+    >
       <div
         className="fixed inset-0 bg-[var(--color-deep-blue)]/60 backdrop-blur-xs"
         onClick={closeDrawer}

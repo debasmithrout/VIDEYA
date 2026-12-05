@@ -196,12 +196,20 @@ export type AdminReviewDataSource =
   | 'empty_live'
   | 'backend_offline';
 
+export type AdminReviewErrorCategory =
+  | 'session_expired'
+  | 'forbidden'
+  | 'server'
+  | 'network';
+
 export interface AdminReviewsQueryResult {
   reviews: AdminProductReview[];
   summary: ReviewDashboardSummary;
   pagination: ReviewPagination;
   source: AdminReviewDataSource;
   backendMessage?: string;
+  errorCategory?: AdminReviewErrorCategory;
+  httpStatus?: number;
 }
 
 export interface ReviewModerationMutationResult {

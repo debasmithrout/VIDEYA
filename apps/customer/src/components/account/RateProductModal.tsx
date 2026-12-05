@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Camera,
@@ -78,13 +78,18 @@ export const RateProductModal: React.FC<RateProductModalProps> = ({
     useState<ReviewSubmissionResult | null>(null);
 
   const isReadOnly = Boolean(existingReview);
+  const imageEntriesRef = useRef<ImagePreviewEntry[]>([]);
 
-  // Revoke any remaining preview object URLs on unmount to avoid memory leaks.
+  useEffect(() => {
+    imageEntriesRef.current = imageEntries;
+  }, [imageEntries]);
+
+  // Revoke remaining preview object URLs strictly on modal unmount (avoid revoking active previews when adding/removing photos).
   useEffect(() => {
     return () => {
-      imageEntries.forEach((entry) => URL.revokeObjectURL(entry.objectUrl));
+      imageEntriesRef.current.forEach((entry) => URL.revokeObjectURL(entry.objectUrl));
     };
-  }, [imageEntries]);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

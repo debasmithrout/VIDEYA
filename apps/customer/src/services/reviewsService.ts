@@ -309,7 +309,8 @@ export async function getEligibleReviewItems(
 
   try {
     const res = await apiClient.get<{ items: EligibleReviewOrderItem[] }>(
-      '/customer/reviews/eligible-items'
+      '/customer/reviews/eligible-items',
+      { credentials: 'include' }
     );
     return Array.isArray(res.data?.items) ? res.data.items : [];
   } catch {
@@ -326,12 +327,16 @@ export async function submitProductReview(
     const createdEnvelope = await apiClient.post<{
       review: ProductReview;
       message?: string;
-    }>('/customer/reviews', {
-      ...jsonBody,
-      title: jsonBody.title?.trim() || undefined,
-      comment: jsonBody.comment.trim(),
-      imageCount: imageFiles.length,
-    });
+    }>(
+      '/customer/reviews',
+      {
+        ...jsonBody,
+        title: jsonBody.title?.trim() || undefined,
+        comment: jsonBody.comment.trim(),
+        imageCount: imageFiles.length,
+      },
+      { credentials: 'include' }
+    );
     const created = createdEnvelope.data;
 
     if (imageFiles.length > 0 && created?.review?.id) {
@@ -344,7 +349,8 @@ export async function submitProductReview(
             mimeType: file.type,
             sizeBytes: file.size,
           })),
-        }
+        },
+        { credentials: 'include' }
       );
     }
 
@@ -386,7 +392,8 @@ export async function getMyReviews(
 
   try {
     const res = await apiClient.get<{ reviews: CustomerReviewHistoryItem[] }>(
-      '/customer/reviews'
+      '/customer/reviews',
+      { credentials: 'include' }
     );
     return {
       reviews: Array.isArray(res.data?.reviews) ? res.data.reviews : [],
@@ -416,7 +423,8 @@ export async function getReviewByOrderItem(
 
   try {
     const res = await apiClient.get<{ review: CustomerReviewHistoryItem | null }>(
-      `/customer/reviews/order-item/${encodeURIComponent(orderItemId)}`
+      `/customer/reviews/order-item/${encodeURIComponent(orderItemId)}`,
+      { credentials: 'include' }
     );
     return res.data?.review ?? null;
   } catch {

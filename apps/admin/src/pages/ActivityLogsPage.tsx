@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
-import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import {
+  EmptyState,
+  PageHeader,
+  PermissionRequired,
+  StatusBadge,
+} from '@/components/common/AdminPrimitives';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import type { ActivityLogEntry } from '@/types/admin';
 
@@ -42,7 +47,9 @@ function ActivityLogsContent() {
             'collection',
             'homepage',
             'discount',
+            'shipping',
             'return',
+            'review',
             'staff',
             'settings',
           ] as const
@@ -75,7 +82,17 @@ function ActivityLogsContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filtered.map((log) => (
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-4">
+                    <EmptyState
+                      title="No Matching Activity Logs"
+                      message="No audit log entries match the selected filter or global search."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((log) => (
                 <tr key={log.id} className="hover:bg-[#D8E2EB]/25">
                   <td className="py-3 px-4 font-mono text-[10px] whitespace-nowrap">
                     {log.timestampIst}
@@ -96,7 +113,8 @@ function ActivityLogsContent() {
                     )}
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>

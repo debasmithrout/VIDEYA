@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpDown, SlidersHorizontal, X } from 'lucide-react';
 import { FilterControls } from '@/components/catalog/FilterSidebar';
 import type {
@@ -34,6 +34,17 @@ export function MobileFilterDrawer({
 }: MobileFilterDrawerProps) {
   const [sheet, setSheet] = useState<'filter' | 'sort' | null>(null);
 
+  useEffect(() => {
+    if (!sheet) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSheet(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sheet]);
+
   const activeFilterCount =
     filters.categories.length +
     filters.sizes.length +
@@ -65,7 +76,12 @@ export function MobileFilterDrawer({
 
       {/* Modal Sheet */}
       {sheet && (
-        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true">
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label={sheet === 'sort' ? 'Sort collection' : 'Filter garments'}
+        >
           <div
             className="fixed inset-0 bg-[var(--color-deep-blue)]/60 backdrop-blur-xs"
             onClick={() => setSheet(null)}
@@ -99,11 +115,10 @@ export function MobileFilterDrawer({
                           onChangeSort(opt.value);
                           setSheet(null);
                         }}
-                        className={`w-full text-left px-4 py-3 border font-mono text-xs uppercase tracking-[0.14em] rounded-arch ${
-                          active
-                            ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold'
-                            : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)]'
-                        }`}
+                        className={`w-full text-left px-4 py-3 border font-mono text-xs uppercase tracking-[0.14em] rounded-arch ${active
+                          ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold'
+                          : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)]'
+                          }`}
                       >
                         {opt.label}
                       </button>

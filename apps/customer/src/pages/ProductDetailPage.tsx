@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -31,6 +31,15 @@ export function ProductDetailPage() {
   const [selectedSize, setSelectedSize] = useState<GarmentSize>('M');
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [addedFeedback, setAddedFeedback] = useState(false);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -117,7 +126,10 @@ export function ProductDetailPage() {
   const handleAddToBag = () => {
     addToCart(product, selectedSize, selectedColor);
     setAddedFeedback(true);
-    setTimeout(() => setAddedFeedback(false), 1800);
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => setAddedFeedback(false), 1800);
   };
 
   const totalStock = product.variants.reduce((sum, v) => sum + v.stock_qty, 0);
@@ -388,7 +400,7 @@ export function ProductDetailPage() {
 
               <button
                 type="button"
-                onClick={() => toggleWishlist(product.id)}
+                onClick={() => toggleWishlist(product.id, product)}
                 className={`w-full py-3.5 px-6 border font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors rounded-arch cursor-pointer ${
                   wishlisted
                     ? 'bg-[var(--color-fuchsia)]/10 border-[var(--color-fuchsia)] text-[var(--color-fuchsia)]'

@@ -252,6 +252,54 @@ export async function getReviewDashboardSummary(
   }
 }
 
+function classifyReviewHttpError(err: unknown, label: string): {
+  category: 'session_expired' | 'forbidden' | 'server' | 'network';
+  status: number;
+  message: string;
+} {
+  if (err instanceof AdminApiError) {
+    if (err.status === 401) {
+      return {
+        category: 'session_expired',
+        status: 401,
+        message: err.message || 'Admin session expired (HTTP 401). Please sign in again.',
+      };
+    }
+    if (err.status === 403) {
+      return {
+        category: 'forbidden',
+        status: 403,
+        message: err.message || `Permission denied (${label} returned HTTP 403).`,
+      };
+    }
+    if (err.status >= 500) {
+      return {
+        category: 'server',
+        status: err.status,
+        message: err.message || `Reviews server error (HTTP ${err.status}).`,
+      };
+    }
+    if (
+      err.status === 0 ||
+      err.status === 408 ||
+      err.code === 'NETWORK_UNREACHABLE' ||
+      err.code === 'REQUEST_TIMEOUT'
+    ) {
+      return {
+        category: 'network',
+        status: err.status,
+        message: err.message || `Unable to reach ${label}.`,
+      };
+    }
+    return { category: 'server', status: err.status, message: err.message };
+  }
+  return {
+    category: 'network',
+    status: 0,
+    message: err instanceof Error ? err.message : `Unable to reach ${label}.`,
+  };
+}
+
 export async function getAdminReviews(
   filters: ReviewFilters,
   ctx: AdminReviewServiceContext
@@ -333,16 +381,15 @@ export async function getAdminReviews(
       source: reviews.length === 0 ? 'empty_live' : 'backend_api',
     };
   } catch (err) {
-    const message =
-      err instanceof AdminApiError
-        ? `${err.message} (HTTP ${err.status || 'unreachable'})`
-        : 'Unable to reach /api/v1/admin/reviews';
+    const classified = classifyReviewHttpError(err, '/api/v1/admin/reviews');
     return {
       reviews: [],
       summary: computeSummaryFromReviews([], false),
       pagination: { page, limit, total: 0, totalPages: 1 },
       source: 'backend_offline',
-      backendMessage: `Reviews API unavailable: ${message}`,
+      backendMessage: `Reviews API unavailable: ${classified.message}`,
+      errorCategory: classified.category,
+      httpStatus: classified.status,
     };
   }
 }
@@ -662,7 +709,7 @@ export async function submitOfficialReviewResponse(
         id: `resp-${Date.now()}`,
         reviewId,
         authorId: ctx.actorId,
-        authorName: 'VIDEYA Atelier Team',
+        authorName: ctx.actorName || 'VIDEYA Atelier Team',
         authorRole: ctx.role,
         message: trimmed,
         createdAt: new Date().toISOString(),
@@ -741,7 +788,12 @@ export async function deleteOfficialReviewResponse(
 export async function getProductReviewInsights(
   filters: Pick<ReviewFilters, 'category' | 'productId' | 'dateRange'>,
   ctx: AdminReviewServiceContext
-): Promise<{ insights: ProductReviewInsights[]; source: AdminReviewDataSource }> {
+): Promise<{
+  insights: ProductReviewInsights[];
+  source: AdminReviewDataSource;
+  backendMessage?: string;
+  errorCategory?: 'session_expired' | 'forbidden' | 'server' | 'network';
+}> {
   if (import.meta.env.DEV && isDevFixtureModeEnabled()) {
     if (ctx.devScenario === 'api_offline') return { insights: [], source: 'backend_offline' };
     if (ctx.devScenario === 'empty') return { insights: [], source: 'dev_preview' };
@@ -811,8 +863,14 @@ export async function getProductReviewInsights(
       `/admin/review-insights?${qs}`
     );
     return { insights: res.data?.insights ?? [], source: 'backend_api' };
-  } catch {
-    return { insights: [], source: 'backend_offline' };
+  } catch (err) {
+    const classified = classifyReviewHttpError(err, '/api/v1/admin/review-insights');
+    return {
+      insights: [],
+      source: 'backend_offline',
+      backendMessage: classified.message,
+      errorCategory: classified.category,
+    };
   }
 }
 

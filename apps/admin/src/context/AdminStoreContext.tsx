@@ -111,28 +111,117 @@ interface AdminStoreContextValue {
 
 const AdminStoreContext = createContext<AdminStoreContextValue | null>(null);
 
+const EMPTY_HOMEPAGE_SCHEMA: HomepageContentSchema = {
+  schemaVersion: '0.0.0',
+  status: 'draft',
+  lastSavedAtIst: '',
+  lastPublishedAtIst: '',
+  saleBanner: {
+    enabled: false,
+    badgeText: '',
+    message: '',
+    ctaLabel: '',
+    ctaDestination: '',
+  },
+  hero: {
+    backgroundImageUrl: '',
+    offerBadgeText: '',
+    offerHeadline: '',
+    heading: '',
+    description: '',
+    primaryCtaLabel: '',
+    primaryCtaHref: '/',
+    secondaryCtaLabel: '',
+    secondaryCtaHref: '/collections/all',
+  },
+  featuredProductIds: [],
+  featuredCollectionSlugs: [],
+  categoryImages: {
+    tailoring: '',
+    streetwear: '',
+    outerwear: '',
+    trousers: '',
+    knitwear: '',
+    dresses: '',
+    accessories: '',
+  },
+  lookbookCampaign: {
+    enabled: false,
+    eyebrow: '',
+    heading: '',
+    subtitle: '',
+  },
+  dealsSectionVisible: false,
+  sections: [],
+};
+
+const NEUTRAL_STORE_SETTINGS: StoreSettings = {
+  storeName: 'VIDEYA',
+  legalEntity: '',
+  supportEmail: '',
+  supportPhone: '',
+  currency: 'INR',
+  gstNumberPlaceholder: '',
+  defaultGstPercent: 12,
+  complimentaryShippingThresholdInr: 0,
+  standardShippingFeeInr: 0,
+  defaultLowStockThreshold: 5,
+  notifyLowStockEmail: false,
+  notifyNewPreOrderEmail: false,
+  notifyReturnRequestEmail: false,
+  homepageDraftAutoSaveNote: '',
+};
+
 export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const { session, hasPermission } = useAdminAuth();
-  const usingDevFixtures = isDevFixtureModeEnabled();
+  const usingDevFixtures = import.meta.env.DEV && isDevFixtureModeEnabled();
 
   const [globalSearch, setGlobalSearch] = useState('');
-  const [products, setProducts] = useState<AdminProduct[]>(INITIAL_ADMIN_PRODUCTS);
-  const [stockMovements, setStockMovements] =
-    useState<StockMovementRecord[]>(INITIAL_STOCK_MOVEMENTS);
-  const [orders, setOrders] = useState<AdminOrder[]>(INITIAL_ORDERS);
-  const [customers] = useState<AdminCustomer[]>(INITIAL_CUSTOMERS);
-  const [preOrders, setPreOrders] = useState<PreOrderCampaign[]>(INITIAL_PREORDERS);
-  const [preOrderCustomers] = useState<PreOrderCustomerRecord[]>(INITIAL_PREORDER_CUSTOMERS);
-  const [collections, setCollections] = useState<AdminCollection[]>(INITIAL_COLLECTIONS);
-  const [drops, setDrops] = useState<DropScheduleItem[]>(INITIAL_DROPS);
-  const [homepageSchema, setHomepageSchema] =
-    useState<HomepageContentSchema>(INITIAL_HOMEPAGE_SCHEMA);
-  const [discounts, setDiscounts] = useState<DiscountOffer[]>(INITIAL_DISCOUNTS);
-  const [shipments] = useState<ShipmentRecord[]>(INITIAL_SHIPMENTS);
-  const [returns, setReturns] = useState<ReturnExchangeRequest[]>(INITIAL_RETURNS);
-  const [staff, setStaff] = useState<StaffMember[]>(INITIAL_STAFF);
-  const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>(INITIAL_ACTIVITY_LOGS);
-  const [settings, setSettings] = useState<StoreSettings>(INITIAL_STORE_SETTINGS);
+  const [products, setProducts] = useState<AdminProduct[]>(() =>
+    usingDevFixtures ? INITIAL_ADMIN_PRODUCTS : []
+  );
+  const [stockMovements, setStockMovements] = useState<StockMovementRecord[]>(() =>
+    usingDevFixtures ? INITIAL_STOCK_MOVEMENTS : []
+  );
+  const [orders, setOrders] = useState<AdminOrder[]>(() =>
+    usingDevFixtures ? INITIAL_ORDERS : []
+  );
+  const [customers] = useState<AdminCustomer[]>(() =>
+    usingDevFixtures ? INITIAL_CUSTOMERS : []
+  );
+  const [preOrders, setPreOrders] = useState<PreOrderCampaign[]>(() =>
+    usingDevFixtures ? INITIAL_PREORDERS : []
+  );
+  const [preOrderCustomers] = useState<PreOrderCustomerRecord[]>(() =>
+    usingDevFixtures ? INITIAL_PREORDER_CUSTOMERS : []
+  );
+  const [collections, setCollections] = useState<AdminCollection[]>(() =>
+    usingDevFixtures ? INITIAL_COLLECTIONS : []
+  );
+  const [drops, setDrops] = useState<DropScheduleItem[]>(() =>
+    usingDevFixtures ? INITIAL_DROPS : []
+  );
+  const [homepageSchema, setHomepageSchema] = useState<HomepageContentSchema>(() =>
+    usingDevFixtures ? INITIAL_HOMEPAGE_SCHEMA : EMPTY_HOMEPAGE_SCHEMA
+  );
+  const [discounts, setDiscounts] = useState<DiscountOffer[]>(() =>
+    usingDevFixtures ? INITIAL_DISCOUNTS : []
+  );
+  const [shipments] = useState<ShipmentRecord[]>(() =>
+    usingDevFixtures ? INITIAL_SHIPMENTS : []
+  );
+  const [returns, setReturns] = useState<ReturnExchangeRequest[]>(() =>
+    usingDevFixtures ? INITIAL_RETURNS : []
+  );
+  const [staff, setStaff] = useState<StaffMember[]>(() =>
+    usingDevFixtures ? INITIAL_STAFF : []
+  );
+  const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>(() =>
+    usingDevFixtures ? INITIAL_ACTIVITY_LOGS : []
+  );
+  const [settings, setSettings] = useState<StoreSettings>(() =>
+    usingDevFixtures ? INITIAL_STORE_SETTINGS : NEUTRAL_STORE_SETTINGS
+  );
 
   const requirePermission = useCallback(
     (perm: AdminPermission) => {

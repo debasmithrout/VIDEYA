@@ -203,7 +203,7 @@ export const DEV_CUSTOMER_ORDERS_FIXTURE: CustomerOrder[] = [
       {
         id: 'item-2601-1',
         productId: 'prod-vdy-02',
-        slug: 'monolith-pleated-tailored-trouser',
+        slug: 'monolith-storm-bonded-trench',
         title: 'Monolith Wide Pleated Trouser',
         subtitle: '310GSM Italian Cavalry Twill',
         sku: 'VDY-TR-02-OBS-M',
@@ -314,7 +314,7 @@ export const DEV_CUSTOMER_ORDERS_FIXTURE: CustomerOrder[] = [
       {
         id: 'item-2598-1',
         productId: 'prod-vdy-07',
-        slug: 'atelier-520gsm-hoodie',
+        slug: 'apex-heavy-interlock-hoodie',
         title: 'Atelier 520GSM Heavyweight Hoodie',
         subtitle: '520GSM Organic Loopback Interlock',
         sku: 'VDY-SW-07-OBS-L',

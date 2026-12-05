@@ -1,4 +1,4 @@
-import { ReactNode, useMemo, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -67,6 +67,21 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+
+  const isLiveBackedRoute =
+    location.pathname.startsWith('/selling-gst') || location.pathname.startsWith('/reviews');
+
+  useEffect(() => {
+    if (!mobileNavOpen && !notifOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileNavOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileNavOpen, notifOpen]);
 
   const visibleNavItems = useMemo(
     () => ADMIN_NAV_ITEMS.filter((item) => hasPermission(item.permission)),
@@ -164,7 +179,12 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
       {/* Mobile Navigation Drawer */}
       {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin navigation menu"
+        >
           <div
             className="fixed inset-0 bg-[#134371]/60 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
@@ -216,13 +236,25 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         {/* Top Sticky Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-[var(--border-subtle)]">
           {/* Development Boundary Status Bar */}
-          {usingDevFixtures && (
+          {usingDevFixtures ? (
             <div className="bg-[#134371] text-[#D8E2EB] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.12em]">
               <span>
                 DEV FIXTURE ADAPTER ACTIVE · BACKEND / SUPABASE RLS NOT YET CONNECTED (FRONTEND RBAC SIMULATION)
               </span>
               <span className="text-[#DB0D75] font-bold">IST (UTC+05:30)</span>
             </div>
+          ) : (
+            !isLiveBackedRoute && (
+              <div
+                data-testid="awaiting-backend-api-banner"
+                className="bg-[#134371] text-[#D8E2EB] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.12em]"
+              >
+                <span>
+                  PRODUCTION BUILD · THIS MODULE AWAITS LIVE ADMIN BACKEND API WIRING (DEV FIXTURES DISABLED)
+                </span>
+                <span className="text-[#DB0D75] font-bold">IST (UTC+05:30)</span>
+              </div>
+            )
           )}
 
           <div className="h-16 px-4 sm:px-6 flex items-center justify-between gap-3">
@@ -278,12 +310,14 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 </label>
               )}
 
-              <Link
-                to="/login"
-                className="hidden sm:inline-flex items-center px-2.5 py-1.5 bg-white border border-[var(--border-strong)] hover:border-[#DB0D75] text-[#134371] font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp transition-colors"
-              >
-                Admin Login
-              </Link>
+              {authStatus !== 'authenticated' && (
+                <Link
+                  to="/login"
+                  className="hidden sm:inline-flex items-center px-2.5 py-1.5 bg-white border border-[var(--border-strong)] hover:border-[#DB0D75] text-[#134371] font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp transition-colors"
+                >
+                  Admin Login
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={() => {

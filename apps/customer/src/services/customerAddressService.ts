@@ -1,5 +1,5 @@
 import { DEV_CUSTOMER_ADDRESSES_FIXTURE } from '@/data/accountDevFixtures';
-import { apiClient } from '@/lib/apiClient';
+import { ApiClientError, apiClient } from '@/lib/apiClient';
 import { isValidMobile } from '@/services/authService';
 import type {
   AccountDataResult,
@@ -41,6 +41,9 @@ export async function fetchCustomerAddresses(options: {
   const res = await apiClient.get<CustomerAddress[]>('/customer/addresses', {
     credentials: 'include',
   });
+  if (!Array.isArray(res.data)) {
+    throw new ApiClientError('Malformed addresses response from backend (expected list).', 502, 'INVALID_RESPONSE');
+  }
   return { data: res.data, source: 'api' };
 }
 

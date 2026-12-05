@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, EyeOff, Flag, Loader2, RotateCcw, ShieldAlert, X } from 'lucide-react';
 import { REVIEW_REJECTION_REASONS } from '@/components/reviews/ReviewPrimitives';
 import type { ReviewRejectionReason } from '@/types/reviews';
@@ -43,6 +43,16 @@ export function ReviewModerationDialogs({
   const [internalNote, setInternalNote] = useState('');
   const [textReason, setTextReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onCancel, submitting]);
 
   const isReject = dialog.mode === 'reject';
   const isHide = dialog.mode === 'hide';
@@ -97,8 +107,12 @@ export function ReviewModerationDialogs({
       aria-modal="true"
       aria-label="Confirm review moderation action"
       data-testid="review-moderation-dialog"
+      onClick={() => {
+        if (!submitting) onCancel();
+      }}
     >
       <form
+        onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
         className="bg-white border border-[#134371] rounded-arch max-w-md w-full overflow-hidden shadow-2xl"
       >
