@@ -1,7 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
 const PLACEHOLDER_RE = /^(your-|placeholder|example|changeme)/i;
+const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 const booleanFlagSchema = z
   .enum(['true', 'false'])
@@ -47,9 +49,25 @@ const rawEnvSchema = z
     SUPABASE_URL: optionalNonEmptyString,
     SUPABASE_ANON_KEY: optionalNonEmptyString,
     SUPABASE_SERVICE_ROLE_KEY: optionalNonEmptyString,
+    AUTH_COOKIE_SECRET: optionalNonEmptyString,
+    OTP_HASH_SECRET: optionalNonEmptyString,
+    CUSTOMER_SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(604_800),
+    ADMIN_SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(86_400).default(28_800),
+    OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    AUTH_MAX_FAILED_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
+    AUTH_LOCKOUT_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
+    AUTH_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
     CASHFREE_APP_ID: optionalNonEmptyString,
     CASHFREE_SECRET_KEY: optionalNonEmptyString,
     CASHFREE_ENV: z.enum(['TEST', 'PRODUCTION']).optional(),
+    CASHFREE_API_VERSION: optionalNonEmptyString,
+    CASHFREE_WEBHOOK_SECRET: optionalNonEmptyString,
+    CASHFREE_RETURN_URL: optionalNonEmptyString,
+    CASHFREE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(8000),
+    CASHFREE_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+    SELLER_STATE: optionalNonEmptyString,
+    SELLER_GSTIN: optionalNonEmptyString,
+    GST_TAX_INCLUSIVE: z.enum(['true', 'false']).optional(),
     SHIPROCKET_EMAIL: optionalNonEmptyString,
     SHIPROCKET_PASSWORD: optionalNonEmptyString,
     CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
@@ -111,6 +129,67 @@ const rawEnvSchema = z
         break;
       }
     }
+    if (isConfiguredValue(data.SUPABASE_URL)) {
+      try {
+        const parsedSupabase = new URL(data.SUPABASE_URL as string);
+        if (parsedSupabase.protocol !== 'http:' && parsedSupabase.protocol !== 'https:') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['SUPABASE_URL'],
+            message: 'SUPABASE_URL must use http:// or https://',
+          });
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['SUPABASE_URL'],
+          message: 'SUPABASE_URL must be a valid URL',
+        });
+      }
+    }
+
+    if (isConfiguredValue(data.AUTH_COOKIE_SECRET) && (data.AUTH_COOKIE_SECRET as string).length < 32) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['AUTH_COOKIE_SECRET'],
+        message: 'AUTH_COOKIE_SECRET must be at least 32 characters long',
+      });
+    }
+
+    if (isConfiguredValue(data.OTP_HASH_SECRET) && (data.OTP_HASH_SECRET as string).length < 32) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['OTP_HASH_SECRET'],
+        message: 'OTP_HASH_SECRET must be at least 32 characters long',
+      });
+    }
+
+    if (isConfiguredValue(data.SELLER_GSTIN) && !GSTIN_RE.test((data.SELLER_GSTIN as string).toUpperCase())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SELLER_GSTIN'],
+        message: 'SELLER_GSTIN must be a valid 15-character Indian GSTIN',
+      });
+    }
+
+    if (isConfiguredValue(data.CASHFREE_RETURN_URL)) {
+      try {
+        const parsedReturn = new URL(data.CASHFREE_RETURN_URL as string);
+        if (parsedReturn.protocol !== 'http:' && parsedReturn.protocol !== 'https:') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['CASHFREE_RETURN_URL'],
+            message: 'CASHFREE_RETURN_URL must use http:// or https://',
+          });
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CASHFREE_RETURN_URL'],
+          message: 'CASHFREE_RETURN_URL must be a valid URL',
+        });
+      }
+    }
   });
 
 export interface AppEnv {
@@ -125,6 +204,46 @@ export interface AppEnv {
   rateLimitWindowMs: number;
   trustProxy: boolean;
   enableOpenApi: boolean;
+  supabase: {
+    url?: string;
+    anonKey?: string;
+    serviceRoleKey?: string;
+    configured: boolean;
+  };
+  auth: {
+    cookieSecret?: string;
+    otpHashSecret?: string;
+    secretsConfigured: boolean;
+    customerSessionTtlSeconds: number;
+    adminSessionTtlSeconds: number;
+    otpTtlSeconds: number;
+    maxFailedAttempts: number;
+    lockoutSeconds: number;
+    cookieSecure: boolean;
+  };
+  cashfree: {
+    appId?: string;
+    secretKey?: string;
+    webhookSecret?: string;
+    env: 'TEST' | 'PRODUCTION';
+    apiVersion: string;
+    returnUrl?: string;
+    timeoutMs: number;
+    webhookToleranceSeconds: number;
+    configured: boolean;
+  };
+  gst: {
+    sellerState?: string;
+    sellerGstin?: string;
+    taxInclusive?: boolean;
+    configured: boolean;
+  };
+  cloudinary: {
+    cloudName?: string;
+    apiKey?: string;
+    apiSecret?: string;
+    configured: boolean;
+  };
   providersConfigured: {
     supabase: boolean;
     cashfree: boolean;
@@ -163,6 +282,54 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
   const enableOpenApi =
     v.ENABLE_OPENAPI !== undefined ? v.ENABLE_OPENAPI === 'true' : v.NODE_ENV !== 'production';
 
+  const supabaseConfigured =
+    isConfiguredValue(v.SUPABASE_URL) &&
+    isConfiguredValue(v.SUPABASE_ANON_KEY) &&
+    isConfiguredValue(v.SUPABASE_SERVICE_ROLE_KEY);
+
+  const explicitCookieSecret = isConfiguredValue(v.AUTH_COOKIE_SECRET)
+    ? v.AUTH_COOKIE_SECRET
+    : undefined;
+  const explicitOtpSecret = isConfiguredValue(v.OTP_HASH_SECRET) ? v.OTP_HASH_SECRET : undefined;
+
+  const isNonProd = v.NODE_ENV !== 'production';
+  const cookieSecret = explicitCookieSecret ?? (isNonProd ? randomBytes(32).toString('hex') : undefined);
+  const otpHashSecret = explicitOtpSecret ?? (isNonProd ? randomBytes(32).toString('hex') : undefined);
+  const secretsConfigured = Boolean(cookieSecret && otpHashSecret);
+
+  const cookieSecure =
+    v.AUTH_COOKIE_SECURE !== undefined ? v.AUTH_COOKIE_SECURE === 'true' : v.NODE_ENV === 'production';
+
+  const cashfreeAppId = isConfiguredValue(v.CASHFREE_APP_ID) ? v.CASHFREE_APP_ID : undefined;
+  const cashfreeSecretKey = isConfiguredValue(v.CASHFREE_SECRET_KEY)
+    ? v.CASHFREE_SECRET_KEY
+    : undefined;
+  const cashfreeWebhookSecret = isConfiguredValue(v.CASHFREE_WEBHOOK_SECRET)
+    ? v.CASHFREE_WEBHOOK_SECRET
+    : cashfreeSecretKey;
+  const cashfreeConfigured = Boolean(cashfreeAppId && cashfreeSecretKey);
+
+  const sellerState = isConfiguredValue(v.SELLER_STATE) ? v.SELLER_STATE : undefined;
+  const sellerGstin = isConfiguredValue(v.SELLER_GSTIN)
+    ? (v.SELLER_GSTIN as string).toUpperCase()
+    : undefined;
+  const taxInclusive =
+    v.GST_TAX_INCLUSIVE !== undefined ? v.GST_TAX_INCLUSIVE === 'true' : undefined;
+  const gstConfigured = Boolean(sellerState && sellerGstin && taxInclusive !== undefined);
+
+  const cloudinaryCloudName = isConfiguredValue(v.CLOUDINARY_CLOUD_NAME)
+    ? v.CLOUDINARY_CLOUD_NAME
+    : undefined;
+  const cloudinaryApiKey = isConfiguredValue(v.CLOUDINARY_API_KEY)
+    ? v.CLOUDINARY_API_KEY
+    : undefined;
+  const cloudinaryApiSecret = isConfiguredValue(v.CLOUDINARY_API_SECRET)
+    ? v.CLOUDINARY_API_SECRET
+    : undefined;
+  const cloudinaryConfigured = Boolean(
+    cloudinaryCloudName && cloudinaryApiKey && cloudinaryApiSecret
+  );
+
   return {
     nodeEnv: v.NODE_ENV,
     host: v.HOST,
@@ -175,18 +342,54 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
     rateLimitWindowMs: v.RATE_LIMIT_WINDOW_MS,
     trustProxy: v.TRUST_PROXY,
     enableOpenApi,
+    supabase: {
+      url: isConfiguredValue(v.SUPABASE_URL) ? v.SUPABASE_URL : undefined,
+      anonKey: isConfiguredValue(v.SUPABASE_ANON_KEY) ? v.SUPABASE_ANON_KEY : undefined,
+      serviceRoleKey: isConfiguredValue(v.SUPABASE_SERVICE_ROLE_KEY)
+        ? v.SUPABASE_SERVICE_ROLE_KEY
+        : undefined,
+      configured: supabaseConfigured,
+    },
+    auth: {
+      cookieSecret,
+      otpHashSecret,
+      secretsConfigured,
+      customerSessionTtlSeconds: v.CUSTOMER_SESSION_TTL_SECONDS,
+      adminSessionTtlSeconds: v.ADMIN_SESSION_TTL_SECONDS,
+      otpTtlSeconds: v.OTP_TTL_SECONDS,
+      maxFailedAttempts: v.AUTH_MAX_FAILED_ATTEMPTS,
+      lockoutSeconds: v.AUTH_LOCKOUT_SECONDS,
+      cookieSecure,
+    },
+    cashfree: {
+      appId: cashfreeAppId,
+      secretKey: cashfreeSecretKey,
+      webhookSecret: cashfreeWebhookSecret,
+      env: v.CASHFREE_ENV ?? 'TEST',
+      apiVersion: v.CASHFREE_API_VERSION ?? '2025-01-01',
+      returnUrl: isConfiguredValue(v.CASHFREE_RETURN_URL) ? v.CASHFREE_RETURN_URL : undefined,
+      timeoutMs: v.CASHFREE_TIMEOUT_MS,
+      webhookToleranceSeconds: v.CASHFREE_WEBHOOK_TOLERANCE_SECONDS,
+      configured: cashfreeConfigured,
+    },
+    gst: {
+      sellerState,
+      sellerGstin,
+      taxInclusive,
+      configured: gstConfigured,
+    },
+    cloudinary: {
+      cloudName: cloudinaryCloudName,
+      apiKey: cloudinaryApiKey,
+      apiSecret: cloudinaryApiSecret,
+      configured: cloudinaryConfigured,
+    },
     providersConfigured: {
-      supabase:
-        isConfiguredValue(v.SUPABASE_URL) &&
-        isConfiguredValue(v.SUPABASE_ANON_KEY) &&
-        isConfiguredValue(v.SUPABASE_SERVICE_ROLE_KEY),
-      cashfree: isConfiguredValue(v.CASHFREE_APP_ID) && isConfiguredValue(v.CASHFREE_SECRET_KEY),
+      supabase: supabaseConfigured,
+      cashfree: cashfreeConfigured,
       shiprocket:
         isConfiguredValue(v.SHIPROCKET_EMAIL) && isConfiguredValue(v.SHIPROCKET_PASSWORD),
-      cloudinary:
-        isConfiguredValue(v.CLOUDINARY_CLOUD_NAME) &&
-        isConfiguredValue(v.CLOUDINARY_API_KEY) &&
-        isConfiguredValue(v.CLOUDINARY_API_SECRET),
+      cloudinary: cloudinaryConfigured,
     },
   };
 }

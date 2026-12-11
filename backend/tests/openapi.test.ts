@@ -14,7 +14,7 @@ describe('OpenAPI documentation availability', () => {
     }
   });
 
-  it('exposes OpenAPI 3.0 spec at /api/v1/docs/json documenting only implemented Phase 1 routes', async () => {
+  it('exposes OpenAPI 3.0 spec at /api/v1/docs/json documenting implemented Phase 1 & Phase 2 routes', async () => {
     const env = parseEnv({ NODE_ENV: 'test' });
     const app = await buildApp({ env, logger: false });
     appsToClose.push(app);
@@ -29,8 +29,34 @@ describe('OpenAPI documentation availability', () => {
     expect(spec.openapi).toMatch(/^3\.0\./);
     expect(spec.info.title).toBe('VIDEYA Backend API');
     expect(Object.keys(spec.paths)).toContain('/api/v1/health');
-    expect(Object.keys(spec.paths)).not.toContain('/api/v1/auth/login');
-    expect(Object.keys(spec.paths)).not.toContain('/api/v1/checkout/orders');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/auth/login');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/auth/register');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/auth/login');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/staff/invite');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/customer/profile');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/products');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/categories');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/customer/addresses');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/cart');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/checkout/orders');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/checkout/quote');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/customer/orders');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/webhooks/cashfree');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/webhooks/shiprocket');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/dashboard/summary');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/products');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/inventory');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/orders');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/shipping/manifest');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/collections');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/pre-orders');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/finance/overview');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/logs');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/customer/returns');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/returns');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/webhooks/delivery-otp/verify');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/customer/reviews');
+    expect(Object.keys(spec.paths)).toContain('/api/v1/admin/reviews');
   });
 
   it('serves Swagger UI at /api/v1/docs', async () => {

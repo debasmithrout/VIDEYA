@@ -1,6 +1,6 @@
 import type { AppEnv } from '../config/env.js';
 
-export type DependencyState = 'not_configured';
+export type DependencyState = 'not_configured' | 'configured';
 
 export interface HealthReport {
   status: 'ok';
@@ -17,7 +17,7 @@ export interface HealthReport {
 
 /**
  * Returns application health separately from external dependency status.
- * Phase 1 never claims database connectivity is healthy while Supabase wiring is deferred.
+ * Reports `not_configured` until Sadar's Supabase project credentials & auth secrets are wired.
  */
 export function getApplicationHealth(env: AppEnv): HealthReport {
   return {
@@ -28,8 +28,11 @@ export function getApplicationHealth(env: AppEnv): HealthReport {
     uptimeSeconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
     dependencies: {
-      database: 'not_configured',
-      auth: 'not_configured',
+      database: env.providersConfigured.supabase ? 'configured' : 'not_configured',
+      auth:
+        env.providersConfigured.supabase && env.auth.secretsConfigured
+          ? 'configured'
+          : 'not_configured',
     },
   };
 }

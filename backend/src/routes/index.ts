@@ -1,14 +1,488 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppEnv } from '../config/env.js';
+import { createSupabaseClients } from '../config/supabase.js';
+import { createAuthGuards } from '../middleware/auth.js';
+import { createCsrfGuard } from '../middleware/csrf.js';
+import { adminAuthRoutes } from '../modules/admin-auth/routes.js';
+import { type AuthModuleDependencies, resolveAuthDependencies } from '../modules/auth/ports.js';
+import {
+  type CartRepositoryPort,
+  createUnconfiguredCartRepository,
+} from '../modules/cart/ports.js';
+import { cartRoutes } from '../modules/cart/routes.js';
+import { SupabaseCartRepository } from '../modules/cart/supabaseRepository.js';
+import {
+  type CatalogRepositoryPort,
+  createUnconfiguredCatalogRepository,
+} from '../modules/catalog/ports.js';
+import { catalogRoutes } from '../modules/catalog/routes.js';
+import { SupabaseCatalogRepository } from '../modules/catalog/supabaseRepository.js';
+import {
+  createUnconfiguredCustomerAddressRepository,
+  type CustomerAddressRepositoryPort,
+} from '../modules/customer-addresses/ports.js';
+import { customerAddressRoutes } from '../modules/customer-addresses/routes.js';
+import { SupabaseCustomerAddressRepository } from '../modules/customer-addresses/supabaseRepository.js';
+import { customerAuthRoutes } from '../modules/customer-auth/routes.js';
+import { customerProfileRoutes } from '../modules/customer-profile/routes.js';
+import {
+  type CouponRepositoryPort,
+  createUnconfiguredCouponRepository,
+} from '../modules/checkout/ports.js';
+import { checkoutRoutes } from '../modules/checkout/routes.js';
+import {
+  createUnconfiguredProductTaxRepository,
+  type ProductTaxRepositoryPort,
+} from '../modules/gst/ports.js';
+import {
+  createUnconfiguredIdempotencyRepository,
+  createUnconfiguredOrderRepository,
+  type IdempotencyRepositoryPort,
+  type OrderRepositoryPort,
+} from '../modules/orders/ports.js';
+import { customerOrderRoutes } from '../modules/orders/routes.js';
+import {
+  SupabaseIdempotencyRepository,
+  SupabaseOrderRepository,
+} from '../modules/orders/supabaseRepository.js';
+import { CashfreeHttpAdapter } from '../modules/payments/cashfreeAdapter.js';
+import {
+  createUnconfiguredPaymentProvider,
+  createUnconfiguredPaymentRepository,
+  type PaymentProviderPort,
+  type PaymentRepositoryPort,
+} from '../modules/payments/ports.js';
+import { paymentRoutes } from '../modules/payments/routes.js';
+import { SupabasePaymentRepository } from '../modules/payments/supabaseRepository.js';
+import {
+  createUnconfiguredShippingProvider,
+  type ShippingProviderPort,
+} from '../modules/shipping/ports.js';
+import {
+  type AdminCatalogRepositoryPort,
+  type MediaStorageProviderPort,
+  createUnconfiguredAdminCatalogRepository,
+  createUnconfiguredMediaStorageProvider,
+} from '../modules/admin-catalog/ports.js';
+import {
+  createEnvCloudinarySignatureProvider,
+  SupabaseAdminCatalogRepository,
+} from '../modules/admin-catalog/supabaseRepository.js';
+import { AdminCatalogService } from '../modules/admin-catalog/service.js';
+import { adminCatalogRoutes } from '../modules/admin-catalog/routes.js';
+import { createUnconfiguredDashboardDataSource } from '../modules/admin-dashboard/ports.js';
+import type { DashboardDataSourcePort } from '../modules/admin-dashboard/types.js';
+import { AdminDashboardService } from '../modules/admin-dashboard/service.js';
+import { adminDashboardRoutes } from '../modules/admin-dashboard/routes.js';
+import {
+  type AdminInventoryRepositoryPort,
+  createUnconfiguredAdminInventoryRepository,
+} from '../modules/admin-inventory/ports.js';
+import { SupabaseAdminInventoryRepository } from '../modules/admin-inventory/supabaseRepository.js';
+import { AdminInventoryService } from '../modules/admin-inventory/service.js';
+import { adminInventoryRoutes } from '../modules/admin-inventory/routes.js';
+import {
+  type AdminOrdersRepositoryPort,
+  createUnconfiguredAdminOrdersRepository,
+} from '../modules/admin-orders/ports.js';
+import { SupabaseAdminOrdersRepository } from '../modules/admin-orders/supabaseRepository.js';
+import { AdminOrdersService } from '../modules/admin-orders/service.js';
+import { adminOrdersRoutes } from '../modules/admin-orders/routes.js';
+import {
+  type AdminCollectionsRepositoryPort,
+  createUnconfiguredAdminCollectionsRepository,
+} from '../modules/admin-collections/ports.js';
+import { SupabaseAdminCollectionsRepository } from '../modules/admin-collections/supabaseRepository.js';
+import { AdminCollectionsService } from '../modules/admin-collections/service.js';
+import { adminCollectionsRoutes } from '../modules/admin-collections/routes.js';
+import {
+  type AdminPreOrdersRepositoryPort,
+  createUnconfiguredAdminPreOrdersRepository,
+} from '../modules/admin-preorders/ports.js';
+import { SupabaseAdminPreOrdersRepository } from '../modules/admin-preorders/supabaseRepository.js';
+import { AdminPreOrdersService } from '../modules/admin-preorders/service.js';
+import { adminPreOrdersRoutes } from '../modules/admin-preorders/routes.js';
+import {
+  type AdminFinanceRepositoryPort,
+  createUnconfiguredAdminFinanceRepository,
+} from '../modules/admin-finance/ports.js';
+import { SupabaseAdminFinanceRepository } from '../modules/admin-finance/supabaseRepository.js';
+import { AdminFinanceService } from '../modules/admin-finance/service.js';
+import { adminFinanceRoutes } from '../modules/admin-finance/routes.js';
+import {
+  createUnconfiguredReturnPolicyPort,
+  createUnconfiguredReturnRepository,
+  type ReturnPolicyPort,
+  type ReturnRepositoryPort,
+} from '../modules/returns/ports.js';
+import { SupabaseReturnRepository } from '../modules/returns/supabaseRepository.js';
+import { ReturnsService } from '../modules/returns/service.js';
+import { returnsRoutes } from '../modules/returns/routes.js';
+import {
+  createUnconfiguredDeliveryOtpRepository,
+  type DeliveryOtpRepositoryPort,
+} from '../modules/delivery-otp/ports.js';
+import { SupabaseDeliveryOtpRepository } from '../modules/delivery-otp/supabaseRepository.js';
+import { DeliveryOtpService } from '../modules/delivery-otp/service.js';
+import { deliveryOtpRoutes } from '../modules/delivery-otp/routes.js';
+import {
+  createUnconfiguredReviewsRepository,
+  type ReviewsRepositoryPort,
+} from '../modules/reviews/ports.js';
+import { SupabaseReviewsRepository } from '../modules/reviews/supabaseRepository.js';
+import { ReviewsService } from '../modules/reviews/service.js';
+import { reviewsRoutes } from '../modules/reviews/routes.js';
 import { healthRoutes } from './health.js';
+
+export interface Phase3Dependencies {
+  catalogRepo: CatalogRepositoryPort;
+  addressRepo: CustomerAddressRepositoryPort;
+  cartRepo: CartRepositoryPort;
+}
+
+export interface Phase4Dependencies {
+  orderRepo: OrderRepositoryPort;
+  idempotencyRepo: IdempotencyRepositoryPort;
+  paymentRepo: PaymentRepositoryPort;
+  paymentProvider: PaymentProviderPort;
+  shippingProvider: ShippingProviderPort;
+  taxRepo: ProductTaxRepositoryPort;
+  couponRepo: CouponRepositoryPort;
+}
+
+export interface Phase5Dependencies {
+  adminCatalogRepo: AdminCatalogRepositoryPort;
+  mediaProvider: MediaStorageProviderPort;
+  dashboardDataSource: DashboardDataSourcePort;
+  adminInventoryRepo: AdminInventoryRepositoryPort;
+  adminOrdersRepo: AdminOrdersRepositoryPort;
+  adminCollectionsRepo: AdminCollectionsRepositoryPort;
+  adminPreOrdersRepo: AdminPreOrdersRepositoryPort;
+  adminFinanceRepo: AdminFinanceRepositoryPort;
+}
+
+export interface Phase6Dependencies {
+  returnRepo: ReturnRepositoryPort;
+  returnPolicyPort: ReturnPolicyPort;
+  deliveryOtpRepo: DeliveryOtpRepositoryPort;
+  reviewsRepo: ReviewsRepositoryPort;
+}
+
+export interface ApiRoutesOptions {
+  authDependencies?: Partial<AuthModuleDependencies>;
+  phase3Dependencies?: Partial<Phase3Dependencies>;
+  phase4Dependencies?: Partial<Phase4Dependencies>;
+  phase5Dependencies?: Partial<Phase5Dependencies>;
+  phase6Dependencies?: Partial<Phase6Dependencies>;
+}
+
+function resolvePhase3Dependencies(
+  env: AppEnv,
+  overrides: Partial<Phase3Dependencies> = {}
+): Phase3Dependencies {
+  const clients = createSupabaseClients(env);
+  const baseDeps: Phase3Dependencies = clients
+    ? {
+        catalogRepo: new SupabaseCatalogRepository(clients.adminClient),
+        addressRepo: new SupabaseCustomerAddressRepository(clients.adminClient),
+        cartRepo: new SupabaseCartRepository(clients.adminClient),
+      }
+    : {
+        catalogRepo: createUnconfiguredCatalogRepository(),
+        addressRepo: createUnconfiguredCustomerAddressRepository(),
+        cartRepo: createUnconfiguredCartRepository(),
+      };
+
+  return {
+    catalogRepo: overrides.catalogRepo ?? baseDeps.catalogRepo,
+    addressRepo: overrides.addressRepo ?? baseDeps.addressRepo,
+    cartRepo: overrides.cartRepo ?? baseDeps.cartRepo,
+  };
+}
+
+function resolvePhase4Dependencies(
+  env: AppEnv,
+  overrides: Partial<Phase4Dependencies> = {}
+): Phase4Dependencies {
+  const clients = createSupabaseClients(env);
+  const basePaymentProvider = env.cashfree.configured
+    ? new CashfreeHttpAdapter(env)
+    : createUnconfiguredPaymentProvider();
+
+  const baseDeps: Phase4Dependencies = clients
+    ? {
+        orderRepo: new SupabaseOrderRepository(clients.adminClient),
+        idempotencyRepo: new SupabaseIdempotencyRepository(clients.adminClient),
+        paymentRepo: new SupabasePaymentRepository(clients.adminClient),
+        paymentProvider: basePaymentProvider,
+        shippingProvider: createUnconfiguredShippingProvider(),
+        taxRepo: createUnconfiguredProductTaxRepository(),
+        couponRepo: createUnconfiguredCouponRepository(),
+      }
+    : {
+        orderRepo: createUnconfiguredOrderRepository(),
+        idempotencyRepo: createUnconfiguredIdempotencyRepository(),
+        paymentRepo: createUnconfiguredPaymentRepository(),
+        paymentProvider: basePaymentProvider,
+        shippingProvider: createUnconfiguredShippingProvider(),
+        taxRepo: createUnconfiguredProductTaxRepository(),
+        couponRepo: createUnconfiguredCouponRepository(),
+      };
+
+  return {
+    orderRepo: overrides.orderRepo ?? baseDeps.orderRepo,
+    idempotencyRepo: overrides.idempotencyRepo ?? baseDeps.idempotencyRepo,
+    paymentRepo: overrides.paymentRepo ?? baseDeps.paymentRepo,
+    paymentProvider: overrides.paymentProvider ?? baseDeps.paymentProvider,
+    shippingProvider: overrides.shippingProvider ?? baseDeps.shippingProvider,
+    taxRepo: overrides.taxRepo ?? baseDeps.taxRepo,
+    couponRepo: overrides.couponRepo ?? baseDeps.couponRepo,
+  };
+}
+
+function resolvePhase5Dependencies(
+  env: AppEnv,
+  overrides: Partial<Phase5Dependencies> = {}
+): Phase5Dependencies {
+  const clients = createSupabaseClients(env);
+  const baseMediaProvider = env.cloudinary.configured
+    ? createEnvCloudinarySignatureProvider(env)
+    : createUnconfiguredMediaStorageProvider();
+
+  const baseDeps: Phase5Dependencies = clients
+    ? {
+        adminCatalogRepo: new SupabaseAdminCatalogRepository(clients.adminClient),
+        mediaProvider: baseMediaProvider,
+        dashboardDataSource: createUnconfiguredDashboardDataSource(),
+        adminInventoryRepo: new SupabaseAdminInventoryRepository(clients.adminClient),
+        adminOrdersRepo: new SupabaseAdminOrdersRepository(clients.adminClient),
+        adminCollectionsRepo: new SupabaseAdminCollectionsRepository(clients.adminClient),
+        adminPreOrdersRepo: new SupabaseAdminPreOrdersRepository(clients.adminClient),
+        adminFinanceRepo: new SupabaseAdminFinanceRepository(clients.adminClient),
+      }
+    : {
+        adminCatalogRepo: createUnconfiguredAdminCatalogRepository(),
+        mediaProvider: baseMediaProvider,
+        dashboardDataSource: createUnconfiguredDashboardDataSource(),
+        adminInventoryRepo: createUnconfiguredAdminInventoryRepository(),
+        adminOrdersRepo: createUnconfiguredAdminOrdersRepository(),
+        adminCollectionsRepo: createUnconfiguredAdminCollectionsRepository(),
+        adminPreOrdersRepo: createUnconfiguredAdminPreOrdersRepository(),
+        adminFinanceRepo: createUnconfiguredAdminFinanceRepository(),
+      };
+
+  return {
+    adminCatalogRepo: overrides.adminCatalogRepo ?? baseDeps.adminCatalogRepo,
+    mediaProvider: overrides.mediaProvider ?? baseDeps.mediaProvider,
+    dashboardDataSource: overrides.dashboardDataSource ?? baseDeps.dashboardDataSource,
+    adminInventoryRepo: overrides.adminInventoryRepo ?? baseDeps.adminInventoryRepo,
+    adminOrdersRepo: overrides.adminOrdersRepo ?? baseDeps.adminOrdersRepo,
+    adminCollectionsRepo: overrides.adminCollectionsRepo ?? baseDeps.adminCollectionsRepo,
+    adminPreOrdersRepo: overrides.adminPreOrdersRepo ?? baseDeps.adminPreOrdersRepo,
+    adminFinanceRepo: overrides.adminFinanceRepo ?? baseDeps.adminFinanceRepo,
+  };
+}
+
+function resolvePhase6Dependencies(
+  env: AppEnv,
+  overrides: Partial<Phase6Dependencies> = {}
+): Phase6Dependencies {
+  const clients = createSupabaseClients(env);
+  const baseDeps: Phase6Dependencies = clients
+    ? {
+        returnRepo: new SupabaseReturnRepository(clients.adminClient),
+        returnPolicyPort: createUnconfiguredReturnPolicyPort(),
+        deliveryOtpRepo: new SupabaseDeliveryOtpRepository(clients.adminClient),
+        reviewsRepo: new SupabaseReviewsRepository(clients.adminClient),
+      }
+    : {
+        returnRepo: createUnconfiguredReturnRepository(),
+        returnPolicyPort: createUnconfiguredReturnPolicyPort(),
+        deliveryOtpRepo: createUnconfiguredDeliveryOtpRepository(),
+        reviewsRepo: createUnconfiguredReviewsRepository(),
+      };
+
+  return {
+    returnRepo: overrides.returnRepo ?? baseDeps.returnRepo,
+    returnPolicyPort: overrides.returnPolicyPort ?? baseDeps.returnPolicyPort,
+    deliveryOtpRepo: overrides.deliveryOtpRepo ?? baseDeps.deliveryOtpRepo,
+    reviewsRepo: overrides.reviewsRepo ?? baseDeps.reviewsRepo,
+  };
+}
 
 /**
  * Registers all versioned API routes under `<apiPrefix>` (default `/api/v1`).
  */
-export async function registerApiRoutes(app: FastifyInstance, env: AppEnv): Promise<void> {
+export async function registerApiRoutes(
+  app: FastifyInstance,
+  env: AppEnv,
+  options: ApiRoutesOptions = {}
+): Promise<void> {
+  const csrfGuard = createCsrfGuard(env);
+  const authDeps = resolveAuthDependencies(env, options.authDependencies);
+  const authGuards = createAuthGuards(env, authDeps);
+  const phase3Deps = resolvePhase3Dependencies(env, options.phase3Dependencies);
+  const phase4Deps = resolvePhase4Dependencies(env, options.phase4Dependencies);
+  const phase5Deps = resolvePhase5Dependencies(env, options.phase5Dependencies);
+  const phase6Deps = resolvePhase6Dependencies(env, options.phase6Dependencies);
+
+  const adminCatalogService = new AdminCatalogService(
+    phase5Deps.adminCatalogRepo,
+    phase5Deps.mediaProvider,
+    authDeps.adminAuditLogs
+  );
+  const adminDashboardService = new AdminDashboardService(phase5Deps.dashboardDataSource);
+  const adminInventoryService = new AdminInventoryService(
+    phase5Deps.adminInventoryRepo,
+    authDeps.adminAuditLogs
+  );
+  const adminOrdersService = new AdminOrdersService(
+    phase5Deps.adminOrdersRepo,
+    phase4Deps.orderRepo,
+    phase4Deps.shippingProvider,
+    phase4Deps.paymentProvider,
+    phase4Deps.paymentRepo,
+    authDeps.adminAuditLogs
+  );
+  const adminCollectionsService = new AdminCollectionsService(
+    phase5Deps.adminCollectionsRepo,
+    phase5Deps.adminCatalogRepo,
+    authDeps.adminAuditLogs
+  );
+  const adminPreOrdersService = new AdminPreOrdersService(
+    phase5Deps.adminPreOrdersRepo,
+    phase5Deps.adminCatalogRepo,
+    authDeps.adminAuditLogs
+  );
+  const adminFinanceService = new AdminFinanceService(
+    phase5Deps.adminFinanceRepo,
+    authDeps.adminAuditLogs
+  );
+  const returnsService = new ReturnsService(
+    phase6Deps.returnRepo,
+    phase6Deps.returnPolicyPort,
+    phase4Deps.orderRepo,
+    phase5Deps.adminCatalogRepo,
+    phase5Deps.adminInventoryRepo,
+    phase4Deps.shippingProvider,
+    phase4Deps.paymentProvider,
+    phase4Deps.paymentRepo,
+    authDeps.adminAuditLogs
+  );
+  const deliveryOtpService = new DeliveryOtpService(
+    env,
+    phase6Deps.deliveryOtpRepo,
+    phase4Deps.orderRepo,
+    phase5Deps.adminOrdersRepo,
+    authDeps.notifications,
+    phase4Deps.shippingProvider,
+    authDeps.adminAuditLogs
+  );
+  const reviewsService = new ReviewsService(
+    phase6Deps.reviewsRepo,
+    phase4Deps.orderRepo,
+    phase6Deps.returnRepo,
+    phase5Deps.adminCatalogRepo,
+    phase5Deps.mediaProvider,
+    authDeps.adminAuditLogs
+  );
+
   await app.register(
     async (v1App) => {
+      v1App.addHook('onRequest', csrfGuard);
       await v1App.register(healthRoutes, { env });
+      await v1App.register(customerAuthRoutes, {
+        env,
+        deps: authDeps,
+        guards: authGuards,
+      });
+      await v1App.register(adminAuthRoutes, {
+        env,
+        deps: authDeps,
+        guards: authGuards,
+      });
+      await v1App.register(customerProfileRoutes, {
+        env,
+        deps: authDeps,
+        guards: authGuards,
+      });
+      await v1App.register(catalogRoutes, {
+        catalogRepo: phase3Deps.catalogRepo,
+      });
+      await v1App.register(customerAddressRoutes, {
+        addressRepo: phase3Deps.addressRepo,
+        guards: authGuards,
+      });
+      await v1App.register(cartRoutes, {
+        cartRepo: phase3Deps.cartRepo,
+        catalogRepo: phase3Deps.catalogRepo,
+        guards: authGuards,
+      });
+      await v1App.register(checkoutRoutes, {
+        env,
+        deps: {
+          catalogRepo: phase3Deps.catalogRepo,
+          addressRepo: phase3Deps.addressRepo,
+          orderRepo: phase4Deps.orderRepo,
+          idempotencyRepo: phase4Deps.idempotencyRepo,
+          paymentRepo: phase4Deps.paymentRepo,
+          paymentProvider: phase4Deps.paymentProvider,
+          shippingProvider: phase4Deps.shippingProvider,
+          taxRepo: phase4Deps.taxRepo,
+          couponRepo: phase4Deps.couponRepo,
+        },
+        guards: authGuards,
+      });
+      await v1App.register(customerOrderRoutes, {
+        orderRepo: phase4Deps.orderRepo,
+        guards: authGuards,
+      });
+      await v1App.register(paymentRoutes, {
+        orderRepo: phase4Deps.orderRepo,
+        paymentRepo: phase4Deps.paymentRepo,
+        paymentProvider: phase4Deps.paymentProvider,
+        guards: authGuards,
+      });
+      await v1App.register(adminDashboardRoutes, {
+        service: adminDashboardService,
+        guards: authGuards,
+      });
+      await v1App.register(adminCatalogRoutes, {
+        service: adminCatalogService,
+        guards: authGuards,
+      });
+      await v1App.register(adminInventoryRoutes, {
+        service: adminInventoryService,
+        guards: authGuards,
+      });
+      await v1App.register(adminOrdersRoutes, {
+        service: adminOrdersService,
+        guards: authGuards,
+      });
+      await v1App.register(adminCollectionsRoutes, {
+        service: adminCollectionsService,
+        guards: authGuards,
+      });
+      await v1App.register(adminPreOrdersRoutes, {
+        service: adminPreOrdersService,
+        guards: authGuards,
+      });
+      await v1App.register(adminFinanceRoutes, {
+        financeService: adminFinanceService,
+        guards: authGuards,
+      });
+      await v1App.register(returnsRoutes, {
+        service: returnsService,
+        guards: authGuards,
+      });
+      await v1App.register(deliveryOtpRoutes, {
+        service: deliveryOtpService,
+        guards: authGuards,
+      });
+      await v1App.register(reviewsRoutes, {
+        service: reviewsService,
+        guards: authGuards,
+      });
     },
     { prefix: env.apiPrefix }
   );

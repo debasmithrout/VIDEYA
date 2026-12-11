@@ -4,6 +4,7 @@ import {
   hasZodFastifySchemaValidationErrors,
   isResponseSerializationError,
 } from 'fastify-type-provider-zod';
+import { ZodError } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
 import { sendError } from '../utils/response.js';
@@ -42,6 +43,19 @@ export function registerErrorHandlers(app: FastifyInstance, env: AppEnv): void {
           code: typeof issue?.code === 'string' ? issue.code : 'invalid_value',
         };
       });
+
+      request.log.warn({ requestId: request.id, issues }, 'Request validation failed');
+      return sendError(reply, 400, 'VALIDATION_ERROR', 'Request validation failed.', {
+        issues,
+      });
+    }
+
+    if (error instanceof ZodError) {
+      const issues = error.issues.map((item) => ({
+        path: `/${item.path.join('/')}`,
+        message: item.message,
+        code: item.code,
+      }));
 
       request.log.warn({ requestId: request.id, issues }, 'Request validation failed');
       return sendError(reply, 400, 'VALIDATION_ERROR', 'Request validation failed.', {

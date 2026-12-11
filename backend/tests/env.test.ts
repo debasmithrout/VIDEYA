@@ -100,4 +100,51 @@ describe('Environment validation (parseEnv)', () => {
       })
     ).toThrow(/PORT/);
   });
+
+  it('rejects short auth secrets when explicitly configured and enables secure cookies in production', () => {
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'production',
+        CORS_ORIGINS: 'https://www.videya.shop',
+        AUTH_COOKIE_SECRET: 'too-short',
+      })
+    ).toThrow(/AUTH_COOKIE_SECRET/);
+
+    const prodConfigured = parseEnv({
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://www.videya.shop,https://admin.videya.shop',
+      AUTH_COOKIE_SECRET: 'a-very-strong-cookie-secret-at-least-32-chars',
+      OTP_HASH_SECRET: 'a-very-strong-otp-hash-secret-at-least-32-chars',
+    });
+    expect(prodConfigured.auth.secretsConfigured).toBe(true);
+    expect(prodConfigured.auth.cookieSecure).toBe(true);
+    expect(prodConfigured.auth.customerSessionTtlSeconds).toBe(604_800);
+    expect(prodConfigured.auth.adminSessionTtlSeconds).toBe(28_800);
+  });
+
+  it('validates SELLER_GSTIN, GST_TAX_INCLUSIVE, and Cashfree settings cleanly', () => {
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'test',
+        SELLER_GSTIN: 'INVALID-GSTIN',
+      })
+    ).toThrow(/SELLER_GSTIN/);
+
+    const configured = parseEnv({
+      NODE_ENV: 'test',
+      SELLER_STATE: 'Maharashtra',
+      SELLER_GSTIN: '27aaacv1234f1z5',
+      GST_TAX_INCLUSIVE: 'true',
+      CASHFREE_APP_ID: 'cf_app_live_1',
+      CASHFREE_SECRET_KEY: 'cf_secret_live_1',
+      CASHFREE_ENV: 'PRODUCTION',
+    });
+
+    expect(configured.gst.configured).toBe(true);
+    expect(configured.gst.sellerGstin).toBe('27AAACV1234F1Z5');
+    expect(configured.gst.taxInclusive).toBe(true);
+    expect(configured.cashfree.configured).toBe(true);
+    expect(configured.cashfree.webhookSecret).toBe('cf_secret_live_1');
+    expect(configured.cashfree.env).toBe('PRODUCTION');
+  });
 });

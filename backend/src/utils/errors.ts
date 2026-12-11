@@ -38,10 +38,14 @@ export class ValidationError extends AppError {
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Authentication is required.', details: ErrorDetails = null) {
+  constructor(
+    message = 'Authentication is required.',
+    details: ErrorDetails = null,
+    code = 'UNAUTHORIZED'
+  ) {
     super({
       statusCode: 401,
-      code: 'UNAUTHORIZED',
+      code,
       message,
       details,
     });
@@ -94,6 +98,81 @@ export class RateLimitError extends AppError {
     super({
       statusCode: 429,
       code: 'RATE_LIMITED',
+      message,
+      details,
+    });
+  }
+}
+
+export class UnprocessableEntityError extends AppError {
+  constructor(
+    message = 'Request could not be processed.',
+    code = 'UNPROCESSABLE_ENTITY',
+    details: ErrorDetails = null
+  ) {
+    super({
+      statusCode: 422,
+      code,
+      message,
+      details,
+    });
+  }
+}
+
+export class LockedError extends AppError {
+  constructor(
+    message = 'Account is temporarily locked.',
+    code = 'ACCOUNT_LOCKED',
+    details: ErrorDetails = null
+  ) {
+    super({
+      statusCode: 423,
+      code,
+      message,
+      details,
+    });
+  }
+}
+
+export class ServiceUnavailableError extends AppError {
+  constructor(
+    message = 'Required downstream service is not configured.',
+    code = 'SERVICE_UNAVAILABLE',
+    details: ErrorDetails = null
+  ) {
+    super({
+      statusCode: 503,
+      code,
+      message,
+      details,
+    });
+  }
+}
+
+export class BadGatewayError extends AppError {
+  constructor(
+    message = 'Downstream provider returned an invalid or failed response.',
+    code = 'PAYMENT_PROVIDER_UNAVAILABLE',
+    details: ErrorDetails = null
+  ) {
+    super({
+      statusCode: 502,
+      code,
+      message,
+      details,
+    });
+  }
+}
+
+export class GatewayTimeoutError extends AppError {
+  constructor(
+    message = 'Downstream provider request timed out.',
+    code = 'PAYMENT_PROVIDER_TIMEOUT',
+    details: ErrorDetails = null
+  ) {
+    super({
+      statusCode: 504,
+      code,
       message,
       details,
     });

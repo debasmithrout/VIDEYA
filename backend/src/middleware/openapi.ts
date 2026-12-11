@@ -29,6 +29,56 @@ export async function registerOpenApi(app: FastifyInstance, env: AppEnv): Promis
           name: 'System',
           description: 'Application foundation and operational health endpoints',
         },
+        {
+          name: 'Customer Auth',
+          description: 'Customer registration, HttpOnly cookie sessions, verification, and password recovery',
+        },
+        {
+          name: 'Admin Auth & RBAC',
+          description: 'Staff authentication, isolated Admin cookie sessions, invite onboarding, and RBAC',
+        },
+        {
+          name: 'Customer Profile',
+          description: 'Authenticated customer profile retrieval and permitted attribute updates',
+        },
+        {
+          name: 'Catalog',
+          description: 'Public published garment catalog, categories, search, filters, and variants',
+        },
+        {
+          name: 'Saved Addresses',
+          description: 'Authenticated customer shipping address book with Indian PIN validation',
+        },
+        {
+          name: 'Shopping Cart',
+          description: 'Authenticated shopping cart with server-side pricing and live stock revalidation',
+        },
+        {
+          name: 'Checkout',
+          description: 'Server-authoritative cart validation, GST & shipping quotes, and idempotent checkout',
+        },
+        {
+          name: 'Customer Orders',
+          description: 'Authenticated customer order history, order snapshots, invoices, and cancellation',
+        },
+        {
+          name: 'Payments',
+          description: 'Cashfree payment session reconciliation, verification, and retry endpoints',
+        },
+        {
+          name: 'Webhooks',
+          description: 'Signed payment and courier webhooks with verification and deduplication',
+        },
+        {
+          name: 'Admin Operations',
+          description:
+            'RBAC-enforced Admin dashboard, catalog, variants, media, inventory movements, orders, fulfilment, collections, drops, pre-orders, selling/GST analytics, and immutable audit logs',
+        },
+        {
+          name: 'Returns & Reviews',
+          description:
+            'Customer/Admin returns lifecycle, reverse pickup & inspection restocking, Delivery OTP verification, and verified-purchase product reviews & moderation',
+        },
       ],
     },
     transform: jsonSchemaTransform,

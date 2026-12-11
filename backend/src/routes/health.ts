@@ -17,8 +17,8 @@ const HealthDataSchema = z.object({
   uptimeSeconds: z.number().int().nonnegative(),
   timestamp: z.string(),
   dependencies: z.object({
-    database: z.literal('not_configured'),
-    auth: z.literal('not_configured'),
+    database: z.enum(['not_configured', 'configured']),
+    auth: z.enum(['not_configured', 'configured']),
   }),
 });
 
