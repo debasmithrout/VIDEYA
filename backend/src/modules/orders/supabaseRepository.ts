@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ConflictError, InternalServerError } from '../../utils/errors.js';
+import {
+  ConflictError,
+  InternalServerError,
+  UnprocessableEntityError,
+} from '../../utils/errors.js';
 import type {
   AcquireIdempotencyResult,
   CreateOrderAtomicInput,
@@ -41,10 +45,34 @@ function mapIdempotencyRow(row: DbIdempotencyRow): IdempotencyRecord {
   };
 }
 
+function mapOrderRpcError(message: string | undefined, fallbackMessage: string): never {
+  const msg = message ?? '';
+  if (/insufficient_stock/i.test(msg)) {
+    throw new ConflictError(
+      'Insufficient stock available for one or more selected variants.',
+      'INSUFFICIENT_STOCK'
+    );
+  }
+  if (/coupon_limit_exceeded/i.test(msg)) {
+    throw new ConflictError(
+      'Coupon usage limit has been exceeded.',
+      'COUPON_LIMIT_EXCEEDED'
+    );
+  }
+  if (/invalid_variant/i.test(msg)) {
+    throw new UnprocessableEntityError(
+      'One or more selected product variants are unavailable or invalid.',
+      'INVALID_VARIANT'
+    );
+  }
+  throw new InternalServerError(fallbackMessage);
+}
+
 /**
- * Supabase adapter delegating atomic multi-table order + inventory reservation mutations
- * to Sadar's PostgreSQL RPC functions (`create_order_with_reservations`, `update_order_state_and_reservation`,
- * `try_re_reserve_and_confirm_order`). Never simulates atomic transactions in application memory.
+ * Supabase adapter delegating atomic multi-table order, inventory reservation, coupon redemption,
+ * and COGS snapshot mutations to Sadar's PostgreSQL RPC functions (`create_order_with_reservations`,
+ * `update_order_state_and_reservation`, `re_reserve_order_for_retry`,
+ * `expire_online_pending_order_atomic`, `release_cod_order_reservations_atomic`).
  */
 export class SupabaseOrderRepository implements OrderRepositoryPort {
   constructor(private readonly client: SupabaseClient) {}
@@ -59,13 +87,7 @@ export class SupabaseOrderRepository implements OrderRepositoryPort {
     });
 
     if (error) {
-      if (/insufficient_stock/i.test(error.message)) {
-        throw new ConflictError(
-          'Insufficient stock available for one or more selected variants.',
-          'INSUFFICIENT_STOCK'
-        );
-      }
-      throw new InternalServerError('Failed to create order with atomic inventory reservation.');
+      mapOrderRpcError(error.message, 'Failed to create order with atomic inventory reservation.');
     }
 
     return data as OrderRecord;
@@ -152,26 +174,6 @@ export class SupabaseOrderRepository implements OrderRepositoryPort {
     return data as OrderRecord;
   }
 
-  public async tryReReserveAndConfirmDelayedPayment(params: {
-    orderId: string;
-    invoiceNumber: string;
-    invoiceIssuedAt: string;
-    trackingEvent: OrderTrackingStageDto;
-  }): Promise<{ reReserved: boolean; order: OrderRecord }> {
-    const { data, error } = await this.client.rpc('try_re_reserve_and_confirm_order', {
-      p_order_id: params.orderId,
-      p_invoice_number: params.invoiceNumber,
-      p_invoice_issued_at: params.invoiceIssuedAt,
-      p_tracking_event: params.trackingEvent,
-    });
-
-    if (error || !data) {
-      throw new InternalServerError('Failed to reconcile delayed payment against inventory.');
-    }
-
-    return data as { reReserved: boolean; order: OrderRecord };
-  }
-
   public async reReserveOrderForRetry(
     orderId: string
   ): Promise<{ reserved: boolean; order: OrderRecord }> {
@@ -179,7 +181,10 @@ export class SupabaseOrderRepository implements OrderRepositoryPort {
       p_order_id: orderId,
     });
 
-    if (error || !data) {
+    if (error) {
+      mapOrderRpcError(error.message, 'Failed to re-reserve inventory for payment retry.');
+    }
+    if (!data) {
       throw new InternalServerError('Failed to re-reserve inventory for payment retry.');
     }
 
@@ -196,6 +201,44 @@ export class SupabaseOrderRepository implements OrderRepositoryPort {
     }
 
     return Array.isArray(data) ? (data as OrderRecord[]) : [];
+  }
+
+  public async expireOnlinePendingOrderAtomic(params: {
+    orderId: string;
+    nowIso: string;
+    trackingEvent: OrderTrackingStageDto;
+  }): Promise<{ expired: boolean; order: OrderRecord | null }> {
+    const { data, error } = await this.client.rpc('expire_online_pending_order_atomic', {
+      p_order_id: params.orderId,
+      p_now: params.nowIso,
+      p_tracking_event: params.trackingEvent,
+    });
+
+    if (error || !data) {
+      throw new InternalServerError('Failed to atomically expire pending online order.');
+    }
+
+    return data as { expired: boolean; order: OrderRecord | null };
+  }
+
+  public async releaseCodOrderReservationsAtomic(params: {
+    orderId: string;
+    releaseReason: 'cancelled' | 'rto';
+    nextOrderStatus: 'cancelled' | 'returned';
+    trackingEvent: OrderTrackingStageDto;
+  }): Promise<{ released: boolean; order: OrderRecord }> {
+    const { data, error } = await this.client.rpc('release_cod_order_reservations_atomic', {
+      p_order_id: params.orderId,
+      p_release_reason: params.releaseReason,
+      p_next_order_status: params.nextOrderStatus,
+      p_tracking_event: params.trackingEvent,
+    });
+
+    if (error || !data) {
+      throw new InternalServerError('Failed to release COD order inventory and coupon reservations.');
+    }
+
+    return data as { released: boolean; order: OrderRecord };
   }
 }
 

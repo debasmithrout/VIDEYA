@@ -86,3 +86,39 @@ export interface CashfreeRefundResult {
   refundStatus: 'SUCCESS' | 'PENDING' | 'CANCELLED' | 'ONHOLD';
   refundAmountPaise: number;
 }
+
+export type CashfreeReconciliationOutcome =
+  | 'confirmed'
+  | 'already_reconciled'
+  | 'refund_required'
+  | 'failed'
+  | 'pending_no_op';
+
+export interface ReconcileCashfreePaymentInput {
+  orderId: string;
+  gatewayOrderRef: string;
+  verifiedState: CashfreeVerifiedPaymentState;
+  cfOrderId: string | null;
+  cfPaymentId: string | null;
+  amountPaise: number;
+  currency: 'INR';
+  invoiceNumber: string;
+  reconciledAtIso: string;
+  failureReason?: string | null;
+  fromWebhook: boolean;
+  trackingEvent: {
+    key: 'payment_confirmed' | 'order_placed';
+    label: string;
+    status: 'completed' | 'current' | 'upcoming';
+    timestamp: string;
+    description: string;
+    locationOrHub?: string | null;
+  } | null;
+}
+
+export interface ReconcileCashfreePaymentResult<TOrder = unknown> {
+  outcome: CashfreeReconciliationOutcome;
+  order: TOrder;
+  paymentTransaction: PaymentTransactionRecord | null;
+  outboxEventQueued: boolean;
+}

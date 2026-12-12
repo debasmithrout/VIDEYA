@@ -1,9 +1,14 @@
 import { buildApp } from './app.js';
 import { loadEnv } from './config/env.js';
+import { createPhase4BackgroundRunners } from './routes/index.js';
 
 async function startServer(): Promise<void> {
   const env = loadEnv();
   const app = await buildApp({ env });
+  const backgroundRunners = createPhase4BackgroundRunners(env, app.log);
+  app.addHook('onClose', async () => {
+    backgroundRunners.stop();
+  });
 
   let shuttingDown = false;
 
@@ -12,6 +17,7 @@ async function startServer(): Promise<void> {
     shuttingDown = true;
 
     app.log.info({ signal }, 'Graceful shutdown initiated');
+    backgroundRunners.stop();
     try {
       await app.close();
       app.log.info('VIDEYA backend server closed cleanly');
@@ -31,6 +37,7 @@ async function startServer(): Promise<void> {
 
   try {
     await app.listen({ host: env.host, port: env.port });
+    backgroundRunners.start();
     app.log.info(
       {
         host: env.host,

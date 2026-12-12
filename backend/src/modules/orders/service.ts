@@ -254,6 +254,23 @@ export class OrderService {
 
     assertValidOrderTransition(record.orderStatus, 'cancelled');
 
+    const nowIso = new Date().toISOString();
+    if (record.paymentMethod === 'cod' && record.paymentStatus === 'pending') {
+      const released = await this.orderRepo.releaseCodOrderReservationsAtomic({
+        orderId: record.id,
+        releaseReason: 'cancelled',
+        nextOrderStatus: 'cancelled',
+        trackingEvent: {
+          key: 'order_placed',
+          label: 'COD Order Cancelled',
+          status: 'completed',
+          timestamp: nowIso,
+          description: 'Cancelled by customer prior to delivery; inventory and coupon released.',
+        },
+      });
+      return toCustomerOrderDto(released.order);
+    }
+
     const shouldReleaseStock = record.reservationStatus !== 'released';
     const nextPaymentStatus =
       record.paymentStatus === 'paid' ? 'refund_required' : record.paymentStatus;
@@ -270,8 +287,39 @@ export class OrderService {
   }
 
   /**
-   * Typed expiration worker contract for releasing inventory on abandoned/unpaid orders.
-   * Safe for external cron/queue runners; never releases stock twice.
+   * Releases stock + coupon commitments strictly for unpaid COD orders on pre-delivery cancel or RTO.
+   */
+  public async releaseCodOrderReservations(params: {
+    orderId: string;
+    releaseReason: 'cancelled' | 'rto';
+    nextOrderStatus: 'cancelled' | 'returned';
+    description?: string;
+  }): Promise<{ released: boolean; order: CustomerOrderDto }> {
+    this.assertConfigured();
+    const nowIso = new Date().toISOString();
+    const res = await this.orderRepo.releaseCodOrderReservationsAtomic({
+      orderId: params.orderId,
+      releaseReason: params.releaseReason,
+      nextOrderStatus: params.nextOrderStatus,
+      trackingEvent: {
+        key: 'order_placed',
+        label: params.releaseReason === 'rto' ? 'COD Order RTO' : 'COD Order Cancelled',
+        status: 'completed',
+        timestamp: nowIso,
+        description:
+          params.description ??
+          `COD reservation released due to ${params.releaseReason} while payment pending.`,
+      },
+    });
+    return {
+      released: res.released,
+      order: toCustomerOrderDto(res.order),
+    };
+  }
+
+  /**
+   * Typed expiration worker contract for releasing inventory and coupon holds on abandoned
+   * Cashfree online pending orders. Strictly never touches COD orders.
    */
   public async expireStalePendingOrders(nowIso = new Date().toISOString()): Promise<{ expiredCount: number }> {
     this.assertConfigured();
@@ -280,19 +328,28 @@ export class OrderService {
     let expiredCount = 0;
 
     for (const order of expiredOrders) {
-      if (order.orderStatus !== 'payment_pending' || order.paymentStatus !== 'pending') {
+      if (
+        order.paymentMethod !== 'cashfree_online' ||
+        order.orderStatus !== 'payment_pending' ||
+        order.paymentStatus !== 'pending'
+      ) {
         continue;
       }
 
-      const releaseStock = order.reservationStatus === 'reserved';
-      await this.orderRepo.updateOrderStateAndReservation({
+      const result = await this.orderRepo.expireOnlinePendingOrderAtomic({
         orderId: order.id,
-        nextOrderStatus: 'failed',
-        nextPaymentStatus: 'failed',
-        nextReservationStatus: 'released',
-        releaseReservedStock: releaseStock,
+        nowIso,
+        trackingEvent: {
+          key: 'order_placed',
+          label: 'Payment Hold Expired',
+          status: 'completed',
+          timestamp: nowIso,
+          description: 'Cashfree online payment session expired; reserved stock and coupon hold released.',
+        },
       });
-      expiredCount += 1;
+      if (result.expired) {
+        expiredCount += 1;
+      }
     }
 
     return { expiredCount };

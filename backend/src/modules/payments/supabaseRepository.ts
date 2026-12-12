@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { InternalServerError } from '../../utils/errors.js';
+import { ConflictError, InternalServerError } from '../../utils/errors.js';
+import type { OrderRecord } from '../orders/types.js';
 import type {
   CreatePaymentTransactionInput,
   PaymentRepositoryPort,
@@ -8,6 +9,8 @@ import type {
 import type {
   PaymentTransactionRecord,
   PaymentTransactionStatus,
+  ReconcileCashfreePaymentInput,
+  ReconcileCashfreePaymentResult,
   WebhookEventDedupeInput,
 } from './types.js';
 
@@ -168,5 +171,59 @@ export class SupabasePaymentRepository implements PaymentRepositoryPort {
     }
 
     return { inserted: true };
+  }
+
+  public async reconcileCashfreePaymentAtomic(
+    input: ReconcileCashfreePaymentInput
+  ): Promise<ReconcileCashfreePaymentResult<OrderRecord>> {
+    const { data, error } = await this.client.rpc('reconcile_cashfree_payment_atomic', {
+      p_order_id: input.orderId,
+      p_gateway_order_ref: input.gatewayOrderRef,
+      p_verified_state: input.verifiedState,
+      p_cf_order_id: input.cfOrderId,
+      p_cf_payment_id: input.cfPaymentId,
+      p_amount_paise: input.amountPaise,
+      p_currency: input.currency,
+      p_invoice_number: input.invoiceNumber,
+      p_reconciled_at: input.reconciledAtIso,
+      p_failure_reason: input.failureReason ?? null,
+      p_from_webhook: input.fromWebhook,
+      p_tracking_event: input.trackingEvent,
+    });
+
+    if (error) {
+      if (/invalid_reconciliation_state/i.test(error.message ?? '')) {
+        throw new ConflictError(
+          'Cashfree payment reconciliation is invalid for this order payment method or state.',
+          'INVALID_RECONCILIATION_STATE'
+        );
+      }
+      throw new InternalServerError('Failed to reconcile Cashfree payment atomically.');
+    }
+
+    if (!data || typeof data !== 'object') {
+      throw new InternalServerError('Reconciliation RPC returned an empty payload.');
+    }
+
+    const raw = data as {
+      outcome: ReconcileCashfreePaymentResult<OrderRecord>['outcome'];
+      order: OrderRecord;
+      paymentTransaction?: DbPaymentTransactionRow | PaymentTransactionRecord | null;
+      outboxEventQueued?: boolean;
+    };
+
+    const rawTx = raw.paymentTransaction;
+    let mappedTx: PaymentTransactionRecord | null = null;
+    if (rawTx) {
+      mappedTx =
+        'gateway_order_ref' in rawTx ? mapTransactionRow(rawTx as DbPaymentTransactionRow) : rawTx;
+    }
+
+    return {
+      outcome: raw.outcome,
+      order: raw.order,
+      paymentTransaction: mappedTx,
+      outboxEventQueued: Boolean(raw.outboxEventQueued),
+    };
   }
 }

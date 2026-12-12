@@ -258,20 +258,37 @@ export class AdminOrdersService {
     const shouldReleaseStock = order.reservationStatus !== 'released';
     const nextPaymentStatus = order.paymentStatus === 'paid' ? 'refund_required' : order.paymentStatus;
 
-    const updated = await this.orderRepo.updateOrderStateAndReservation({
-      orderId: order.id,
-      nextOrderStatus: 'cancelled',
-      nextPaymentStatus,
-      nextReservationStatus: 'released',
-      releaseReservedStock: shouldReleaseStock,
-      trackingEvent: {
-        key: 'order_placed',
-        label: 'Order Cancelled by Admin',
-        status: 'completed',
-        timestamp: toIstIsoTimestamp(),
-        description: `Cancelled by ${actor.staff.name}: ${reason}`,
-      },
-    });
+    let updated: OrderRecord;
+    if (order.paymentMethod === 'cod' && order.paymentStatus === 'pending') {
+      const codReleased = await this.orderRepo.releaseCodOrderReservationsAtomic({
+        orderId: order.id,
+        releaseReason: 'cancelled',
+        nextOrderStatus: 'cancelled',
+        trackingEvent: {
+          key: 'order_placed',
+          label: 'COD Order Cancelled by Admin',
+          status: 'completed',
+          timestamp: toIstIsoTimestamp(),
+          description: `Cancelled by ${actor.staff.name}: ${reason}`,
+        },
+      });
+      updated = codReleased.order;
+    } else {
+      updated = await this.orderRepo.updateOrderStateAndReservation({
+        orderId: order.id,
+        nextOrderStatus: 'cancelled',
+        nextPaymentStatus,
+        nextReservationStatus: 'released',
+        releaseReservedStock: shouldReleaseStock,
+        trackingEvent: {
+          key: 'order_placed',
+          label: 'Order Cancelled by Admin',
+          status: 'completed',
+          timestamp: toIstIsoTimestamp(),
+          description: `Cancelled by ${actor.staff.name}: ${reason}`,
+        },
+      });
+    }
 
     await recordAdminMutationLog({
       auditRepo: this.auditRepo,
@@ -665,19 +682,41 @@ export class AdminOrdersService {
     });
 
     assertValidOrderTransition(order.orderStatus, targetOrderStatus);
-    let updatedOrder = await this.orderRepo.updateOrderStateAndReservation({
-      orderId: order.id,
-      nextOrderStatus: targetOrderStatus,
-      nextPaymentStatus: order.paymentStatus,
-      trackingEvent: {
-        key: mapStatusToStageKey(targetOrderStatus),
-        label: `Courier Scan: ${params.payload.event}`,
-        status: 'completed',
-        timestamp: eventTimestamp,
-        description: `Verified Shiprocket delivery update (${params.payload.event})`,
-        locationOrHub: params.payload.location ?? shipment.courierName,
-      },
-    });
+    let updatedOrder: OrderRecord;
+    if (
+      params.payload.event === 'rto' &&
+      order.paymentMethod === 'cod' &&
+      order.paymentStatus === 'pending'
+    ) {
+      const rtoRelease = await this.orderRepo.releaseCodOrderReservationsAtomic({
+        orderId: order.id,
+        releaseReason: 'rto',
+        nextOrderStatus: 'returned',
+        trackingEvent: {
+          key: mapStatusToStageKey(targetOrderStatus),
+          label: 'Courier Scan: rto',
+          status: 'completed',
+          timestamp: eventTimestamp,
+          description: 'Verified Shiprocket RTO update for unpaid COD order; stock & coupon released.',
+          locationOrHub: params.payload.location ?? shipment.courierName,
+        },
+      });
+      updatedOrder = rtoRelease.order;
+    } else {
+      updatedOrder = await this.orderRepo.updateOrderStateAndReservation({
+        orderId: order.id,
+        nextOrderStatus: targetOrderStatus,
+        nextPaymentStatus: order.paymentStatus,
+        trackingEvent: {
+          key: mapStatusToStageKey(targetOrderStatus),
+          label: `Courier Scan: ${params.payload.event}`,
+          status: 'completed',
+          timestamp: eventTimestamp,
+          description: `Verified Shiprocket delivery update (${params.payload.event})`,
+          locationOrHub: params.payload.location ?? shipment.courierName,
+        },
+      });
+    }
 
     if (params.payload.event === 'delivered') {
       updatedOrder = await this.adminOrdersRepo.updateOrderTrackingAndDelivery({

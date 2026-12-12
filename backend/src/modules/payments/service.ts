@@ -113,120 +113,62 @@ export class PaymentService {
     }
   }
 
+  /**
+   * Single authoritative reconciliation path shared by both Cashfree webhook callbacks
+   * and synchronous customer payment verification (`/checkout/payments/verify`).
+   */
   private async reconcileVerifiedPayment(params: {
     order: OrderRecord;
     verifiedState: CashfreeVerifiedPaymentState;
     cfPaymentId: string | null;
     cfOrderId: string | null;
+    amountPaise: number;
     failureReason?: string;
     fromWebhook: boolean;
   }): Promise<OrderRecord> {
     const { order, verifiedState } = params;
-    const tx = await this.paymentRepo.findLatestByOrderId(order.id);
     const nowIso = new Date().toISOString();
+    const invoiceNumber = order.invoiceNumber ?? generateInvoiceNumber();
 
-    if (verifiedState === 'PAID') {
-      // Idempotent guard: already confirmed & paid -> never double commit stock or regenerate invoice
-      if (order.paymentStatus === 'paid' || order.orderStatus === 'confirmed') {
-        if (tx && tx.status !== 'paid') {
-          await this.paymentRepo.updateTransaction(tx.id, {
-            cfOrderId: params.cfOrderId ?? tx.cfOrderId,
-            cfPaymentId: params.cfPaymentId ?? tx.cfPaymentId,
-            status: 'paid',
-            signatureVerified: tx.signatureVerified || params.fromWebhook,
-          });
-        }
-        return order;
-      }
+    const trackingEvent =
+      verifiedState === 'PAID'
+        ? {
+            key: 'payment_confirmed' as const,
+            label: 'Payment Confirmed',
+            status: 'completed' as const,
+            timestamp: nowIso,
+            description: params.fromWebhook
+              ? 'Payment verified via signed Cashfree webhook.'
+              : 'Payment verified via Cashfree server status API.',
+            locationOrHub: 'Cashfree PG',
+          }
+        : verifiedState === 'FAILED' || verifiedState === 'USER_DROPPED'
+          ? {
+              key: 'order_placed' as const,
+              label: 'Payment Failed',
+              status: 'completed' as const,
+              timestamp: nowIso,
+              description: params.failureReason ?? 'Payment failed or dropped by customer.',
+              locationOrHub: 'Cashfree PG',
+            }
+          : null;
 
-      const invoiceNumber = order.invoiceNumber ?? generateInvoiceNumber();
-      const paymentConfirmedEvent = {
-        key: 'payment_confirmed' as const,
-        label: 'Payment Confirmed',
-        status: 'completed' as const,
-        timestamp: nowIso,
-        description: params.fromWebhook
-          ? 'Payment verified via signed Cashfree webhook.'
-          : 'Payment verified via Cashfree server status API.',
-        locationOrHub: 'Cashfree PG',
-      };
+    const result = await this.paymentRepo.reconcileCashfreePaymentAtomic({
+      orderId: order.id,
+      gatewayOrderRef: order.gatewayOrderRef,
+      verifiedState,
+      cfOrderId: params.cfOrderId,
+      cfPaymentId: params.cfPaymentId,
+      amountPaise: params.amountPaise,
+      currency: 'INR',
+      invoiceNumber,
+      reconciledAtIso: nowIso,
+      failureReason: params.failureReason ?? null,
+      fromWebhook: params.fromWebhook,
+      trackingEvent,
+    });
 
-      let updatedOrder: OrderRecord;
-
-      if (order.orderStatus === 'failed' || order.orderStatus === 'cancelled') {
-        // Delayed payment arrival after failure/expiry: safely attempt re-reservation before confirming
-        const delayedResult = await this.orderRepo.tryReReserveAndConfirmDelayedPayment({
-          orderId: order.id,
-          invoiceNumber,
-          invoiceIssuedAt: nowIso,
-          trackingEvent: paymentConfirmedEvent,
-        });
-        updatedOrder = delayedResult.order;
-      } else {
-        updatedOrder = await this.orderRepo.updateOrderStateAndReservation({
-          orderId: order.id,
-          nextOrderStatus: 'confirmed',
-          nextPaymentStatus: 'paid',
-          nextReservationStatus: 'committed',
-          releaseReservedStock: false,
-          invoiceNumber,
-          invoiceIssuedAt: nowIso,
-          trackingEvent: paymentConfirmedEvent,
-        });
-      }
-
-      if (tx) {
-        await this.paymentRepo.updateTransaction(tx.id, {
-          cfOrderId: params.cfOrderId ?? tx.cfOrderId,
-          cfPaymentId: params.cfPaymentId ?? tx.cfPaymentId,
-          status: 'paid',
-          failureReason: null,
-          signatureVerified: tx.signatureVerified || params.fromWebhook,
-        });
-      }
-
-      return updatedOrder;
-    }
-
-    if (verifiedState === 'FAILED' || verifiedState === 'USER_DROPPED') {
-      // Protect against out-of-order stale failure callbacks arriving after order is already paid/confirmed
-      if (
-        order.paymentStatus === 'paid' ||
-        order.orderStatus === 'confirmed' ||
-        order.orderStatus === 'processing' ||
-        order.orderStatus === 'packed' ||
-        order.orderStatus === 'shipped' ||
-        order.orderStatus === 'out_for_delivery' ||
-        order.orderStatus === 'delivered'
-      ) {
-        return order;
-      }
-
-      const shouldRelease = order.reservationStatus === 'reserved';
-      const updatedOrder =
-        order.orderStatus === 'failed' && !shouldRelease
-          ? order
-          : await this.orderRepo.updateOrderStateAndReservation({
-              orderId: order.id,
-              nextOrderStatus: 'failed',
-              nextPaymentStatus: 'failed',
-              nextReservationStatus: 'released',
-              releaseReservedStock: shouldRelease,
-            });
-
-      if (tx) {
-        await this.paymentRepo.updateTransaction(tx.id, {
-          cfPaymentId: params.cfPaymentId ?? tx.cfPaymentId,
-          status: 'failed',
-          failureReason: params.failureReason ?? 'Payment failed or dropped by customer.',
-          signatureVerified: tx.signatureVerified || params.fromWebhook,
-        });
-      }
-
-      return updatedOrder;
-    }
-
-    return order;
+    return result.order;
   }
 
   public async verifyPaymentForCustomer(
@@ -268,6 +210,7 @@ export class PaymentService {
       verifiedState: providerStatus.paymentStatus,
       cfOrderId: providerStatus.cfOrderId,
       cfPaymentId: providerStatus.cfPaymentId,
+      amountPaise: providerStatus.orderAmountPaise,
       failureReason: providerStatus.paymentMessage,
       fromWebhook: false,
     });
@@ -438,22 +381,6 @@ export class PaymentService {
       .digest('hex');
     const payloadHash = createHash('sha256').update(params.rawBody, 'utf8').digest('hex');
 
-    const dedupe = await this.paymentRepo.recordWebhookEventIfNew({
-      provider: 'cashfree',
-      eventKey,
-      eventType: payload.type,
-      gatewayOrderRef,
-      payloadHash,
-    });
-
-    if (!dedupe.inserted) {
-      return {
-        received: true,
-        duplicate: true,
-        processed: false,
-      };
-    }
-
     const order = await this.orderRepo.findByGatewayOrderRef(gatewayOrderRef);
     if (!order) {
       throw new NotFoundError('Referenced gateway order was not found internally.');
@@ -478,9 +405,28 @@ export class PaymentService {
       verifiedState,
       cfOrderId: null,
       cfPaymentId: cfPaymentId === 'none' ? null : cfPaymentId,
+      amountPaise: providerAmountPaise,
       failureReason: payload.data.payment?.payment_message,
       fromWebhook: true,
     });
+
+    // Record deduplication key ONLY AFTER authoritative atomic reconciliation succeeds so transient
+    // DB/network failures never drop valid Cashfree webhook retries.
+    const dedupe = await this.paymentRepo.recordWebhookEventIfNew({
+      provider: 'cashfree',
+      eventKey,
+      eventType: payload.type,
+      gatewayOrderRef,
+      payloadHash,
+    });
+
+    if (!dedupe.inserted) {
+      return {
+        received: true,
+        duplicate: true,
+        processed: false,
+      };
+    }
 
     return {
       received: true,

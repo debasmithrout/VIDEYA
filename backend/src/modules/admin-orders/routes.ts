@@ -4,6 +4,7 @@ import { ValidationError } from '../../utils/errors.js';
 import { sendSuccess } from '../../utils/response.js';
 import { resolveIstDateRange } from '../../utils/ist.js';
 import type { AuthGuards } from '../../middleware/auth.js';
+import type { OrderService } from '../orders/service.js';
 import type { AdminOrdersService } from './service.js';
 
 const InternalOrderStatusEnum = z.enum([
@@ -24,10 +25,11 @@ export async function adminOrdersRoutes(
   app: FastifyInstance,
   deps: {
     service: AdminOrdersService;
+    orderService?: OrderService;
     guards: AuthGuards;
   }
 ): Promise<void> {
-  const { service, guards } = deps;
+  const { service, orderService, guards } = deps;
 
   app.get(
     '/admin/orders',
@@ -236,6 +238,17 @@ export async function adminOrdersRoutes(
       return sendSuccess(reply, result, result.created ? 201 : 200);
     }
   );
+
+  if (orderService) {
+    app.post(
+      '/admin/orders/maintenance/expire-pending',
+      { preHandler: [guards.requireAdminAuth, guards.requireAdminPermission('orders:write')] },
+      async (_request, reply) => {
+        const result = await orderService.expireStalePendingOrders();
+        return sendSuccess(reply, result);
+      }
+    );
+  }
 
   // Encapsulated Shiprocket webhook plugin preserving untouched wire raw body bytes
   await app.register(async (webhookApp) => {

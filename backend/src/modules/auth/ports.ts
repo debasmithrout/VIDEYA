@@ -210,6 +210,24 @@ export interface NotificationDispatcherPort {
     mobile: string;
     verifiedAtIst: string;
   }): Promise<void>;
+  sendOrderConfirmedNotice?(params: {
+    orderId: string;
+    orderNumber: string;
+    customerId: string;
+    invoiceNumber: string | null;
+    amountPaise: number;
+    idempotencyKey?: string;
+  }): Promise<{ providerRef?: string | null } | void>;
+  sendOrderRefundRequiredNotice?(params: {
+    orderId: string;
+    orderNumber: string;
+    customerId: string;
+    gatewayOrderRef: string;
+    cfPaymentId: string | null;
+    reason: string;
+    duplicatePayment?: boolean;
+    idempotencyKey?: string;
+  }): Promise<{ providerRef?: string | null } | void>;
 }
 
 export interface AuthModuleDependencies {

@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { AppEnv } from '../config/env.js';
 import { createSupabaseClients } from '../config/supabase.js';
 import { createAuthGuards } from '../middleware/auth.js';
@@ -29,11 +29,13 @@ import {
   type CouponRepositoryPort,
   createUnconfiguredCouponRepository,
 } from '../modules/checkout/ports.js';
+import { SupabaseCouponRepository } from '../modules/checkout/supabaseRepository.js';
 import { checkoutRoutes } from '../modules/checkout/routes.js';
 import {
   createUnconfiguredProductTaxRepository,
   type ProductTaxRepositoryPort,
 } from '../modules/gst/ports.js';
+import { SupabaseProductTaxRepository } from '../modules/gst/supabaseRepository.js';
 import {
   createUnconfiguredIdempotencyRepository,
   createUnconfiguredOrderRepository,
@@ -41,10 +43,17 @@ import {
   type OrderRepositoryPort,
 } from '../modules/orders/ports.js';
 import { customerOrderRoutes } from '../modules/orders/routes.js';
+import { OrderService } from '../modules/orders/service.js';
 import {
   SupabaseIdempotencyRepository,
   SupabaseOrderRepository,
 } from '../modules/orders/supabaseRepository.js';
+import {
+  createUnconfiguredOutboxRepository,
+  type OutboxRepositoryPort,
+} from '../modules/outbox/ports.js';
+import { SupabaseOutboxRepository } from '../modules/outbox/supabaseRepository.js';
+import { OutboxRelayWorker } from '../modules/outbox/worker.js';
 import { CashfreeHttpAdapter } from '../modules/payments/cashfreeAdapter.js';
 import {
   createUnconfiguredPaymentProvider,
@@ -148,6 +157,7 @@ export interface Phase4Dependencies {
   shippingProvider: ShippingProviderPort;
   taxRepo: ProductTaxRepositoryPort;
   couponRepo: CouponRepositoryPort;
+  outboxRepo?: OutboxRepositoryPort;
 }
 
 export interface Phase5Dependencies {
@@ -209,6 +219,11 @@ function resolvePhase4Dependencies(
     ? new CashfreeHttpAdapter(env)
     : createUnconfiguredPaymentProvider();
 
+  const nonProdEnvTaxRepo =
+    env.nodeEnv !== 'production' && env.gst.configured
+      ? new SupabaseProductTaxRepository(null, env)
+      : createUnconfiguredProductTaxRepository();
+
   const baseDeps: Phase4Dependencies = clients
     ? {
         orderRepo: new SupabaseOrderRepository(clients.adminClient),
@@ -216,8 +231,9 @@ function resolvePhase4Dependencies(
         paymentRepo: new SupabasePaymentRepository(clients.adminClient),
         paymentProvider: basePaymentProvider,
         shippingProvider: createUnconfiguredShippingProvider(),
-        taxRepo: createUnconfiguredProductTaxRepository(),
-        couponRepo: createUnconfiguredCouponRepository(),
+        taxRepo: new SupabaseProductTaxRepository(clients.adminClient, env),
+        couponRepo: new SupabaseCouponRepository(clients.adminClient),
+        outboxRepo: new SupabaseOutboxRepository(clients.adminClient),
       }
     : {
         orderRepo: createUnconfiguredOrderRepository(),
@@ -225,8 +241,9 @@ function resolvePhase4Dependencies(
         paymentRepo: createUnconfiguredPaymentRepository(),
         paymentProvider: basePaymentProvider,
         shippingProvider: createUnconfiguredShippingProvider(),
-        taxRepo: createUnconfiguredProductTaxRepository(),
+        taxRepo: nonProdEnvTaxRepo,
         couponRepo: createUnconfiguredCouponRepository(),
+        outboxRepo: createUnconfiguredOutboxRepository(),
       };
 
   return {
@@ -237,6 +254,7 @@ function resolvePhase4Dependencies(
     shippingProvider: overrides.shippingProvider ?? baseDeps.shippingProvider,
     taxRepo: overrides.taxRepo ?? baseDeps.taxRepo,
     couponRepo: overrides.couponRepo ?? baseDeps.couponRepo,
+    outboxRepo: overrides.outboxRepo ?? baseDeps.outboxRepo,
   };
 }
 
@@ -336,6 +354,7 @@ export async function registerApiRoutes(
     phase5Deps.adminInventoryRepo,
     authDeps.adminAuditLogs
   );
+  const customerOrderService = new OrderService(phase4Deps.orderRepo);
   const adminOrdersService = new AdminOrdersService(
     phase5Deps.adminOrdersRepo,
     phase4Deps.orderRepo,
@@ -457,6 +476,7 @@ export async function registerApiRoutes(
       });
       await v1App.register(adminOrdersRoutes, {
         service: adminOrdersService,
+        orderService: customerOrderService,
         guards: authGuards,
       });
       await v1App.register(adminCollectionsRoutes, {
@@ -486,4 +506,60 @@ export async function registerApiRoutes(
     },
     { prefix: env.apiPrefix }
   );
+}
+
+/**
+ * Instantiates Phase 4 background workers (60-second online expiry sweeper & OutboxRelayWorker).
+ * Explicitly disabled when `NODE_ENV === 'test'` or Supabase is not configured.
+ */
+export function createPhase4BackgroundRunners(
+  env: AppEnv,
+  logger?: FastifyBaseLogger
+): { start(): void; stop(): void } {
+  if (env.nodeEnv === 'test' || !env.supabase.configured) {
+    return {
+      start: () => undefined,
+      stop: () => undefined,
+    };
+  }
+
+  const authDeps = resolveAuthDependencies(env);
+  const phase4Deps = resolvePhase4Dependencies(env);
+  const orderService = new OrderService(phase4Deps.orderRepo);
+  const outboxWorker = new OutboxRelayWorker({
+    outboxRepo: phase4Deps.outboxRepo ?? createUnconfiguredOutboxRepository(),
+    notifications: authDeps.notifications,
+    logger,
+  });
+
+  let expiryTimer: NodeJS.Timeout | null = null;
+  let expiryRunning = false;
+
+  return {
+    start: () => {
+      if (!expiryTimer && phase4Deps.orderRepo.isConfigured()) {
+        expiryTimer = setInterval(() => {
+          if (expiryRunning) return;
+          expiryRunning = true;
+          void orderService
+            .expireStalePendingOrders()
+            .catch((err: unknown) => {
+              logger?.error({ err }, 'Online pending order expiry runner tick failed');
+            })
+            .finally(() => {
+              expiryRunning = false;
+            });
+        }, 60_000);
+        expiryTimer.unref();
+      }
+      outboxWorker.start();
+    },
+    stop: () => {
+      if (expiryTimer) {
+        clearInterval(expiryTimer);
+        expiryTimer = null;
+      }
+      outboxWorker.stop();
+    },
+  };
 }

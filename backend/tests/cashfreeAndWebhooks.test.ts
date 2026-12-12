@@ -587,7 +587,16 @@ describe('Cashfree Payments, Server Verification & Webhook Security', () => {
       payload: latePaidBody,
     });
     expect(lateWebhookRes.statusCode).toBe(200);
-    expect(p4Harness.ordersById.get(second.orderId)!.paymentStatus).toBe('refund_required');
+    const updatedSecond = p4Harness.ordersById.get(second.orderId)!;
+    expect(updatedSecond.paymentStatus).toBe('paid');
+    expect(updatedSecond.orderStatus).toBe('cancelled');
+    expect(updatedSecond.invoiceAvailable).toBe(false);
+    expect(updatedSecond.invoiceNumber).toBeNull();
+    expect(
+      Array.from(p4Harness.outboxEventsById.values()).some(
+        (ev) => ev.aggregateId === second.orderId && ev.eventType === 'order_refund_required'
+      )
+    ).toBe(true);
     expect(
       p3Harness.productsById
         .get('prod-vdy-02')!

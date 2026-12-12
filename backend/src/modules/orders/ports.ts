@@ -64,14 +64,19 @@ export interface OrderRepositoryPort {
     invoiceIssuedAt?: string | null;
     trackingEvent?: OrderTrackingStageDto;
   }): Promise<OrderRecord>;
-  tryReReserveAndConfirmDelayedPayment(params: {
-    orderId: string;
-    invoiceNumber: string;
-    invoiceIssuedAt: string;
-    trackingEvent: OrderTrackingStageDto;
-  }): Promise<{ reReserved: boolean; order: OrderRecord }>;
   reReserveOrderForRetry(orderId: string): Promise<{ reserved: boolean; order: OrderRecord }>;
   listExpiredPendingPaymentOrders(nowIso: string): Promise<OrderRecord[]>;
+  expireOnlinePendingOrderAtomic(params: {
+    orderId: string;
+    nowIso: string;
+    trackingEvent: OrderTrackingStageDto;
+  }): Promise<{ expired: boolean; order: OrderRecord | null }>;
+  releaseCodOrderReservationsAtomic(params: {
+    orderId: string;
+    releaseReason: 'cancelled' | 'rto';
+    nextOrderStatus: 'cancelled' | 'returned';
+    trackingEvent: OrderTrackingStageDto;
+  }): Promise<{ released: boolean; order: OrderRecord }>;
 }
 
 export interface IdempotencyRepositoryPort {
@@ -118,13 +123,16 @@ export function createUnconfiguredOrderRepository(): OrderRepositoryPort {
     updateOrderStateAndReservation: async () => {
       throw unconfiguredOrdersError();
     },
-    tryReReserveAndConfirmDelayedPayment: async () => {
-      throw unconfiguredOrdersError();
-    },
     reReserveOrderForRetry: async () => {
       throw unconfiguredOrdersError();
     },
     listExpiredPendingPaymentOrders: async () => {
+      throw unconfiguredOrdersError();
+    },
+    expireOnlinePendingOrderAtomic: async () => {
+      throw unconfiguredOrdersError();
+    },
+    releaseCodOrderReservationsAtomic: async () => {
       throw unconfiguredOrdersError();
     },
   };

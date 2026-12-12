@@ -1,4 +1,5 @@
 import { ServiceUnavailableError } from '../../utils/errors.js';
+import type { OrderRecord } from '../orders/types.js';
 import type {
   CashfreeCreateOrderInput,
   CashfreeCreateOrderResult,
@@ -7,6 +8,8 @@ import type {
   CashfreeRefundResult,
   PaymentTransactionRecord,
   PaymentTransactionStatus,
+  ReconcileCashfreePaymentInput,
+  ReconcileCashfreePaymentResult,
   WebhookEventDedupeInput,
 } from './types.js';
 
@@ -56,6 +59,9 @@ export interface PaymentRepositoryPort {
     patch: UpdatePaymentTransactionPatch
   ): Promise<PaymentTransactionRecord | null>;
   recordWebhookEventIfNew(input: WebhookEventDedupeInput): Promise<{ inserted: boolean }>;
+  reconcileCashfreePaymentAtomic(
+    input: ReconcileCashfreePaymentInput
+  ): Promise<ReconcileCashfreePaymentResult<OrderRecord>>;
 }
 
 function unconfiguredPaymentProviderError(): ServiceUnavailableError {
@@ -104,6 +110,9 @@ export function createUnconfiguredPaymentRepository(): PaymentRepositoryPort {
       throw unconfiguredPaymentRepoError();
     },
     recordWebhookEventIfNew: async () => {
+      throw unconfiguredPaymentRepoError();
+    },
+    reconcileCashfreePaymentAtomic: async () => {
       throw unconfiguredPaymentRepoError();
     },
   };
