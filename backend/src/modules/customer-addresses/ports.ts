@@ -19,6 +19,10 @@ export interface CreateCustomerAddressData {
 
 export type UpdateCustomerAddressData = Partial<CreateCustomerAddressData>;
 
+export type AtomicOperationResult<T> =
+  | { executed: true; result: T }
+  | { executed: false };
+
 export interface CustomerAddressRepositoryPort {
   isConfigured(): boolean;
   listByCustomerId(customerId: string): Promise<CustomerAddressRecord[]>;
@@ -31,6 +35,26 @@ export interface CustomerAddressRepositoryPort {
   ): Promise<CustomerAddressRecord | null>;
   unsetDefaultAddresses(customerId: string): Promise<void>;
   deleteAddressForCustomer(addressId: string, customerId: string): Promise<boolean>;
+  /**
+   * Optional single-transaction PostgreSQL RPC hooks (`FOR UPDATE` per customer).
+   * Return `{ executed: false }` only when the RPC function is not yet deployed.
+   */
+  createAddressAtomic?(
+    customerId: string,
+    input: Omit<CreateCustomerAddressData, 'isDefault'> & {
+      requestedDefault: boolean;
+      maxAddresses: number;
+    }
+  ): Promise<AtomicOperationResult<CustomerAddressRecord>>;
+  updateAddressAtomic?(
+    addressId: string,
+    customerId: string,
+    patch: UpdateCustomerAddressData
+  ): Promise<AtomicOperationResult<CustomerAddressRecord | null>>;
+  deleteAddressAtomic?(
+    addressId: string,
+    customerId: string
+  ): Promise<AtomicOperationResult<boolean>>;
 }
 
 function unconfiguredAddressError(): ServiceUnavailableError {
@@ -59,6 +83,15 @@ export function createUnconfiguredCustomerAddressRepository(): CustomerAddressRe
       throw unconfiguredAddressError();
     },
     deleteAddressForCustomer: async () => {
+      throw unconfiguredAddressError();
+    },
+    createAddressAtomic: async () => {
+      throw unconfiguredAddressError();
+    },
+    updateAddressAtomic: async () => {
+      throw unconfiguredAddressError();
+    },
+    deleteAddressAtomic: async () => {
       throw unconfiguredAddressError();
     },
   };

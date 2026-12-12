@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ConflictError } from '../../src/utils/errors.js';
 import type { CartRepositoryPort } from '../../src/modules/cart/ports.js';
 import type { CartItemRecord } from '../../src/modules/cart/types.js';
 import type { CatalogRepositoryPort } from '../../src/modules/catalog/ports.js';
@@ -58,6 +59,31 @@ export function createInMemoryPhase3Harness(): InMemoryPhase3Harness {
     },
   };
 
+  let lastAddressTs = 0;
+  const nextAddressIso = (): string => {
+    lastAddressTs = Math.max(Date.now(), lastAddressTs + 1);
+    return new Date(lastAddressTs).toISOString();
+  };
+
+  /**
+   * Simulates PostgreSQL partial unique index `uq_customer_addresses_one_default`
+   * (`UNIQUE (customer_id) WHERE is_default = true`), throwing SQLSTATE `23505` if violated.
+   */
+  const assertSingleDefaultConstraint = (customerId: string, targetAddressId?: string): void => {
+    for (const addr of addressesById.values()) {
+      if (addr.customerId === customerId && addr.isDefault && addr.id !== targetAddressId) {
+        throw Object.assign(
+          new ConflictError(
+            'duplicate key value violates unique constraint "uq_customer_addresses_one_default"',
+            'DEFAULT_ADDRESS_CONFLICT',
+            { sqlState: '23505', constraint: 'uq_customer_addresses_one_default' }
+          ),
+          { sqlState: '23505', constraint: 'uq_customer_addresses_one_default' }
+        );
+      }
+    }
+  };
+
   const addressRepo: CustomerAddressRepositoryPort = {
     isConfigured: () => true,
     listByCustomerId: async (customerId) =>
@@ -65,10 +91,13 @@ export function createInMemoryPhase3Harness(): InMemoryPhase3Harness {
     findByIdForCustomer: async (addressId, customerId) => {
       const found = addressesById.get(addressId.trim());
       if (!found || found.customerId !== customerId) return null;
-      return found;
+      return { ...found };
     },
     createAddress: async (customerId, input: CreateCustomerAddressData) => {
-      const now = new Date().toISOString();
+      if (input.isDefault) {
+        assertSingleDefaultConstraint(customerId);
+      }
+      const now = nextAddressIso();
       const record: CustomerAddressRecord = {
         id: randomUUID(),
         customerId,
@@ -77,7 +106,7 @@ export function createInMemoryPhase3Harness(): InMemoryPhase3Harness {
         updatedAt: now,
       };
       addressesById.set(record.id, record);
-      return record;
+      return { ...record };
     },
     updateAddressForCustomer: async (
       addressId,
@@ -86,11 +115,23 @@ export function createInMemoryPhase3Harness(): InMemoryPhase3Harness {
     ) => {
       const rec = addressesById.get(addressId.trim());
       if (!rec || rec.customerId !== customerId) return null;
-      Object.assign(rec, patch, { updatedAt: new Date().toISOString() });
-      return rec;
+      if (patch.isDefault === true) {
+        assertSingleDefaultConstraint(customerId, rec.id);
+      }
+      for (const [key, value] of Object.entries(patch)) {
+        if (value !== undefined) {
+          if (key === 'landmark' && value === '') {
+            delete rec.landmark;
+          } else {
+            (rec as unknown as Record<string, unknown>)[key] = value;
+          }
+        }
+      }
+      rec.updatedAt = nextAddressIso();
+      return { ...rec };
     },
     unsetDefaultAddresses: async (customerId) => {
-      const now = new Date().toISOString();
+      const now = nextAddressIso();
       for (const addr of addressesById.values()) {
         if (addr.customerId === customerId && addr.isDefault) {
           addr.isDefault = false;
