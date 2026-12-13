@@ -38,11 +38,21 @@ export interface AdminOrderRefundRecord {
   gatewayOrderRef: string;
   refundId: string;
   cfRefundId: string | null;
+  cfPaymentId?: string | null;
+  outboxDedupKey?: string | null;
   amountPaise: number;
   status: 'pending' | 'completed' | 'failed';
   reason: string;
   initiatedByAdminId: string;
   createdAt: string;
+}
+
+export interface CourierWebhookEventDedupeInput {
+  provider: 'shiprocket';
+  eventKey: string;
+  awbCode: string;
+  eventType: string;
+  payloadHash: string;
 }
 
 export interface AdminOrderFilter {

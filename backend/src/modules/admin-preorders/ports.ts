@@ -14,6 +14,7 @@ export interface ReservePreOrderInput {
   size: GarmentSize;
   quantity: number;
   reservedAtIst: string;
+  idempotencyKey?: string;
 }
 
 export interface AdminPreOrdersRepositoryPort {

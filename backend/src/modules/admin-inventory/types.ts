@@ -58,9 +58,9 @@ export interface AdjustInventoryInput {
   reason: string;
   movementType?: StockMovementType;
   idempotencyKey?: string;
-  adminId: string;
+  adminId: string | null;
   adminName: string;
-  adminRole: AdminRole;
+  adminRole: AdminRole | 'SYSTEM';
 }
 
 export interface AdjustInventoryResult {

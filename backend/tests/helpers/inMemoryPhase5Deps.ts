@@ -52,7 +52,10 @@ export interface InMemoryPhase5Harness {
   productsById: Map<string, AdminProductRecord>;
   stockMovements: StockMovementRecord[];
   shipmentsByOrderId: Map<string, AdminShipmentRecord>;
+  allShipments: AdminShipmentRecord[];
   refundsByOrderId: Map<string, AdminOrderRefundRecord>;
+  allRefunds: AdminOrderRefundRecord[];
+  courierWebhookEvents: Set<string>;
   collectionsById: Map<string, AdminCollectionRecord>;
   dropsById: Map<string, DropScheduleRecord>;
   preOrdersById: Map<string, PreOrderCampaignRecord>;
@@ -81,7 +84,11 @@ export function createInMemoryPhase5Harness(options: {
   const stockMovements: StockMovementRecord[] = [];
   const inventoryIdempotency = new Map<string, { variantId: string; movementId: string }>();
   const shipmentsByOrderId = new Map<string, AdminShipmentRecord>();
+  const allShipments: AdminShipmentRecord[] = [];
   const refundsByOrderId = new Map<string, AdminOrderRefundRecord>();
+  const allRefunds: AdminOrderRefundRecord[] = [];
+  const courierWebhookEvents = new Set<string>();
+  const preOrderIdempotencyKeys = new Set<string>();
   const collectionsById = new Map<string, AdminCollectionRecord>();
   const dropsById = new Map<string, DropScheduleRecord>();
   const preOrdersById = new Map<string, PreOrderCampaignRecord>();
@@ -721,7 +728,12 @@ export function createInMemoryPhase5Harness(options: {
       return updated;
     },
     listShipments: async (filter) => {
-      let items = Array.from(shipmentsByOrderId.values());
+      const merged = new Map<string, AdminShipmentRecord>();
+      for (const s of shipmentsByOrderId.values()) merged.set(s.id, s);
+      for (const s of allShipments) merged.set(s.id, s);
+      let items = Array.from(merged.values()).sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt)
+      );
       if (filter.orderId) items = items.filter((s) => s.orderId === filter.orderId);
       if (filter.deliveryStatus) {
         items = items.filter((s) => s.deliveryStatus === filter.deliveryStatus);
@@ -729,10 +741,40 @@ export function createInMemoryPhase5Harness(options: {
       const start = (filter.page - 1) * filter.limit;
       return { items: items.slice(start, start + filter.limit), total: items.length };
     },
-    findShipmentByOrderId: async (orderId) => shipmentsByOrderId.get(orderId) ?? null,
+    findShipmentByOrderId: async (orderId) => {
+      for (let i = allShipments.length - 1; i >= 0; i -= 1) {
+        const s = allShipments[i];
+        if (s && s.orderId === orderId && s.dispatchStatus !== 'cancelled') {
+          return s;
+        }
+      }
+      const fallback = shipmentsByOrderId.get(orderId);
+      if (fallback && fallback.dispatchStatus !== 'cancelled') {
+        return fallback;
+      }
+      return null;
+    },
     findShipmentByAwb: async (awbCode) =>
-      Array.from(shipmentsByOrderId.values()).find((s) => s.awbCode === awbCode) ?? null,
+      allShipments.find((s) => s.awbCode === awbCode) ??
+      Array.from(shipmentsByOrderId.values()).find((s) => s.awbCode === awbCode) ??
+      null,
     createShipmentRecord: async (input) => {
+      const hasActiveForOrder = allShipments.some(
+        (s) => s.orderId === input.orderId && s.dispatchStatus !== 'cancelled'
+      );
+      if (hasActiveForOrder && input.dispatchStatus !== 'cancelled') {
+        throw new ConflictError(
+          `An active shipment already exists for order ${input.orderNumber}.`,
+          'DUPLICATE_ACTIVE_SHIPMENT'
+        );
+      }
+      if (allShipments.some((s) => s.awbCode === input.awbCode)) {
+        throw new ConflictError(
+          `Shipment with AWB "${input.awbCode}" already exists.`,
+          'DUPLICATE_ACTIVE_SHIPMENT'
+        );
+      }
+
       const now = toIstIsoTimestamp();
       const rec: AdminShipmentRecord = {
         id: `shp-${randomUUID().slice(0, 8)}`,
@@ -750,27 +792,104 @@ export function createInMemoryPhase5Harness(options: {
         createdAt: now,
         updatedAt: now,
       };
+      allShipments.push(rec);
       shipmentsByOrderId.set(input.orderId, rec);
       return rec;
     },
     updateShipmentStatus: async (params) => {
-      for (const s of shipmentsByOrderId.values()) {
-        if (s.id === params.shipmentId) {
+      for (let i = 0; i < allShipments.length; i += 1) {
+        const s = allShipments[i];
+        if (s && s.id === params.shipmentId) {
+          const nextDispatch = params.dispatchStatus ?? s.dispatchStatus;
+          if (
+            nextDispatch !== 'cancelled' &&
+            allShipments.some(
+              (other) =>
+                other.id !== s.id &&
+                other.orderId === s.orderId &&
+                other.dispatchStatus !== 'cancelled'
+            )
+          ) {
+            throw new ConflictError(
+              'An active shipment already exists for this order.',
+              'DUPLICATE_ACTIVE_SHIPMENT'
+            );
+          }
           const updated: AdminShipmentRecord = {
             ...s,
-            dispatchStatus: params.dispatchStatus ?? s.dispatchStatus,
+            dispatchStatus: nextDispatch,
             deliveryStatus: params.deliveryStatus,
             verifiedDeliveryAt: params.verifiedDeliveryAt ?? s.verifiedDeliveryAt,
             updatedAt: toIstIsoTimestamp(),
           };
+          allShipments[i] = updated;
           shipmentsByOrderId.set(s.orderId, updated);
           return updated;
         }
       }
       throw new NotFoundError('Shipment not found');
     },
-    findRefundByOrderId: async (orderId) => refundsByOrderId.get(orderId) ?? null,
+    findRefundByOrderId: async (orderId) => {
+      for (let i = allRefunds.length - 1; i >= 0; i -= 1) {
+        const r = allRefunds[i];
+        if (r && r.orderId === orderId) return r;
+      }
+      return null;
+    },
+    findRefundByCfPaymentId: async (cfPaymentId) => {
+      for (let i = allRefunds.length - 1; i >= 0; i -= 1) {
+        const r = allRefunds[i];
+        if (r && r.cfPaymentId === cfPaymentId) return r;
+      }
+      return null;
+    },
+    listRefundsByOrderId: async (orderId) => allRefunds.filter((r) => r.orderId === orderId),
     createRefundRecord: async (input) => {
+      const isActiveStatus = input.status === 'pending' || input.status === 'completed';
+      if (allRefunds.some((r) => r.refundId === input.refundId)) {
+        throw new ConflictError(
+          `Refund ID ${input.refundId} already exists.`,
+          'DUPLICATE_ACTIVE_REFUND'
+        );
+      }
+      if (
+        input.outboxDedupKey &&
+        allRefunds.some((r) => r.outboxDedupKey === input.outboxDedupKey)
+      ) {
+        throw new ConflictError(
+          `Outbox deduplication key ${input.outboxDedupKey} already processed.`,
+          'DUPLICATE_ACTIVE_REFUND'
+        );
+      }
+      if (isActiveStatus) {
+        if (input.cfPaymentId) {
+          const cfCollision = allRefunds.some(
+            (r) =>
+              r.cfPaymentId === input.cfPaymentId &&
+              (r.status === 'pending' || r.status === 'completed')
+          );
+          if (cfCollision) {
+            throw new ConflictError(
+              `An active refund already exists for payment ${input.cfPaymentId}.`,
+              'DUPLICATE_ACTIVE_REFUND'
+            );
+          }
+        } else {
+          const unlinkedCollision = allRefunds.some(
+            (r) =>
+              r.orderId === input.orderId &&
+              !r.cfPaymentId &&
+              (r.status === 'pending' || r.status === 'completed')
+          );
+          if (unlinkedCollision) {
+            throw new ConflictError(
+              `An active unlinked refund already exists for order ${input.orderNumber}.`,
+              'DUPLICATE_ACTIVE_REFUND'
+            );
+          }
+        }
+      }
+
       const rec: AdminOrderRefundRecord = {
         id: `rf-${randomUUID().slice(0, 8)}`,
         orderId: input.orderId,
@@ -778,14 +897,25 @@ export function createInMemoryPhase5Harness(options: {
         gatewayOrderRef: input.gatewayOrderRef,
         refundId: input.refundId,
         cfRefundId: input.cfRefundId,
+        cfPaymentId: input.cfPaymentId ?? null,
+        outboxDedupKey: input.outboxDedupKey ?? null,
         amountPaise: input.amountPaise,
         status: input.status,
         reason: input.reason,
         initiatedByAdminId: input.initiatedByAdminId,
         createdAt: toIstIsoTimestamp(),
       };
+      allRefunds.push(rec);
       refundsByOrderId.set(input.orderId, rec);
       return rec;
+    },
+    recordCourierWebhookEventIfNew: async (input) => {
+      const compositeKey = `${input.provider}:${input.eventKey}`;
+      if (courierWebhookEvents.has(compositeKey)) {
+        return { inserted: false };
+      }
+      courierWebhookEvents.add(compositeKey);
+      return { inserted: true };
     },
   };
 
@@ -877,6 +1007,25 @@ export function createInMemoryPhase5Harness(options: {
     reservePreOrderAtomic: async (input) => {
       const campaign = preOrdersById.get(input.preOrderId);
       if (!campaign) throw new NotFoundError('Pre-order not found');
+
+      if (
+        preOrderCustomers.some(
+          (c) => c.preOrderId === campaign.id && c.orderNumber === input.orderNumber
+        )
+      ) {
+        throw new ConflictError(
+          `Order ${input.orderNumber} already holds a reservation for this pre-order campaign.`,
+          'DUPLICATE_PREORDER_RESERVATION'
+        );
+      }
+
+      if (input.idempotencyKey && preOrderIdempotencyKeys.has(input.idempotencyKey)) {
+        throw new ConflictError(
+          `Duplicate pre-order reservation idempotency key "${input.idempotencyKey}".`,
+          'DUPLICATE_PREORDER_RESERVATION'
+        );
+      }
+
       if (campaign.reservedQty + input.quantity > campaign.maxQuantityLimit) {
         throw new ConflictError('Pre-order allocation exceeded.', 'PREORDER_ALLOCATION_EXCEEDED');
       }
@@ -886,6 +1035,9 @@ export function createInMemoryPhase5Harness(options: {
         campaign.status = 'Sold Out';
       }
       campaign.updatedAt = toIstIsoTimestamp();
+      if (input.idempotencyKey) {
+        preOrderIdempotencyKeys.add(input.idempotencyKey);
+      }
 
       const reservation: PreOrderCustomerRecord = {
         id: `prc-${randomUUID().slice(0, 8)}`,
@@ -1102,7 +1254,10 @@ export function createInMemoryPhase5Harness(options: {
     productsById,
     stockMovements,
     shipmentsByOrderId,
+    allShipments,
     refundsByOrderId,
+    allRefunds,
+    courierWebhookEvents,
     collectionsById,
     dropsById,
     preOrdersById,

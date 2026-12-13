@@ -80,6 +80,7 @@ import {
 import { AdminCatalogService } from '../modules/admin-catalog/service.js';
 import { adminCatalogRoutes } from '../modules/admin-catalog/routes.js';
 import { createUnconfiguredDashboardDataSource } from '../modules/admin-dashboard/ports.js';
+import { SupabaseAdminDashboardRepository } from '../modules/admin-dashboard/supabaseRepository.js';
 import type { DashboardDataSourcePort } from '../modules/admin-dashboard/types.js';
 import { AdminDashboardService } from '../modules/admin-dashboard/service.js';
 import { adminDashboardRoutes } from '../modules/admin-dashboard/routes.js';
@@ -271,7 +272,7 @@ function resolvePhase5Dependencies(
     ? {
         adminCatalogRepo: new SupabaseAdminCatalogRepository(clients.adminClient),
         mediaProvider: baseMediaProvider,
-        dashboardDataSource: createUnconfiguredDashboardDataSource(),
+        dashboardDataSource: new SupabaseAdminDashboardRepository(clients.adminClient),
         adminInventoryRepo: new SupabaseAdminInventoryRepository(clients.adminClient),
         adminOrdersRepo: new SupabaseAdminOrdersRepository(clients.adminClient),
         adminCollectionsRepo: new SupabaseAdminCollectionsRepository(clients.adminClient),

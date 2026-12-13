@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   BadGatewayError,
   ConflictError,
@@ -317,7 +318,7 @@ export class AdminOrdersService {
   async refundOrder(
     actor: { staff: AdminStaffRecord; requestId?: string },
     orderId: string,
-    input: { reason: string; amountPaise?: number }
+    input: { reason: string; amountPaise?: number; cfPaymentId?: string; outboxDedupKey?: string }
   ): Promise<{ order: OrderRecord; refund: AdminOrderRefundRecord }> {
     const reason = input.reason.trim();
     if (reason.length < 3) {
@@ -329,7 +330,10 @@ export class AdminOrdersService {
       throw new NotFoundError(`Order "${orderId}" was not found.`);
     }
 
-    const existingRefund = await this.adminOrdersRepo.findRefundByOrderId(order.id);
+    const existingRefund =
+      input.cfPaymentId && this.adminOrdersRepo.findRefundByCfPaymentId
+        ? await this.adminOrdersRepo.findRefundByCfPaymentId(input.cfPaymentId)
+        : await this.adminOrdersRepo.findRefundByOrderId(order.id);
     if (existingRefund && existingRefund.status === 'completed') {
       throw new ConflictError(
         `Order ${order.orderNumber} has already been refunded (${existingRefund.refundId}).`,
@@ -358,15 +362,25 @@ export class AdminOrdersService {
       );
     }
 
+    const existingRefunds = this.adminOrdersRepo.listRefundsByOrderId
+      ? await this.adminOrdersRepo.listRefundsByOrderId(order.id)
+      : existingRefund
+        ? [existingRefund]
+        : [];
+    const priorRefundedPaise = existingRefunds
+      .filter((r) => r.status === 'completed' || r.status === 'pending')
+      .reduce((sum, r) => sum + r.amountPaise, 0);
+    const remainingRefundablePaise = Math.max(0, order.billing.finalPayablePaise - priorRefundedPaise);
+
     const refundAmountPaise = input.amountPaise ?? order.billing.finalPayablePaise;
     if (
       !Number.isInteger(refundAmountPaise) ||
       refundAmountPaise <= 0 ||
-      refundAmountPaise > order.billing.finalPayablePaise
+      refundAmountPaise > remainingRefundablePaise
     ) {
       throw new ValidationError(
-        `Refund amount must be a positive integer paise value not exceeding ${order.billing.finalPayablePaise}.`,
-        { maxRefundablePaise: order.billing.finalPayablePaise, requestedPaise: refundAmountPaise }
+        `Refund amount must be a positive integer paise value not exceeding ${remainingRefundablePaise}.`,
+        { maxRefundablePaise: remainingRefundablePaise, requestedPaise: refundAmountPaise }
       );
     }
 
@@ -377,7 +391,7 @@ export class AdminOrdersService {
       );
     }
 
-    const refundId = `RFND-${order.orderNumber}-${Date.now().toString().slice(-6)}`;
+    const refundId = `RFND-${order.orderNumber}-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString('hex')}`;
     const gatewayResult = await this.paymentProvider.initiateRefund({
       gatewayOrderRef: order.gatewayOrderRef,
       refundId,
@@ -392,6 +406,8 @@ export class AdminOrdersService {
         gatewayOrderRef: order.gatewayOrderRef,
         refundId: gatewayResult.refundId,
         cfRefundId: gatewayResult.cfRefundId,
+        cfPaymentId: input.cfPaymentId ?? null,
+        outboxDedupKey: input.outboxDedupKey ?? null,
         amountPaise: gatewayResult.refundAmountPaise,
         status: 'failed',
         reason,
@@ -410,14 +426,19 @@ export class AdminOrdersService {
       gatewayOrderRef: order.gatewayOrderRef,
       refundId: gatewayResult.refundId,
       cfRefundId: gatewayResult.cfRefundId,
+      cfPaymentId: input.cfPaymentId ?? null,
+      outboxDedupKey: input.outboxDedupKey ?? null,
       amountPaise: gatewayResult.refundAmountPaise,
       status: isConfirmed ? 'completed' : 'pending',
       reason,
       initiatedByAdminId: actor.staff.id,
     });
 
+    const isFullyRefundedOrder =
+      !input.cfPaymentId || priorRefundedPaise + refundRecord.amountPaise >= order.billing.finalPayablePaise;
+
     let updatedOrder = order;
-    if (isConfirmed) {
+    if (isConfirmed && isFullyRefundedOrder) {
       const tx = await this.paymentRepo.findLatestByOrderId(order.id);
       if (tx) {
         await this.paymentRepo.updateTransaction(tx.id, { status: 'refunded' });
@@ -436,6 +457,19 @@ export class AdminOrdersService {
           status: 'completed',
           timestamp: toIstIsoTimestamp(),
           description: `Refund ${refundRecord.refundId} confirmed by gateway (actor: ${actor.staff.name})`,
+        },
+      });
+    } else if (isConfirmed) {
+      updatedOrder = await this.orderRepo.updateOrderStateAndReservation({
+        orderId: order.id,
+        nextOrderStatus: order.orderStatus,
+        nextPaymentStatus: order.paymentStatus,
+        trackingEvent: {
+          key: 'order_placed',
+          label: 'Partial Capture Refund Confirmed',
+          status: 'completed',
+          timestamp: toIstIsoTimestamp(),
+          description: `Capture refund ${refundRecord.refundId} (${input.cfPaymentId}) confirmed by gateway (actor: ${actor.staff.name})`,
         },
       });
     } else {
@@ -726,6 +760,22 @@ export class AdminOrdersService {
         deliveryOtpVerifiedAt: eventTimestamp,
         deliveryCompleted: true,
       });
+    }
+
+    // Record courier webhook dedupe AFTER state updates succeed so failed attempts stay retryable.
+    if (this.adminOrdersRepo.recordCourierWebhookEventIfNew) {
+      const payloadHash = crypto.createHash('sha256').update(params.rawBody).digest('hex');
+      const eventKey = `${params.payload.awbCode}:${params.payload.event}:${params.payload.occurredAt ?? payloadHash.slice(0, 16)}`;
+      const dedupe = await this.adminOrdersRepo.recordCourierWebhookEventIfNew({
+        provider: 'shiprocket',
+        eventKey,
+        awbCode: params.payload.awbCode,
+        eventType: params.payload.event,
+        payloadHash,
+      });
+      if (!dedupe.inserted) {
+        return { processed: false, shipment: updatedShipment, order: updatedOrder };
+      }
     }
 
     return { processed: true, shipment: updatedShipment, order: updatedOrder };

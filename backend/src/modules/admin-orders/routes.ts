@@ -144,6 +144,8 @@ export async function adminOrdersRoutes(
         .object({
           reason: z.string().trim().min(3).max(500),
           amountPaise: z.number().int().positive().optional(),
+          cfPaymentId: z.string().trim().min(1).max(128).optional(),
+          outboxDedupKey: z.string().trim().min(1).max(160).optional(),
         })
         .parse(request.body);
       const auth = request.adminAuth!;

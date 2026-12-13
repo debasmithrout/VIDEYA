@@ -253,6 +253,7 @@ export class AdminPreOrdersService {
     customerEmail: string;
     size: GarmentSize;
     quantity: number;
+    idempotencyKey?: string;
   }): Promise<{ campaign: PreOrderCampaignRecord; reservation: PreOrderCustomerRecord }> {
     if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
       throw new ValidationError('Pre-order reservation quantity must be an integer >= 1.');

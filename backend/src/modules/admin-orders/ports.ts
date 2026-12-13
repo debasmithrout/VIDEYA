@@ -6,6 +6,7 @@ import type {
   AdminShipmentDeliveryStatus,
   AdminShipmentDispatchStatus,
   AdminShipmentRecord,
+  CourierWebhookEventDedupeInput,
 } from './types.js';
 
 export interface AdminOrdersRepositoryPort {
@@ -51,17 +52,24 @@ export interface AdminOrdersRepositoryPort {
   }): Promise<AdminShipmentRecord>;
 
   findRefundByOrderId(orderId: string): Promise<AdminOrderRefundRecord | null>;
+  findRefundByCfPaymentId?(cfPaymentId: string): Promise<AdminOrderRefundRecord | null>;
+  listRefundsByOrderId?(orderId: string): Promise<AdminOrderRefundRecord[]>;
   createRefundRecord(input: {
     orderId: string;
     orderNumber: string;
     gatewayOrderRef: string;
     refundId: string;
     cfRefundId: string | null;
+    cfPaymentId?: string | null;
+    outboxDedupKey?: string | null;
     amountPaise: number;
     status: 'pending' | 'completed' | 'failed';
     reason: string;
     initiatedByAdminId: string;
   }): Promise<AdminOrderRefundRecord>;
+  recordCourierWebhookEventIfNew?(
+    input: CourierWebhookEventDedupeInput
+  ): Promise<{ inserted: boolean }>;
 }
 
 function unconfiguredAdminOrdersError(): ServiceUnavailableError {
@@ -86,6 +94,9 @@ export function createUnconfiguredAdminOrdersRepository(): AdminOrdersRepository
     createShipmentRecord: fail,
     updateShipmentStatus: fail,
     findRefundByOrderId: fail,
+    findRefundByCfPaymentId: fail,
+    listRefundsByOrderId: fail,
     createRefundRecord: fail,
+    recordCourierWebhookEventIfNew: fail,
   };
 }
