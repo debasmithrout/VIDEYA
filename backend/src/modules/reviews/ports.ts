@@ -42,6 +42,10 @@ export interface ReviewsRepositoryPort {
   createReviewAtomic(input: CreateReviewInput): Promise<StoredReviewRecord>;
   findById(reviewId: string): Promise<StoredReviewRecord | null>;
   findByOrderItemId(orderItemId: string): Promise<StoredReviewRecord | null>;
+  findReviewIdsByOrderItemIds(
+    customerId: string,
+    orderItemIds: string[]
+  ): Promise<Record<string, string>>;
   listPublicPublishedByProduct(productId: string): Promise<StoredReviewRecord[]>;
   listByCustomerId(customerId: string): Promise<StoredReviewRecord[]>;
   updateCustomerReview(
@@ -107,6 +111,7 @@ export function createUnconfiguredReviewsRepository(): ReviewsRepositoryPort {
     createReviewAtomic: fail,
     findById: fail,
     findByOrderItemId: fail,
+    findReviewIdsByOrderItemIds: fail,
     listPublicPublishedByProduct: fail,
     listByCustomerId: fail,
     updateCustomerReview: fail,

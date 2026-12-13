@@ -433,6 +433,16 @@ export function createInMemoryPhase6Harness(options: {
       Array.from(reviewsById.values()).find(
         (r) => r.orderItemId === orderItemId && !r.withdrawnAt
       ) ?? null,
+    findReviewIdsByOrderItemIds: async (customerId, orderItemIds) => {
+      const idSet = new Set(orderItemIds);
+      const map: Record<string, string> = {};
+      for (const r of reviewsById.values()) {
+        if (r.customerId === customerId && !r.withdrawnAt && idSet.has(r.orderItemId)) {
+          map[r.orderItemId] = r.id;
+        }
+      }
+      return map;
+    },
     listPublicPublishedByProduct: async (productId) =>
       Array.from(reviewsById.values()).filter(
         (r) => r.productId === productId && r.moderationStatus === 'Published' && !r.withdrawnAt

@@ -5,6 +5,7 @@ import {
   ServiceUnavailableError,
 } from '../../utils/errors.js';
 import { paiseToRoundedInr } from '../gst/service.js';
+import type { ReviewsRepositoryPort } from '../reviews/ports.js';
 import type { OrderRepositoryPort } from './ports.js';
 import {
   assertValidOrderTransition,
@@ -57,7 +58,10 @@ export function normalizeOrderTimeline(events: OrderTrackingStageDto[]): OrderTr
  * Maps internal order snapshot to customer-safe Order DTO matching `apps/customer/src/types/account.ts`.
  * Confidential admin fields (`cost_price_inr`, internal notes) never exist here.
  */
-export function toCustomerOrderDto(record: OrderRecord): CustomerOrderDto {
+export function toCustomerOrderDto(
+  record: OrderRecord,
+  reviewIdByOrderItemId: Record<string, string> = {}
+): CustomerOrderDto {
   const customerOrderStatus = mapInternalToCustomerOrderStatus(record.orderStatus);
   return {
     id: record.id,
@@ -110,7 +114,7 @@ export function toCustomerOrderDto(record: OrderRecord): CustomerOrderDto {
       ...(item.tone ? { tone: item.tone } : {}),
       ...(item.silhouette ? { silhouette: item.silhouette } : {}),
       eligibleForReview: customerOrderStatus === 'delivered',
-      existingReviewId: null,
+      existingReviewId: reviewIdByOrderItemId[item.id] ?? null,
     })),
     timeline: normalizeOrderTimeline(record.timeline),
   };
@@ -148,7 +152,30 @@ export function toOrderInvoiceSummaryDto(record: OrderRecord): OrderInvoiceSumma
 }
 
 export class OrderService {
-  constructor(private readonly orderRepo: OrderRepositoryPort) {}
+  constructor(
+    private readonly orderRepo: OrderRepositoryPort,
+    private readonly reviewsRepo?: ReviewsRepositoryPort
+  ) {}
+
+  private async loadReviewIdMapSafely(
+    customerId: string,
+    records: OrderRecord[]
+  ): Promise<Record<string, string>> {
+    if (!this.reviewsRepo || !this.reviewsRepo.isConfigured()) {
+      return {};
+    }
+    const orderItemIds = Array.from(
+      new Set(records.flatMap((record) => record.items.map((item) => item.id)))
+    );
+    if (orderItemIds.length === 0) {
+      return {};
+    }
+    try {
+      return await this.reviewsRepo.findReviewIdsByOrderItemIds(customerId, orderItemIds);
+    } catch {
+      return {};
+    }
+  }
 
   private assertConfigured(): void {
     if (!this.orderRepo.isConfigured()) {
@@ -172,7 +199,7 @@ export class OrderService {
     this.assertConfigured();
 
     const records = await this.orderRepo.listByCustomerId(customerId);
-    const mapped = records.map(toCustomerOrderDto);
+    const mapped = records.map((record) => toCustomerOrderDto(record));
     const searchLower = query.q?.trim().toLowerCase() ?? '';
 
     const filtered = mapped.filter((order) => {
@@ -198,9 +225,23 @@ export class OrderService {
     const total = sorted.length;
     const totalPages = total === 0 ? 0 : Math.ceil(total / query.limit);
     const start = (query.page - 1) * query.limit;
+    const pagedDtos = sorted.slice(start, start + query.limit);
+    const pagedIds = new Set(pagedDtos.map((d) => d.id));
+    const pagedRecords = records.filter((r) => pagedIds.has(r.id));
+    const reviewIdMap = await this.loadReviewIdMapSafely(customerId, pagedRecords);
+    const enrichedItems =
+      Object.keys(reviewIdMap).length === 0
+        ? pagedDtos
+        : pagedDtos.map((dto) => ({
+            ...dto,
+            items: dto.items.map((item) => ({
+              ...item,
+              existingReviewId: reviewIdMap[item.id] ?? null,
+            })),
+          }));
 
     return {
-      items: sorted.slice(start, start + query.limit),
+      items: enrichedItems,
       meta: {
         page: query.page,
         limit: query.limit,
@@ -217,7 +258,8 @@ export class OrderService {
     if (!record) {
       throw new NotFoundError('Order was not found.');
     }
-    return toCustomerOrderDto(record);
+    const reviewIdMap = await this.loadReviewIdMapSafely(customerId, [record]);
+    return toCustomerOrderDto(record, reviewIdMap);
   }
 
   public async getCustomerOrderInvoice(

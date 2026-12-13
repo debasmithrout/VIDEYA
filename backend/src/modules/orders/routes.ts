@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AuthGuards } from '../../middleware/auth.js';
+import type { ReviewsRepositoryPort } from '../reviews/ports.js';
 import {
   buildSuccessEnvelope,
   createSuccessEnvelopeSchema,
@@ -165,6 +166,7 @@ const OrderInvoiceSummaryDtoSchema = z.object({
 
 export interface OrderRoutesOptions {
   orderRepo: OrderRepositoryPort;
+  reviewsRepo?: ReviewsRepositoryPort;
   guards: AuthGuards;
 }
 
@@ -176,7 +178,7 @@ export async function customerOrderRoutes(
   options: OrderRoutesOptions
 ): Promise<void> {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
-  const service = new OrderService(options.orderRepo);
+  const service = new OrderService(options.orderRepo, options.reviewsRepo);
 
   typedApp.get(
     '/customer/orders',

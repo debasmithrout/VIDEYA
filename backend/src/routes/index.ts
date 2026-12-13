@@ -125,7 +125,10 @@ import {
   type ReturnPolicyPort,
   type ReturnRepositoryPort,
 } from '../modules/returns/ports.js';
-import { SupabaseReturnRepository } from '../modules/returns/supabaseRepository.js';
+import {
+  SupabaseReturnPolicyRepository,
+  SupabaseReturnRepository,
+} from '../modules/returns/supabaseRepository.js';
 import { ReturnsService } from '../modules/returns/service.js';
 import { returnsRoutes } from '../modules/returns/routes.js';
 import {
@@ -310,7 +313,10 @@ function resolvePhase6Dependencies(
   const baseDeps: Phase6Dependencies = clients
     ? {
         returnRepo: new SupabaseReturnRepository(clients.adminClient),
-        returnPolicyPort: createUnconfiguredReturnPolicyPort(),
+        returnPolicyPort: new SupabaseReturnPolicyRepository(
+          clients.adminClient,
+          env.nodeEnv === 'production'
+        ),
         deliveryOtpRepo: new SupabaseDeliveryOtpRepository(clients.adminClient),
         reviewsRepo: new SupabaseReviewsRepository(clients.adminClient),
       }
@@ -355,7 +361,7 @@ export async function registerApiRoutes(
     phase5Deps.adminInventoryRepo,
     authDeps.adminAuditLogs
   );
-  const customerOrderService = new OrderService(phase4Deps.orderRepo);
+  const customerOrderService = new OrderService(phase4Deps.orderRepo, phase6Deps.reviewsRepo);
   const adminOrdersService = new AdminOrdersService(
     phase5Deps.adminOrdersRepo,
     phase4Deps.orderRepo,
@@ -455,6 +461,7 @@ export async function registerApiRoutes(
       });
       await v1App.register(customerOrderRoutes, {
         orderRepo: phase4Deps.orderRepo,
+        reviewsRepo: phase6Deps.reviewsRepo,
         guards: authGuards,
       });
       await v1App.register(paymentRoutes, {
