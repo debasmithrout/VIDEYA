@@ -393,6 +393,7 @@
 | `claim_outbox_events_atomic` | `(p_limit integer, p_lease_seconds integer, p_now timestamptz)` | `SETOF public.outbox_events` |
 | `complete_outbox_event` | `(p_event_id uuid, p_lease_token uuid, p_now timestamptz)` | `boolean` |
 | `fail_outbox_event` | `(p_event_id uuid, p_lease_token uuid, p_error text, p_next_available_at timestamptz, p_now timestamptz)` | `jsonb` (`{ status: text, attempts: integer }`) |
+| `defer_outbox_event` | `(p_event_id uuid, p_lease_token uuid, p_next_available_at timestamptz)` | `boolean` |
 
 *(Retired RPC — do NOT create: `try_re_reserve_and_confirm_order` has been superseded completely by `reconcile_cashfree_payment_atomic`.)*
 
@@ -641,6 +642,7 @@ Both `POST /webhooks/cashfree` and `POST /api/v1/checkout/payments/verify` invok
   - `claim_outbox_events_atomic(p_limit, p_lease_seconds, p_now)`: Uses `FOR UPDATE SKIP LOCKED` on rows where `(status = 'pending' AND available_at <= p_now)` OR `(status = 'processing' AND locked_until <= p_now)`, sets `status = 'processing'`, `attempts = attempts + 1`, `lease_token = pg_catalog.gen_random_uuid()`, `locked_until = p_now + make_interval(secs => p_lease_seconds)`.
   - `complete_outbox_event(p_event_id, p_lease_token, p_now)`: Updates `status = 'processed'`, `processed_at = p_now`, `lease_token = NULL`, `locked_until = NULL` `WHERE id = p_event_id AND status = 'processing' AND lease_token = p_lease_token`. Returns `FOUND`.
   - `fail_outbox_event(p_event_id, p_lease_token, p_error, p_next_available_at, p_now)`: Incremented `attempts` already happened on claim; if `attempts >= max_attempts` sets `status = 'dead_letter'`, else sets `status = 'pending'` and `available_at = p_next_available_at`, clears `lease_token`/`locked_until`, records `last_error = p_error`.
+  - `defer_outbox_event(p_event_id, p_lease_token, p_next_available_at)`: Used when `NotificationDispatcherPort` reports `NOTIFICATION_SERVICE_UNCONFIGURED`; resets `status = 'pending'`, clears `lease_token = NULL` and `locked_until = NULL`, sets `available_at = p_next_available_at`, and decrements the claim-time `attempts` increment back to `GREATEST(attempts - 1, 0)` (ZERO net `attempts` increment, ZERO `dead_letter` transition). Returns `FOUND`. Additionally, `OutboxRelayWorker.runOnce()` checks `notifications.isConfigured()` before calling `claimEvents` when relying on default notification handlers.
 - **Consumer Execution & At-Least-Once Limitation:**
   1. Check `outbox_consumer_receipts` for `(consumer_name, dedup_key)` **before** calling provider.
   2. Call external provider passing `dedup_key` as `idempotencyKey`.

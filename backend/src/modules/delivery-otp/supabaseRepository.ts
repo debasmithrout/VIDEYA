@@ -6,6 +6,7 @@ import {
   RateLimitError,
   ServiceUnavailableError,
 } from '../../utils/errors.js';
+import type { OrderRecord, OrderTrackingStageDto } from '../orders/types.js';
 import type {
   CreateDeliveryOtpChallengeInput,
   DeliveryOtpRepositoryPort,
@@ -221,7 +222,8 @@ export class SupabaseDeliveryOtpRepository implements DeliveryOtpRepositoryPort 
     consumedAt: string;
     verifiedByActor: string;
     event: Omit<DeliveryVerificationEventRecord, 'id'>;
-  }): Promise<{ consumed: boolean; challenge: DeliveryOtpChallengeRecord }> {
+    trackingEvent?: OrderTrackingStageDto;
+  }): Promise<{ consumed: boolean; challenge: DeliveryOtpChallengeRecord; order?: OrderRecord }> {
     const db = this.ensureClient();
     const { data, error } = await db.rpc('verify_delivery_otp_atomic', {
       p_action: 'consume',
@@ -230,6 +232,7 @@ export class SupabaseDeliveryOtpRepository implements DeliveryOtpRepositoryPort 
       p_consumed_at: params.consumedAt,
       p_verified_by_actor: params.verifiedByActor,
       p_event: params.event,
+      p_tracking_event: params.trackingEvent ?? null,
     });
 
     if (error) {
@@ -239,10 +242,15 @@ export class SupabaseDeliveryOtpRepository implements DeliveryOtpRepositoryPort 
       throw new InternalServerError('verify_delivery_otp_atomic returned an empty payload.');
     }
 
-    const raw = data as { consumed?: boolean; challenge: Record<string, unknown> };
+    const raw = data as {
+      consumed?: boolean;
+      challenge: Record<string, unknown>;
+      order?: OrderRecord;
+    };
     return {
       consumed: Boolean(raw.consumed),
       challenge: mapChallengeRow(raw.challenge),
+      ...(raw.order ? { order: raw.order } : {}),
     };
   }
 }

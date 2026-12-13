@@ -10,6 +10,8 @@ import type {
   PaymentTransactionStatus,
   ReconcileCashfreePaymentInput,
   ReconcileCashfreePaymentResult,
+  ReconcileOrderRefundSettlementInput,
+  ReconcileOrderRefundSettlementResult,
   WebhookEventDedupeInput,
 } from './types.js';
 
@@ -62,6 +64,9 @@ export interface PaymentRepositoryPort {
   reconcileCashfreePaymentAtomic(
     input: ReconcileCashfreePaymentInput
   ): Promise<ReconcileCashfreePaymentResult<OrderRecord>>;
+  reconcileOrderRefundSettlementAtomic(
+    input: ReconcileOrderRefundSettlementInput
+  ): Promise<ReconcileOrderRefundSettlementResult<OrderRecord>>;
 }
 
 function unconfiguredPaymentProviderError(): ServiceUnavailableError {
@@ -113,6 +118,9 @@ export function createUnconfiguredPaymentRepository(): PaymentRepositoryPort {
       throw unconfiguredPaymentRepoError();
     },
     reconcileCashfreePaymentAtomic: async () => {
+      throw unconfiguredPaymentRepoError();
+    },
+    reconcileOrderRefundSettlementAtomic: async () => {
       throw unconfiguredPaymentRepoError();
     },
   };

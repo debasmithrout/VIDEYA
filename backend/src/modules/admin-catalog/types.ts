@@ -155,7 +155,7 @@ export interface UpdateAdminProductInput {
 }
 
 export interface MediaUploadSignatureInput {
-  folder: 'products' | 'collections' | 'drops' | 'homepage';
+  folder: 'products' | 'collections' | 'drops' | 'homepage' | 'reviews';
   publicIdPrefix?: string;
   resourceType: 'image' | 'video' | 'raw';
 }

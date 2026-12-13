@@ -55,7 +55,7 @@
 - `subtitle text NOT NULL DEFAULT ''` *(mapped <-> Admin `description`)*
 - `fabric_spec text NOT NULL DEFAULT ''` *(synced from `specs.fabric`)*
 - `brand text NOT NULL DEFAULT 'VIDEYA'`
-- `category text NOT NULL`
+- `category text NOT NULL CHECK (category IN ('tailoring', 'streetwear', 'outerwear', 'trousers', 'knitwear', 'dresses', 'accessories'))`
 - `collection text NOT NULL DEFAULT ''`
 - `collection_tags text[] NOT NULL DEFAULT '{}'`
 - `price_inr integer NOT NULL CHECK (price_inr >= 0)` *(mapped <-> Admin `regularPriceInr`)*
@@ -73,7 +73,7 @@
 - `id text PRIMARY KEY`
 - `product_id text NOT NULL REFERENCES public.products(id) ON DELETE CASCADE`
 - `sku text NOT NULL UNIQUE`
-- `size text NOT NULL CHECK (size IN ('S', 'M', 'L', 'XL', 'XXL', 'FREE'))`
+- `size text NOT NULL CHECK (size IN ('XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'))`
 - `color_name text NOT NULL`
 - `color_hex text NOT NULL`
 - `stock_qty integer NOT NULL DEFAULT 0 CHECK (stock_qty >= 0)`
@@ -387,6 +387,38 @@ All RPC functions MUST be created with `SECURITY DEFINER SET search_path = pg_ca
   - `p_end_date_ist date`
 - **Returns `jsonb`:** `{ "orderMetrics": {...}, "catalogMetrics": {...}, "campaignMetrics": {...}, "financialCosts": {...}, "trends": [...], "bestSelling": [...] }`
 - Must use `[start_utc, end_utc)` derived from `AT TIME ZONE 'Asia/Kolkata'` and preserve `null` on `productCostInr`, `shippingCostInr`, `otherExpensesInr`, and `estimatedGrossProfitInr` when cost coverage is incomplete (`cogsComplete = false` or `expensesComplete = false`).
+
+### 3.8 `process_shiprocket_forward_webhook_atomic`
+- **Parameters:**
+  - `p_awb_code text`
+  - `p_event text` (`'in_transit' | 'out_for_delivery' | 'delivered' | 'rto'`)
+  - `p_location text`
+  - `p_event_timestamp timestamptz`
+  - `p_event_key text`
+  - `p_payload_hash text`
+  - `p_tracking_event jsonb`
+- **Atomic Steps:**
+  1. Lock active `shipments` row matching `awb_code = p_awb_code` (`FOR UPDATE`), then lock parent `orders` row (`FOR UPDATE`). Return `order_not_found` / `shipment_not_found` if missing.
+  2. Enforce monotonic rank & terminal-state idempotency (`in_transit < out_for_delivery < delivered/rto`) and return `{ "processed": false, "reason": "stale_or_duplicate", "shipment": ShipmentJson, "order": OrderJson }` if stale/already applied.
+  3. **Delivery OTP Security Gate (CRITICAL):** If `p_event = 'delivered'` AND `orders.delivery_otp_status = 'verification_pending'` (or NOT IN `('otp_verified', 'delivery_completed', 'unavailable')`), do **NOT** advance `orders.order_status` to `'delivered'`, do **NOT** stamp `delivery_otp_verified_at`, and do **NOT** mark unpaid COD `payment_status = 'paid'`. Record dedupe row inside `courier_webhook_events` (`ON CONFLICT DO NOTHING`) and return `{ "processed": false, "reason": "delivery_otp_pending", "shipment": ShipmentJson, "order": OrderJson }`.
+  4. When permitted, update `shipments` (`delivery_status`, `verified_delivery_at`), transition `orders` (`shipped` / `out_for_delivery` / `delivered` / `returned`; if `rto` + unpaid `cod`, atomically release reserved `inventory_reservations` + `product_variants.stock_qty` + `coupon_redemptions` just like `release_cod_order_reservations_atomic`; if `delivered`, set `delivery_otp_status = 'delivery_completed'` and `delivery_otp_verified_at = COALESCE(delivery_otp_verified_at, p_event_timestamp)`), append `order_tracking_events`, and insert into `courier_webhook_events` (`ON CONFLICT (provider, event_key) DO NOTHING`).
+  5. Return `{ "processed": true, "shipment": ShipmentJson, "order": OrderJson }`.
+
+### 3.9 `reconcile_order_refund_settlement_atomic`
+- **Parameters:**
+  - `p_refund_id text` *(Cashfree `RFND-...` identifier — NOT `RET-RFND-...`)*
+  - `p_gateway_order_ref text`
+  - `p_cf_refund_id text DEFAULT NULL`
+  - `p_cf_payment_id text DEFAULT NULL`
+  - `p_refund_status text` (`'SUCCESS' | 'FAILED' | 'CANCELLED'`)
+  - `p_amount_paise bigint`
+  - `p_settled_at timestamptz`
+  - `p_tracking_event jsonb`
+- **Atomic Steps:**
+  1. Lock matching `order_refunds` row (`WHERE refund_id = p_refund_id`) and parent `orders` row (`WHERE id = order_refunds.order_id`) `FOR UPDATE`.
+  2. If already settled cleanly (`status = 'completed'`), return `{ "settled": false, "replayed": true, "refundStatus": order_refunds.status, "order": OrderJson }`.
+  3. If `p_refund_status = 'SUCCESS'`: set `order_refunds.status = 'completed'`, `cf_refund_id = COALESCE(p_cf_refund_id, cf_refund_id)`, update `orders.payment_status = 'refunded'`, append `order_tracking_events`, and return `{ "settled": true, "replayed": false, "refundStatus": 'completed', "order": OrderJson }`.
+  4. If `p_refund_status IN ('FAILED', 'CANCELLED')`: set `order_refunds.status = 'failed'`, update `orders.payment_status = 'refund_required'` when currently `'refund_initiated'` / `'paid'`, append `order_tracking_events`, and return `{ "settled": true, "replayed": false, "refundStatus": 'failed', "order": OrderJson }`.
 
 ---
 

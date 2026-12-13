@@ -384,6 +384,14 @@ export class DeliveryOtpService {
 
     const verifiedAtIso = new Date(nowMs).toISOString();
     const verifiedAtIst = toIstIsoTimestamp(nowMs);
+    const deliveryTrackingEvent = {
+      key: 'delivered' as const,
+      label: 'Delivered (OTP Verified)',
+      status: 'completed' as const,
+      timestamp: verifiedAtIst,
+      description: `Parcel handoff confirmed via 6-digit Delivery OTP (${courierActor})`,
+      locationOrHub: params.payload.location ?? courierActor,
+    };
 
     const consumeRes = await this.otpRepo.consumeChallengeAtomic({
       challengeId: challenge.id,
@@ -396,33 +404,33 @@ export class DeliveryOtpService {
         courierActor,
         occurredAtIst: verifiedAtIst,
       },
+      trackingEvent: deliveryTrackingEvent,
     });
 
     if (!consumeRes.consumed) {
       throw new ConflictError('Delivery OTP was already consumed.', 'OTP_ALREADY_CONSUMED');
     }
 
-    await this.orderRepo.updateOrderStateAndReservation({
-      orderId: order.id,
-      nextOrderStatus: 'delivered',
-      nextPaymentStatus: order.paymentStatus,
-      trackingEvent: {
-        key: 'delivered',
-        label: 'Delivered (OTP Verified)',
-        status: 'completed',
-        timestamp: verifiedAtIst,
-        description: `Parcel handoff confirmed via 6-digit Delivery OTP (${courierActor})`,
-        locationOrHub: params.payload.location ?? courierActor,
-      },
-    });
+    // Fallback ONLY for minimal test doubles that omit transactional `order` in consumeChallengeAtomic;
+    // PostgreSQL `verify_delivery_otp_atomic` and InMemoryDeliveryOtpRepository complete all updates in 1 TX.
+    if (!consumeRes.order) {
+      await this.orderRepo.updateOrderStateAndReservation({
+        orderId: order.id,
+        nextOrderStatus: 'delivered',
+        nextPaymentStatus: order.paymentMethod === 'cod' && order.paymentStatus === 'pending'
+          ? 'paid'
+          : order.paymentStatus,
+        trackingEvent: deliveryTrackingEvent,
+      });
 
-    await this.adminOrdersRepo.updateOrderTrackingAndDelivery({
-      orderId: order.id,
-      trackingNumber: order.trackingNumber,
-      courierName: order.courierName,
-      deliveryOtpVerifiedAt: verifiedAtIst,
-      deliveryCompleted: true,
-    });
+      await this.adminOrdersRepo.updateOrderTrackingAndDelivery({
+        orderId: order.id,
+        trackingNumber: order.trackingNumber,
+        courierName: order.courierName,
+        deliveryOtpVerifiedAt: verifiedAtIst,
+        deliveryCompleted: true,
+      });
+    }
 
     if (this.notifications.isConfigured() && this.notifications.sendDeliveryConfirmedNotice) {
       try {

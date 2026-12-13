@@ -31,6 +31,7 @@ import type {
 } from '../../src/modules/admin-inventory/types.js';
 import type { AdminOrdersRepositoryPort } from '../../src/modules/admin-orders/ports.js';
 import type {
+  AdminShipmentDeliveryStatus,
   AdminOrderRefundRecord,
   AdminShipmentRecord,
 } from '../../src/modules/admin-orders/types.js';
@@ -39,7 +40,8 @@ import type {
   PreOrderCampaignRecord,
   PreOrderCustomerRecord,
 } from '../../src/modules/admin-preorders/types.js';
-import type { OrderRecord } from '../../src/modules/orders/types.js';
+import { assertValidOrderTransition } from '../../src/modules/orders/stateMachine.js';
+import type { InternalOrderStatus, OrderRecord } from '../../src/modules/orders/types.js';
 import type { Phase5Dependencies } from '../../src/routes/index.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../src/utils/errors.js';
 import { isTimestampInIstRange, toIstIsoTimestamp } from '../../src/utils/ist.js';
@@ -86,7 +88,7 @@ export function createInMemoryPhase5Harness(options: {
   const shipmentsByOrderId = new Map<string, AdminShipmentRecord>();
   const allShipments: AdminShipmentRecord[] = [];
   const refundsByOrderId = new Map<string, AdminOrderRefundRecord>();
-  const allRefunds: AdminOrderRefundRecord[] = [];
+  const allRefunds: AdminOrderRefundRecord[] = phase4.allOrderRefunds;
   const courierWebhookEvents = new Set<string>();
   const preOrderIdempotencyKeys = new Set<string>();
   const collectionsById = new Map<string, AdminCollectionRecord>();
@@ -518,8 +520,9 @@ export function createInMemoryPhase5Harness(options: {
     },
   };
 
-  const mediaProvider: MediaStorageProviderPort = {
+  const mediaProvider: MediaStorageProviderPort & { getCloudName?: () => string } = {
     isConfigured: () => mediaConfigured,
+    getCloudName: () => 'videya-test-cloud',
     createUploadSignature: async (input) => ({
       provider: 'cloudinary',
       cloudName: 'videya-test-cloud',
@@ -916,6 +919,124 @@ export function createInMemoryPhase5Harness(options: {
       }
       courierWebhookEvents.add(compositeKey);
       return { inserted: true };
+    },
+    processShiprocketForwardWebhookAtomic: async (input) => {
+      const shipmentIdx = allShipments.findIndex((s) => s.awbCode === input.awbCode);
+      const shipment =
+        shipmentIdx >= 0
+          ? allShipments[shipmentIdx]!
+          : Array.from(shipmentsByOrderId.values()).find((s) => s.awbCode === input.awbCode);
+      if (!shipment) {
+        throw new NotFoundError(`Shipment with AWB "${input.awbCode}" was not found.`);
+      }
+
+      const order = phase4.ordersById.get(shipment.orderId);
+      if (!order) {
+        throw new NotFoundError(`Order "${shipment.orderId}" was not found.`);
+      }
+
+      const eventRank: Record<AdminShipmentDeliveryStatus, number> = {
+        not_shipped: 0,
+        in_transit: 1,
+        out_for_delivery: 2,
+        delivered: 3,
+        rto: 3,
+      };
+
+      const targetOrderStatus: InternalOrderStatus =
+        input.event === 'in_transit'
+          ? 'shipped'
+          : input.event === 'out_for_delivery'
+            ? 'out_for_delivery'
+            : input.event === 'delivered'
+              ? 'delivered'
+              : 'returned';
+
+      const dedupeKey = `shiprocket:${input.eventKey}`;
+      if (
+        courierWebhookEvents.has(dedupeKey) ||
+        eventRank[input.event] <= eventRank[shipment.deliveryStatus] ||
+        order.orderStatus === targetOrderStatus
+      ) {
+        return {
+          processed: false,
+          reason: 'stale_or_duplicate',
+          shipment: structuredClone(shipment),
+          order: structuredClone(order),
+        };
+      }
+
+      const otpPermittedForDelivery =
+        order.deliveryOtpStatus === 'otp_verified' ||
+        order.deliveryOtpStatus === 'delivery_completed' ||
+        order.deliveryOtpStatus === 'unavailable';
+
+      if (input.event === 'delivered' && !otpPermittedForDelivery) {
+        courierWebhookEvents.add(dedupeKey);
+        return {
+          processed: false,
+          reason: 'delivery_otp_pending',
+          shipment: structuredClone(shipment),
+          order: structuredClone(order),
+        };
+      }
+
+      assertValidOrderTransition(order.orderStatus, targetOrderStatus);
+
+      const updatedShipment: AdminShipmentRecord = {
+        ...shipment,
+        deliveryStatus: input.event,
+        verifiedDeliveryAt:
+          input.event === 'delivered' ? input.eventTimestamp : shipment.verifiedDeliveryAt,
+        updatedAt: toIstIsoTimestamp(),
+      };
+      if (shipmentIdx >= 0) {
+        allShipments[shipmentIdx] = updatedShipment;
+      }
+      shipmentsByOrderId.set(shipment.orderId, updatedShipment);
+
+      let updatedOrder: OrderRecord;
+      if (
+        input.event === 'rto' &&
+        order.paymentMethod === 'cod' &&
+        order.paymentStatus === 'pending'
+      ) {
+        const released = await phase4.deps.orderRepo.releaseCodOrderReservationsAtomic({
+          orderId: order.id,
+          releaseReason: 'rto',
+          nextOrderStatus: 'returned',
+          trackingEvent: {
+            ...input.trackingEvent,
+            description: 'Verified Shiprocket RTO update for unpaid COD order; stock & coupon released.',
+            locationOrHub: input.location ?? shipment.courierName,
+          },
+        });
+        updatedOrder = released.order;
+      } else {
+        order.orderStatus = targetOrderStatus;
+        order.trackingNumber = shipment.trackingNumber;
+        order.courierName = shipment.courierName;
+        if (input.event === 'delivered') {
+          order.deliveryOtpStatus = 'delivery_completed';
+          order.deliveryOtpVerifiedAt = order.deliveryOtpVerifiedAt ?? input.eventTimestamp;
+        }
+        order.timeline = [
+          ...(order.timeline ?? []).filter((ev) => ev.key !== input.trackingEvent.key),
+          {
+            ...input.trackingEvent,
+            locationOrHub: input.location ?? shipment.courierName,
+          },
+        ];
+        order.updatedAt = input.eventTimestamp;
+        updatedOrder = structuredClone(order);
+      }
+
+      courierWebhookEvents.add(dedupeKey);
+      return {
+        processed: true,
+        shipment: structuredClone(updatedShipment),
+        order: updatedOrder,
+      };
     },
   };
 

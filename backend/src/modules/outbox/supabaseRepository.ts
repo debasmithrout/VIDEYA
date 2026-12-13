@@ -114,6 +114,24 @@ export class SupabaseOutboxRepository implements OutboxRepositoryPort {
     return row as { status: OutboxEventStatus; attempts: number };
   }
 
+  public async deferEvent(params: {
+    eventId: string;
+    leaseToken: string;
+    nextAvailableAtIso: string;
+  }): Promise<boolean> {
+    const { data, error } = await this.client.rpc('defer_outbox_event', {
+      p_event_id: params.eventId,
+      p_lease_token: params.leaseToken,
+      p_next_available_at: params.nextAvailableAtIso,
+    });
+
+    if (error) {
+      throw new InternalServerError('Failed to defer transactional outbox event.');
+    }
+
+    return Boolean(data);
+  }
+
   public async hasConsumerReceipt(consumerName: string, dedupKey: string): Promise<boolean> {
     const { data, error } = await this.client
       .from('outbox_consumer_receipts')

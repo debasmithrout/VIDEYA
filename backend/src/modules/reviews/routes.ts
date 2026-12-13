@@ -185,6 +185,44 @@ export async function reviewsRoutes(
     }
   );
 
+  app.post(
+    '/customer/reviews/media/sign',
+    { preHandler: [guards.requireCustomerAuth] },
+    async (request, reply) => {
+      const body = z
+        .object({
+          reviewId: z.string().min(1),
+          filename: z.string().min(1).max(200).optional(),
+          mimeType: z.string().min(3).max(100),
+          sizeBytes: z.number().int().positive(),
+        })
+        .parse(request.body);
+
+      const signature = await service.signReviewMedia(request.customerAuth!.customer.id, body);
+      return sendSuccess(reply, { upload: signature });
+    }
+  );
+
+  app.post(
+    '/customer/reviews/media/confirm',
+    { preHandler: [guards.requireCustomerAuth] },
+    async (request, reply) => {
+      const body = z
+        .object({
+          reviewId: z.string().min(1),
+          publicId: z.string().min(1).max(300),
+          secureUrl: z.string().min(1).max(1000),
+          mimeType: z.string().min(3).max(100),
+          sizeBytes: z.number().int().positive(),
+          alt: z.string().max(240).optional(),
+        })
+        .parse(request.body);
+
+      const confirmed = await service.confirmReviewMedia(request.customerAuth!.customer.id, body);
+      return sendSuccess(reply, confirmed, 201);
+    }
+  );
+
   // ---- Admin Review Moderation & Insights ----
   app.get(
     '/admin/reviews/summary',

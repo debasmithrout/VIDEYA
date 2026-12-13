@@ -4,10 +4,21 @@ import type {
   AdminReviewModerationStatus,
   CustomerReviewModerationStatus,
   OfficialReviewResponseRecord,
+  ReviewMediaItem,
   ReviewModerationHistoryRecord,
   ReviewReportRecord,
   StoredReviewRecord,
 } from './types.js';
+
+export interface AddReviewMediaInput {
+  reviewId: string;
+  publicId: string;
+  url: string;
+  alt: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
 
 export interface CreateReviewInput {
   customerId: string;
@@ -93,6 +104,7 @@ export interface ReviewsRepositoryPort {
     deletedAt: string;
     historyEntry: Omit<ReviewModerationHistoryRecord, 'id'>;
   }): Promise<StoredReviewRecord>;
+  addReviewMedia?(input: AddReviewMediaInput): Promise<ReviewMediaItem>;
 }
 
 function dbUnavailable(): ServiceUnavailableError {
@@ -122,5 +134,6 @@ export function createUnconfiguredReviewsRepository(): ReviewsRepositoryPort {
     dismissReportAtomic: fail,
     upsertOfficialResponse: fail,
     softDeleteOfficialResponse: fail,
+    addReviewMedia: fail,
   };
 }

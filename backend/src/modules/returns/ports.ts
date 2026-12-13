@@ -90,6 +90,7 @@ export interface ReturnRepositoryPort {
   listByCustomerId(customerId: string): Promise<ReturnRequestRecord[]>;
   listByOrderId(orderId: string): Promise<ReturnRequestRecord[]>;
   findByPickupAwb(awbCode: string): Promise<ReturnRequestRecord | null>;
+  findByRefundId(refundId: string): Promise<ReturnRequestRecord | null>;
   listAdminReturns(filter: ReturnListFilter): Promise<{
     items: ReturnRequestRecord[];
     total: number;
@@ -160,6 +161,7 @@ export function createUnconfiguredReturnRepository(): ReturnRepositoryPort {
     listByCustomerId: fail,
     listByOrderId: fail,
     findByPickupAwb: fail,
+    findByRefundId: fail,
     listAdminReturns: fail,
     updateStatusAndAppendEvent: fail,
     recordPickupScheduled: fail,

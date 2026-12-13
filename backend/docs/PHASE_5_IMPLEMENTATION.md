@@ -1,5 +1,7 @@
 # VIDEYA Backend — Phase 5: Complete Admin Operations Implementation
 
+> **Note:** Historical summary written at Phase 5 completion. The authoritative database schema & RPC contracts reside in [`PHASE_4_DATABASE_HANDOFF.md`](file:///c:/Users/debas/VIDEYA/backend/docs/PHASE_4_DATABASE_HANDOFF.md), [`PHASE_5_DATABASE_HANDOFF.md`](file:///c:/Users/debas/VIDEYA/backend/docs/PHASE_5_DATABASE_HANDOFF.md), and [`PHASE_6_DATABASE_HANDOFF.md`](file:///c:/Users/debas/VIDEYA/backend/docs/PHASE_6_DATABASE_HANDOFF.md).
+
 **Branch:** `backend`  
 **Status:** Implemented & Verified (awaiting Supabase schema/RPC migration & live Cashfree/Shiprocket/Cloudinary credentials in deployment)
 

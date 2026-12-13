@@ -9,8 +9,9 @@ function buildCustomerCookieOptions(env: AppEnv, maxAgeSeconds: number): CookieS
   return {
     path: env.apiPrefix,
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: env.auth.cookieSameSite,
     secure: env.auth.cookieSecure,
+    ...(env.auth.cookieDomain ? { domain: env.auth.cookieDomain } : {}),
     maxAge: maxAgeSeconds,
   };
 }
@@ -19,8 +20,9 @@ function buildAdminCookieOptions(env: AppEnv, maxAgeSeconds: number): CookieSeri
   return {
     path: `${env.apiPrefix}/admin`,
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: env.auth.cookieSameSite,
     secure: env.auth.cookieSecure,
+    ...(env.auth.cookieDomain ? { domain: env.auth.cookieDomain } : {}),
     maxAge: maxAgeSeconds,
   };
 }
@@ -47,8 +49,9 @@ export function clearCustomerSessionCookie(reply: FastifyReply, env: AppEnv): vo
   reply.clearCookie(CUSTOMER_SESSION_COOKIE, {
     path: env.apiPrefix,
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: env.auth.cookieSameSite,
     secure: env.auth.cookieSecure,
+    ...(env.auth.cookieDomain ? { domain: env.auth.cookieDomain } : {}),
   });
 }
 
@@ -74,7 +77,8 @@ export function clearAdminSessionCookie(reply: FastifyReply, env: AppEnv): void 
   reply.clearCookie(ADMIN_SESSION_COOKIE, {
     path: `${env.apiPrefix}/admin`,
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: env.auth.cookieSameSite,
     secure: env.auth.cookieSecure,
+    ...(env.auth.cookieDomain ? { domain: env.auth.cookieDomain } : {}),
   });
 }

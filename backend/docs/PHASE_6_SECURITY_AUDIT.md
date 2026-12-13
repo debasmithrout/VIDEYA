@@ -1,5 +1,7 @@
 # VIDEYA — Phase 6 Stage 7: Independent Security Audit, Code Review & Frontend Compatibility Report
 
+> **Note:** Historical audit report capturing Phase 6 Stage 7 prior to live Supabase/Stage 6 integration readiness work. For authoritative database & RPC contracts, consult [`PHASE_4_DATABASE_HANDOFF.md`](file:///c:/Users/debas/VIDEYA/backend/docs/PHASE_4_DATABASE_HANDOFF.md), [`PHASE_5_DATABASE_HANDOFF.md`](file:///c:/Users/debas/VIDEYA/backend/docs/PHASE_5_DATABASE_HANDOFF.md), and [`PHASE_6_DATABASE_HANDOFF.md`](file:///c:/Users/debas/VIDEYA/backend/docs/PHASE_6_DATABASE_HANDOFF.md).
+
 **Branch:** `backend`  
 **Base Commit SHA:** `9b88e1e7519bb719ada22e9770619a82f6f21fff`  
 **Frontend Reference Inspected (Read-Only):** `origin/feature/fe-stylish-3d-winterwear` (`d2ca5854957330d521a215881f1e01f3661ff418`)  

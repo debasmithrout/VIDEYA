@@ -57,6 +57,8 @@ const rawEnvSchema = z
     AUTH_MAX_FAILED_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
     AUTH_LOCKOUT_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
     AUTH_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+    AUTH_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+    AUTH_COOKIE_DOMAIN: optionalNonEmptyString,
     CASHFREE_APP_ID: optionalNonEmptyString,
     CASHFREE_SECRET_KEY: optionalNonEmptyString,
     CASHFREE_ENV: z.enum(['TEST', 'PRODUCTION']).optional(),
@@ -70,9 +72,18 @@ const rawEnvSchema = z
     GST_TAX_INCLUSIVE: z.enum(['true', 'false']).optional(),
     SHIPROCKET_EMAIL: optionalNonEmptyString,
     SHIPROCKET_PASSWORD: optionalNonEmptyString,
+    SHIPROCKET_WEBHOOK_TOKEN: optionalNonEmptyString,
+    SHIPROCKET_WEBHOOK_SECRET: optionalNonEmptyString,
     CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
     CLOUDINARY_API_KEY: optionalNonEmptyString,
     CLOUDINARY_API_SECRET: optionalNonEmptyString,
+    RESEND_API_KEY: optionalNonEmptyString,
+    RESEND_FROM_EMAIL: optionalNonEmptyString,
+    MSG91_AUTH_KEY: optionalNonEmptyString,
+    MSG91_SENDER_ID: optionalNonEmptyString,
+    MSG91_RECOVERY_OTP_TEMPLATE_ID: optionalNonEmptyString,
+    MSG91_CONTACT_VERIFY_TEMPLATE_ID: optionalNonEmptyString,
+    MSG91_DELIVERY_OTP_TEMPLATE_ID: optionalNonEmptyString,
     PYTHON_SERVICE_URL: optionalNonEmptyString,
   })
   .superRefine((data, ctx) => {
@@ -190,6 +201,19 @@ const rawEnvSchema = z
         });
       }
     }
+
+    const effectiveCookieSecure =
+      data.AUTH_COOKIE_SECURE !== undefined
+        ? data.AUTH_COOKIE_SECURE === 'true'
+        : data.NODE_ENV === 'production';
+
+    if (data.AUTH_COOKIE_SAME_SITE === 'none' && !effectiveCookieSecure) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['AUTH_COOKIE_SAME_SITE'],
+        message: 'AUTH_COOKIE_SAME_SITE=none requires AUTH_COOKIE_SECURE=true',
+      });
+    }
   });
 
 export interface AppEnv {
@@ -220,6 +244,8 @@ export interface AppEnv {
     maxFailedAttempts: number;
     lockoutSeconds: number;
     cookieSecure: boolean;
+    cookieSameSite: 'lax' | 'strict' | 'none';
+    cookieDomain?: string;
   };
   cashfree: {
     appId?: string;
@@ -238,10 +264,27 @@ export interface AppEnv {
     taxInclusive?: boolean;
     configured: boolean;
   };
+  shiprocket: {
+    email?: string;
+    password?: string;
+    webhookToken?: string;
+    webhookSecret?: string;
+    configured: boolean;
+  };
   cloudinary: {
     cloudName?: string;
     apiKey?: string;
     apiSecret?: string;
+    configured: boolean;
+  };
+  notifications: {
+    resendApiKey?: string;
+    resendFromEmail?: string;
+    msg91AuthKey?: string;
+    msg91SenderId?: string;
+    msg91RecoveryOtpTemplateId?: string;
+    msg91ContactVerifyTemplateId?: string;
+    msg91DeliveryOtpTemplateId?: string;
     configured: boolean;
   };
   providersConfigured: {
@@ -330,6 +373,36 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
     cloudinaryCloudName && cloudinaryApiKey && cloudinaryApiSecret
   );
 
+  const shiprocketEmail = isConfiguredValue(v.SHIPROCKET_EMAIL) ? v.SHIPROCKET_EMAIL : undefined;
+  const shiprocketPassword = isConfiguredValue(v.SHIPROCKET_PASSWORD)
+    ? v.SHIPROCKET_PASSWORD
+    : undefined;
+  const shiprocketWebhookToken = isConfiguredValue(v.SHIPROCKET_WEBHOOK_TOKEN)
+    ? v.SHIPROCKET_WEBHOOK_TOKEN
+    : undefined;
+  const shiprocketWebhookSecret = isConfiguredValue(v.SHIPROCKET_WEBHOOK_SECRET)
+    ? v.SHIPROCKET_WEBHOOK_SECRET
+    : undefined;
+  const shiprocketConfigured = Boolean(shiprocketEmail && shiprocketPassword);
+
+  const resendApiKey = isConfiguredValue(v.RESEND_API_KEY) ? v.RESEND_API_KEY : undefined;
+  const resendFromEmail = isConfiguredValue(v.RESEND_FROM_EMAIL) ? v.RESEND_FROM_EMAIL : undefined;
+  const msg91AuthKey = isConfiguredValue(v.MSG91_AUTH_KEY) ? v.MSG91_AUTH_KEY : undefined;
+  const msg91SenderId = isConfiguredValue(v.MSG91_SENDER_ID) ? v.MSG91_SENDER_ID : undefined;
+  const msg91RecoveryOtpTemplateId = isConfiguredValue(v.MSG91_RECOVERY_OTP_TEMPLATE_ID)
+    ? v.MSG91_RECOVERY_OTP_TEMPLATE_ID
+    : undefined;
+  const msg91ContactVerifyTemplateId = isConfiguredValue(v.MSG91_CONTACT_VERIFY_TEMPLATE_ID)
+    ? v.MSG91_CONTACT_VERIFY_TEMPLATE_ID
+    : undefined;
+  const msg91DeliveryOtpTemplateId = isConfiguredValue(v.MSG91_DELIVERY_OTP_TEMPLATE_ID)
+    ? v.MSG91_DELIVERY_OTP_TEMPLATE_ID
+    : undefined;
+  const notificationsConfigured = Boolean(
+    (resendApiKey && resendFromEmail) || (msg91AuthKey && msg91SenderId)
+  );
+  const cookieDomain = isConfiguredValue(v.AUTH_COOKIE_DOMAIN) ? v.AUTH_COOKIE_DOMAIN : undefined;
+
   return {
     nodeEnv: v.NODE_ENV,
     host: v.HOST,
@@ -360,6 +433,8 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
       maxFailedAttempts: v.AUTH_MAX_FAILED_ATTEMPTS,
       lockoutSeconds: v.AUTH_LOCKOUT_SECONDS,
       cookieSecure,
+      cookieSameSite: v.AUTH_COOKIE_SAME_SITE,
+      ...(cookieDomain ? { cookieDomain } : {}),
     },
     cashfree: {
       appId: cashfreeAppId,
@@ -378,17 +453,33 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
       taxInclusive,
       configured: gstConfigured,
     },
+    shiprocket: {
+      email: shiprocketEmail,
+      password: shiprocketPassword,
+      webhookToken: shiprocketWebhookToken,
+      webhookSecret: shiprocketWebhookSecret,
+      configured: shiprocketConfigured,
+    },
     cloudinary: {
       cloudName: cloudinaryCloudName,
       apiKey: cloudinaryApiKey,
       apiSecret: cloudinaryApiSecret,
       configured: cloudinaryConfigured,
     },
+    notifications: {
+      resendApiKey,
+      resendFromEmail,
+      msg91AuthKey,
+      msg91SenderId,
+      msg91RecoveryOtpTemplateId,
+      msg91ContactVerifyTemplateId,
+      msg91DeliveryOtpTemplateId,
+      configured: notificationsConfigured,
+    },
     providersConfigured: {
       supabase: supabaseConfigured,
       cashfree: cashfreeConfigured,
-      shiprocket:
-        isConfiguredValue(v.SHIPROCKET_EMAIL) && isConfiguredValue(v.SHIPROCKET_PASSWORD),
+      shiprocket: shiprocketConfigured,
       cloudinary: cloudinaryConfigured,
     },
   };

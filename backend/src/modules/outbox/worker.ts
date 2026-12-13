@@ -27,6 +27,7 @@ export interface OutboxRelayRunStats {
   deduped: number;
   retried: number;
   deadLettered: number;
+  deferred?: number;
 }
 
 /**
@@ -134,7 +135,7 @@ export class OutboxRelayWorker {
   public async processEvent(
     event: OutboxEventRecord,
     nowIso = new Date().toISOString()
-  ): Promise<'processed' | 'deduped' | 'retried' | 'dead_lettered'> {
+  ): Promise<'processed' | 'deduped' | 'retried' | 'dead_lettered' | 'deferred'> {
     if (!event.leaseToken) {
       throw new Error(`Outbox event ${event.id} claimed without leaseToken.`);
     }
@@ -159,6 +160,26 @@ export class OutboxRelayWorker {
     try {
       dispatchResult = await this.dispatchToHandler(event);
     } catch (err) {
+      // Non-configured notifications provider: NEVER consume retry budget or dead-letter.
+      if (
+        err instanceof ServiceUnavailableError &&
+        err.code === 'NOTIFICATION_SERVICE_UNCONFIGURED' &&
+        this.options.outboxRepo.deferEvent
+      ) {
+        const nextDeferIso = new Date(Date.parse(nowIso) + this.pollIntervalMs).toISOString();
+        await this.options.outboxRepo.deferEvent({
+          eventId: event.id,
+          leaseToken: event.leaseToken,
+          nextAvailableAtIso: nextDeferIso,
+          nowIso,
+        });
+        this.options.logger?.warn(
+          { eventId: event.id, eventType: event.eventType },
+          'Deferred outbox event because notification dispatcher is unconfigured'
+        );
+        return 'deferred';
+      }
+
       // Provider failed before acceptance: DO NOT record outbox_consumer_receipts!
       const safeError = err instanceof Error ? err.message : 'Outbox delivery failed.';
       const nextRetryIso = this.computeNextRetryIso(event.attempts, Date.parse(nowIso));
@@ -196,6 +217,16 @@ export class OutboxRelayWorker {
       return { claimed: 0, processed: 0, deduped: 0, retried: 0, deadLettered: 0 };
     }
 
+    const hasCustomHandlers = Boolean(
+      this.options.handlers && Object.keys(this.options.handlers).length > 0
+    );
+    if (!hasCustomHandlers && (!this.options.notifications || !this.options.notifications.isConfigured())) {
+      this.options.logger?.warn(
+        'OutboxRelayWorker skipped polling because notification dispatcher is unconfigured'
+      );
+      return { claimed: 0, processed: 0, deduped: 0, retried: 0, deadLettered: 0 };
+    }
+
     const claimed = await this.options.outboxRepo.claimEvents({
       limit: this.batchSize,
       leaseSeconds: this.leaseSeconds,
@@ -209,16 +240,18 @@ export class OutboxRelayWorker {
       retried: 0,
       deadLettered: 0,
     };
+    let deferredCount = 0;
 
     for (const event of claimed) {
       const outcome = await this.processEvent(event, nowIso);
       if (outcome === 'processed') stats.processed += 1;
       else if (outcome === 'deduped') stats.deduped += 1;
       else if (outcome === 'retried') stats.retried += 1;
+      else if (outcome === 'deferred') deferredCount += 1;
       else stats.deadLettered += 1;
     }
 
-    return stats;
+    return deferredCount > 0 ? { ...stats, deferred: deferredCount } : stats;
   }
 
   public start(): void {

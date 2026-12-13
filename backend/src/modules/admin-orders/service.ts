@@ -657,7 +657,12 @@ export class AdminOrdersService {
       location?: string;
       occurredAt?: string;
     };
-  }): Promise<{ processed: boolean; shipment: AdminShipmentRecord; order: OrderRecord }> {
+  }): Promise<{
+    processed: boolean;
+    reason?: 'stale_or_duplicate' | 'delivery_otp_pending';
+    shipment: AdminShipmentRecord;
+    order: OrderRecord;
+  }> {
     if (
       !this.shippingProvider.verifyWebhookSignature ||
       !this.shippingProvider.verifyWebhookSignature({
@@ -671,6 +676,38 @@ export class AdminOrdersService {
         null,
         'WEBHOOK_SIGNATURE_INVALID'
       );
+    }
+
+    const targetOrderStatus: InternalOrderStatus =
+      params.payload.event === 'in_transit'
+        ? 'shipped'
+        : params.payload.event === 'out_for_delivery'
+          ? 'out_for_delivery'
+          : params.payload.event === 'delivered'
+            ? 'delivered'
+            : 'returned';
+
+    const eventTimestamp = params.payload.occurredAt ?? toIstIsoTimestamp();
+    const payloadHash = crypto.createHash('sha256').update(params.rawBody).digest('hex');
+    const eventKey = `${params.payload.awbCode}:${params.payload.event}:${params.payload.occurredAt ?? payloadHash.slice(0, 16)}`;
+
+    if (this.adminOrdersRepo.processShiprocketForwardWebhookAtomic) {
+      return this.adminOrdersRepo.processShiprocketForwardWebhookAtomic({
+        awbCode: params.payload.awbCode,
+        event: params.payload.event,
+        location: params.payload.location,
+        eventTimestamp,
+        eventKey,
+        payloadHash,
+        trackingEvent: {
+          key: mapStatusToStageKey(targetOrderStatus),
+          label: `Courier Scan: ${params.payload.event}`,
+          status: 'completed',
+          timestamp: eventTimestamp,
+          description: `Verified Shiprocket delivery update (${params.payload.event})`,
+          locationOrHub: params.payload.location ?? null,
+        },
+      });
     }
 
     const shipment = await this.adminOrdersRepo.findShipmentByAwb(params.payload.awbCode);
@@ -691,24 +728,32 @@ export class AdminOrdersService {
       rto: 3,
     };
 
-    const targetOrderStatus: InternalOrderStatus =
-      params.payload.event === 'in_transit'
-        ? 'shipped'
-        : params.payload.event === 'out_for_delivery'
-          ? 'out_for_delivery'
-          : params.payload.event === 'delivered'
-            ? 'delivered'
-            : 'returned';
-
     // Duplicate or out-of-order stale courier scans must not regress terminal delivery state
     if (
       eventRank[params.payload.event] <= eventRank[shipment.deliveryStatus] ||
       order.orderStatus === targetOrderStatus
     ) {
-      return { processed: false, shipment, order };
+      return { processed: false, reason: 'stale_or_duplicate', shipment, order };
     }
 
-    const eventTimestamp = params.payload.occurredAt ?? toIstIsoTimestamp();
+    // Security Gate: block Shiprocket `delivered` override while Delivery OTP verification is pending.
+    const otpPermittedForDelivery =
+      order.deliveryOtpStatus === 'otp_verified' ||
+      order.deliveryOtpStatus === 'delivery_completed' ||
+      order.deliveryOtpStatus === 'unavailable';
+    if (params.payload.event === 'delivered' && !otpPermittedForDelivery) {
+      if (this.adminOrdersRepo.recordCourierWebhookEventIfNew) {
+        await this.adminOrdersRepo.recordCourierWebhookEventIfNew({
+          provider: 'shiprocket',
+          eventKey,
+          awbCode: params.payload.awbCode,
+          eventType: params.payload.event,
+          payloadHash,
+        });
+      }
+      return { processed: false, reason: 'delivery_otp_pending', shipment, order };
+    }
+
     const updatedShipment = await this.adminOrdersRepo.updateShipmentStatus({
       shipmentId: shipment.id,
       deliveryStatus: params.payload.event,
@@ -764,8 +809,6 @@ export class AdminOrdersService {
 
     // Record courier webhook dedupe AFTER state updates succeed so failed attempts stay retryable.
     if (this.adminOrdersRepo.recordCourierWebhookEventIfNew) {
-      const payloadHash = crypto.createHash('sha256').update(params.rawBody).digest('hex');
-      const eventKey = `${params.payload.awbCode}:${params.payload.event}:${params.payload.occurredAt ?? payloadHash.slice(0, 16)}`;
       const dedupe = await this.adminOrdersRepo.recordCourierWebhookEventIfNew({
         provider: 'shiprocket',
         eventKey,
@@ -774,7 +817,12 @@ export class AdminOrdersService {
         payloadHash,
       });
       if (!dedupe.inserted) {
-        return { processed: false, shipment: updatedShipment, order: updatedOrder };
+        return {
+          processed: false,
+          reason: 'stale_or_duplicate',
+          shipment: updatedShipment,
+          order: updatedOrder,
+        };
       }
     }
 

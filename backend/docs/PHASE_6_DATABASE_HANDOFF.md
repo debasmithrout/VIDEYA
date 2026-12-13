@@ -207,9 +207,11 @@
 #### `review_media`
 - `id uuid PRIMARY KEY DEFAULT gen_random_uuid()`
 - `review_id uuid NOT NULL REFERENCES public.product_reviews(id) ON DELETE CASCADE`
+- `public_id text NULL`
 - `url text NOT NULL`
 - `alt text NOT NULL DEFAULT ''`
 - `mime_type text NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp'))`
+- `size_bytes integer NULL CHECK (size_bytes IS NULL OR (size_bytes > 0 AND size_bytes <= 5242880))`
 - `uploaded_at timestamptz NOT NULL DEFAULT now()`
 
 #### `review_reports`
@@ -297,12 +299,18 @@ All RPC functions MUST be declared `SECURITY DEFINER SET search_path = pg_catalo
   4. Insert new row (`status = 'generated'`) obeying `uq_delivery_otp_one_active_per_order`, return challenge row.
 
 ### 3.8 `verify_delivery_otp_atomic`
-- **Signature:** `(p_action text, p_challenge_id uuid, p_next_status text, p_consumed_at timestamptz, p_verified_by_actor text, p_event jsonb)`
-- **Locking & Pre-Consume Order Guard:**
-  1. Locks `delivery_otp_challenges` (`FOR UPDATE`) and parent `orders` (`FOR UPDATE`).
+- **Signature:** `(p_action text, p_challenge_id uuid, p_next_status text, p_consumed_at timestamptz, p_verified_by_actor text, p_event jsonb, p_tracking_event jsonb DEFAULT NULL)`
+- **Locking & Single-Transaction Atomic Guarantees:**
+  1. Locks `delivery_otp_challenges` (`FOR UPDATE`), parent `orders` (`FOR UPDATE`), and active `shipments` row (`FOR UPDATE`, if present).
   2. Validates `orders.order_status IN ('shipped', 'out_for_delivery')` BEFORE mutating attempts or consuming OTP (else `RAISE EXCEPTION 'order_not_eligible_for_delivery_otp'`).
   3. For `p_action = 'record_failure'`: increments `attempts = attempts + 1`, marks `status = COALESCE(p_next_status, CASE WHEN attempts + 1 >= max_attempts THEN 'verification_failed' ELSE status END)`, inserts `delivery_verification_events`, returns `{ "attempts": integer, "exhausted": boolean }`.
-  4. For `p_action = 'consume'`: if `status = 'consumed'`, returns `{ "consumed": false, "challenge": row }`; else sets `status = 'consumed', consumed_at = p_consumed_at, verified_by_actor = p_verified_by_actor`, inserts `delivery_verification_events`, returns `{ "consumed": true, "challenge": row }`.
+  4. For `p_action = 'consume'`: if `status = 'consumed'`, returns `{ "consumed": false, "challenge": row, "order": OrderJson }`; else atomically in the **same transaction**:
+     - sets `delivery_otp_challenges`: `status = 'consumed'`, `consumed_at = p_consumed_at`, `verified_by_actor = p_verified_by_actor`;
+     - inserts `delivery_verification_events`;
+     - updates `orders`: `order_status = 'delivered'`, `delivery_otp_status = 'delivery_completed'`, `delivery_otp_verified_at = p_consumed_at`, and `payment_status = CASE WHEN payment_method = 'cod' AND payment_status = 'pending' THEN 'paid' ELSE payment_status END` (keeping committed `coupon_redemptions` as `'committed'`);
+     - updates active `shipments` (where `dispatch_status <> 'cancelled'`): `delivery_status = 'delivered'`, `verified_delivery_at = p_consumed_at`;
+     - appends `order_tracking_events` (`p_tracking_event` if provided);
+     - returns `{ "consumed": true, "challenge": row, "order": OrderJson }`.
 
 ### 3.9 `moderate_product_review_atomic`
 - **Signature:** `(p_action text, p_review_id uuid, p_moderation_status text, p_admin_status text, p_rejection_reason text, p_hide_reason text, p_internal_note text, p_report_id uuid, p_dismiss_reason text, p_resolved_by_admin_id uuid, p_response jsonb, p_response_id uuid, p_deleted_at timestamptz, p_history_entry jsonb)`
@@ -348,6 +356,6 @@ All RPC functions MUST be declared `SECURITY DEFINER SET search_path = pg_catalo
 
 ## 6. Unresolved Decisions Reference (`backend/docs/UNRESOLVED_DECISIONS.md`)
 
-- **§3/§4 Cloudinary Review Media Upload & Confirmation:** Backend provides `POST /api/v1/customer/reviews/:reviewId/images/upload-intent` signed upload parameters; final confirm webhook vs direct confirm endpoint remains documented in `backend/docs/UNRESOLVED_DECISIONS.md`.
+- **§3/§4 Cloudinary Review Media Upload & Confirmation:** Backend provides both `POST /api/v1/customer/reviews/:reviewId/images/upload-intent` and `POST /api/v1/customer/reviews/media/sign` (folder `videya/reviews`) plus `POST /api/v1/customer/reviews/media/confirm` to persist validated Cloudinary URLs, `public_id`, and `size_bytes` in `review_media` (max 4 images per review, max 5 MB, JPEG/PNG/WebP).
 - **§8 Notification / SMS Providers:** `NotificationDispatcherPort` abstracts SMS delivery OTP dispatch and post-delivery confirmation notices until Sadar wires credentials inside `integrations/notifications/`.
 - **`existingReviewId` Order Item Snapshot Hydration:** `OrderService` safely executes a single batched `.in('order_item_id', ...)` query via `ReviewsRepositoryPort.findReviewIdsByOrderItemIds` and gracefully returns `existingReviewId: null` if the reviews repository is unconfigured or not injected.

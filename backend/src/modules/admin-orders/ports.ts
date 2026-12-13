@@ -1,5 +1,5 @@
 import { ServiceUnavailableError } from '../../utils/errors.js';
-import type { OrderRecord } from '../orders/types.js';
+import type { OrderRecord, OrderTrackingStageDto } from '../orders/types.js';
 import type {
   AdminOrderFilter,
   AdminOrderRefundRecord,
@@ -8,6 +8,23 @@ import type {
   AdminShipmentRecord,
   CourierWebhookEventDedupeInput,
 } from './types.js';
+
+export interface ProcessShiprocketForwardWebhookAtomicInput {
+  awbCode: string;
+  event: 'in_transit' | 'out_for_delivery' | 'delivered' | 'rto';
+  location?: string;
+  eventTimestamp: string;
+  eventKey: string;
+  payloadHash: string;
+  trackingEvent: OrderTrackingStageDto;
+}
+
+export interface ProcessShiprocketForwardWebhookAtomicResult {
+  processed: boolean;
+  reason?: 'stale_or_duplicate' | 'delivery_otp_pending';
+  shipment: AdminShipmentRecord;
+  order: OrderRecord;
+}
 
 export interface AdminOrdersRepositoryPort {
   isConfigured(): boolean;
@@ -70,6 +87,9 @@ export interface AdminOrdersRepositoryPort {
   recordCourierWebhookEventIfNew?(
     input: CourierWebhookEventDedupeInput
   ): Promise<{ inserted: boolean }>;
+  processShiprocketForwardWebhookAtomic?(
+    input: ProcessShiprocketForwardWebhookAtomicInput
+  ): Promise<ProcessShiprocketForwardWebhookAtomicResult>;
 }
 
 function unconfiguredAdminOrdersError(): ServiceUnavailableError {
@@ -98,5 +118,6 @@ export function createUnconfiguredAdminOrdersRepository(): AdminOrdersRepository
     listRefundsByOrderId: fail,
     createRefundRecord: fail,
     recordCourierWebhookEventIfNew: fail,
+    processShiprocketForwardWebhookAtomic: fail,
   };
 }

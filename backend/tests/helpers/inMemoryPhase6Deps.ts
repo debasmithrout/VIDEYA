@@ -225,6 +225,8 @@ export function createInMemoryPhase6Harness(options: {
       Array.from(returnsById.values()).filter((r) => r.orderId === orderId),
     findByPickupAwb: async (awbCode) =>
       Array.from(returnsById.values()).find((r) => r.pickup?.awbCode === awbCode) ?? null,
+    findByRefundId: async (refundId) =>
+      Array.from(returnsById.values()).find((r) => r.refund?.refundId === refundId) ?? null,
     listAdminReturns: async (filter) => {
       let items = Array.from(returnsById.values());
       if (filter.status) items = items.filter((r) => r.status === filter.status);
@@ -392,12 +394,52 @@ export function createInMemoryPhase6Harness(options: {
     consumeChallengeAtomic: async (params) => {
       const c = otpChallenges.find((x) => x.id === params.challengeId);
       if (!c) throw new NotFoundError('Delivery OTP challenge not found');
-      if (c.status === 'consumed') return { consumed: false, challenge: c };
+      const order = phase4.ordersById.get(c.orderId);
+      if (!order) throw new NotFoundError('Order not found');
+      if (order.orderStatus !== 'shipped' && order.orderStatus !== 'out_for_delivery') {
+        throw new ConflictError(
+          'Order is not eligible for delivery OTP consumption.',
+          'ORDER_NOT_ELIGIBLE_FOR_DELIVERY_OTP'
+        );
+      }
+      if (c.status === 'consumed') {
+        return { consumed: false, challenge: c, order: structuredClone(order) };
+      }
+
       c.status = 'consumed';
       c.consumedAt = params.consumedAt;
       c.verifiedByActor = params.verifiedByActor;
       otpEvents.push({ id: `dotpe-${randomUUID().slice(0, 8)}`, ...params.event });
-      return { consumed: true, challenge: c };
+
+      order.orderStatus = 'delivered';
+      order.deliveryOtpStatus = 'delivery_completed';
+      order.deliveryOtpVerifiedAt = params.consumedAt;
+      if (order.paymentMethod === 'cod' && order.paymentStatus === 'pending') {
+        order.paymentStatus = 'paid';
+      }
+      if (params.trackingEvent) {
+        order.timeline = [
+          ...(order.timeline ?? []).filter((ev) => ev.key !== params.trackingEvent!.key),
+          params.trackingEvent,
+        ];
+      }
+      order.updatedAt = params.consumedAt;
+
+      for (let i = 0; i < phase5.allShipments.length; i += 1) {
+        const s = phase5.allShipments[i];
+        if (s && s.orderId === order.id && s.dispatchStatus !== 'cancelled') {
+          const updatedShipment = {
+            ...s,
+            deliveryStatus: 'delivered' as const,
+            verifiedDeliveryAt: params.consumedAt,
+            updatedAt: params.consumedAt,
+          };
+          phase5.allShipments[i] = updatedShipment;
+          phase5.shipmentsByOrderId.set(order.id, updatedShipment);
+        }
+      }
+
+      return { consumed: true, challenge: c, order: structuredClone(order) };
     },
   };
 
@@ -503,6 +545,22 @@ export function createInMemoryPhase6Harness(options: {
       rev.moderationHistory.push({ id: `rmh-${randomUUID().slice(0, 8)}`, ...params.historyEntry });
       rev.updatedAt = new Date().toISOString();
       return rev;
+    },
+    addReviewMedia: async (input) => {
+      const rev = reviewsById.get(input.reviewId);
+      if (!rev) throw new NotFoundError('Review not found');
+      const media = {
+        id: `rm-${randomUUID().slice(0, 8)}`,
+        publicId: input.publicId,
+        url: input.url,
+        alt: input.alt,
+        mimeType: input.mimeType,
+        sizeBytes: input.sizeBytes,
+        uploadedAt: input.uploadedAt,
+      };
+      rev.images.push(media);
+      rev.updatedAt = input.uploadedAt;
+      return media;
     },
   };
 

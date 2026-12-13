@@ -157,6 +157,31 @@ export async function catalogRoutes(
     }
   );
 
+  typedApp.get(
+    '/deals',
+    {
+      schema: {
+        tags: ['Catalog'],
+        summary: 'List published featured-deal products with filters, facets, and pagination',
+        querystring: CatalogListQuerySchema,
+        response: {
+          200: createSuccessEnvelopeSchema(CatalogListDataSchema),
+          400: ErrorEnvelopeSchema,
+          503: ErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.listProducts({
+        ...request.query,
+        collection: 'deals',
+      });
+      return reply
+        .code(200)
+        .send(buildSuccessEnvelope({ items: result.items, facets: result.facets }, result.meta));
+    }
+  );
+
   const registerCategoryHandler = (path: string) => {
     typedApp.get(
       path,

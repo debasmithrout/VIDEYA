@@ -545,6 +545,19 @@ export class SupabaseReturnRepository implements ReturnRepositoryPort {
     return this.findById(String((data as { return_id: string }).return_id));
   }
 
+  async findByRefundId(refundId: string): Promise<ReturnRequestRecord | null> {
+    const db = this.ensureClient();
+    const { data, error } = await db
+      .from('return_refunds')
+      .select('return_id')
+      .eq('refund_id', refundId.trim())
+      .maybeSingle();
+
+    if (error) throw new InternalServerError('Failed to look up return request by refund ID.');
+    if (!data) return null;
+    return this.findById(String((data as { return_id: string }).return_id));
+  }
+
   async listAdminReturns(filter: ReturnListFilter): Promise<{
     items: ReturnRequestRecord[];
     total: number;

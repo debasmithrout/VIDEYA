@@ -1,5 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ConflictError, InternalServerError } from '../../utils/errors.js';
+import {
+  ConflictError,
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnprocessableEntityError,
+} from '../../utils/errors.js';
 import type { OrderRecord } from '../orders/types.js';
 import type {
   CreatePaymentTransactionInput,
@@ -11,6 +17,8 @@ import type {
   PaymentTransactionStatus,
   ReconcileCashfreePaymentInput,
   ReconcileCashfreePaymentResult,
+  ReconcileOrderRefundSettlementInput,
+  ReconcileOrderRefundSettlementResult,
   WebhookEventDedupeInput,
 } from './types.js';
 
@@ -224,6 +232,69 @@ export class SupabasePaymentRepository implements PaymentRepositoryPort {
       order: raw.order,
       paymentTransaction: mappedTx,
       outboxEventQueued: Boolean(raw.outboxEventQueued),
+    };
+  }
+
+  public async reconcileOrderRefundSettlementAtomic(
+    input: ReconcileOrderRefundSettlementInput
+  ): Promise<ReconcileOrderRefundSettlementResult<OrderRecord>> {
+    const { data, error } = await this.client.rpc('reconcile_order_refund_settlement_atomic', {
+      p_refund_id: input.refundId,
+      p_gateway_order_ref: input.gatewayOrderRef,
+      p_cf_refund_id: input.cfRefundId,
+      p_cf_payment_id: input.cfPaymentId,
+      p_refund_status: input.refundStatus,
+      p_amount_paise: input.amountPaise,
+      p_settled_at: input.settledAtIst,
+      p_tracking_event: input.trackingEvent,
+    });
+
+    if (error) {
+      const msg = error.message ?? '';
+      if (/refund_not_found|order_not_found/i.test(msg)) {
+        throw new NotFoundError('Referenced order refund or parent order was not found.');
+      }
+      if (/refund_amount_mismatch/i.test(msg)) {
+        throw new UnprocessableEntityError(
+          'Cashfree refund settlement amount mismatches recorded refund.',
+          'PAYMENT_AMOUNT_MISMATCH'
+        );
+      }
+      if (/invalid_refund_settlement_state/i.test(msg)) {
+        throw new ConflictError(
+          'Refund settlement state transition is invalid for this order.',
+          'INVALID_RECONCILIATION_STATE'
+        );
+      }
+      if (/database_service_unconfigured/i.test(msg)) {
+        throw new ServiceUnavailableError(
+          'Supabase payment integration is not configured yet.',
+          'DATABASE_SERVICE_UNCONFIGURED'
+        );
+      }
+      throw new InternalServerError('Failed to reconcile Cashfree order refund atomically.');
+    }
+
+    if (!data || typeof data !== 'object') {
+      throw new InternalServerError('Order refund settlement RPC returned an empty payload.');
+    }
+
+    const raw = data as {
+      settled?: boolean;
+      replayed?: boolean;
+      refundStatus?: 'pending' | 'completed' | 'failed';
+      refund_status?: 'pending' | 'completed' | 'failed';
+      order: OrderRecord;
+    };
+
+    return {
+      settled: Boolean(raw.settled),
+      replayed: Boolean(raw.replayed),
+      refundStatus: (raw.refundStatus ?? raw.refund_status ?? 'completed') as
+        | 'pending'
+        | 'completed'
+        | 'failed',
+      order: raw.order,
     };
   }
 }

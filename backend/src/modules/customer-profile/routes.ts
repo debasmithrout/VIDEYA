@@ -9,6 +9,8 @@ import {
   ErrorEnvelopeSchema,
 } from '../../utils/response.js';
 import type { AuthModuleDependencies } from '../auth/ports.js';
+import type { CustomerAddressRepositoryPort } from '../customer-addresses/ports.js';
+import type { OrderRepositoryPort } from '../orders/ports.js';
 import { CustomerProfileService } from './service.js';
 import { UpdateCustomerProfileBodySchema } from './validators.js';
 
@@ -23,10 +25,46 @@ export const CustomerProfileDtoSchema = z.object({
   joinedAt: z.string(),
 });
 
+export const CustomerOverviewDtoSchema = z.object({
+  profile: CustomerProfileDtoSchema,
+  ordersSummary: z.object({
+    totalOrders: z.number().int().nonnegative(),
+    activeOrders: z.number().int().nonnegative(),
+    deliveredOrders: z.number().int().nonnegative(),
+    cancelledOrReturnedOrders: z.number().int().nonnegative(),
+  }),
+  recentOrders: z.array(
+    z.object({
+      id: z.string(),
+      orderNumber: z.string(),
+      orderStatus: z.string(),
+      paymentStatus: z.string(),
+      paymentMethod: z.string(),
+      finalPayableInr: z.number().int().nonnegative(),
+      itemsCount: z.number().int().nonnegative(),
+      createdAt: z.string(),
+    })
+  ),
+  savedAddressesCount: z.number().int().nonnegative(),
+  defaultAddress: z
+    .object({
+      id: z.string(),
+      fullName: z.string(),
+      city: z.string(),
+      state: z.string(),
+      pinCode: z.string(),
+      addressType: z.string(),
+      isDefault: z.boolean(),
+    })
+    .nullable(),
+});
+
 export interface CustomerProfileRoutesOptions {
   env: AppEnv;
   deps: AuthModuleDependencies;
   guards: AuthGuards;
+  orderRepo?: OrderRepositoryPort;
+  addressRepo?: CustomerAddressRepositoryPort;
 }
 
 /**
@@ -37,7 +75,33 @@ export async function customerProfileRoutes(
   options: CustomerProfileRoutesOptions
 ): Promise<void> {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
-  const service = new CustomerProfileService(options.env, options.deps);
+  const service = new CustomerProfileService(
+    options.env,
+    options.deps,
+    options.orderRepo,
+    options.addressRepo
+  );
+
+  typedApp.get(
+    '/customer/overview',
+    {
+      preHandler: [options.guards.requireCustomerAuth],
+      schema: {
+        tags: ['Customer Profile'],
+        summary: 'Retrieve customer account overview with order and address summaries',
+        response: {
+          200: createSuccessEnvelopeSchema(CustomerOverviewDtoSchema),
+          401: ErrorEnvelopeSchema,
+          423: ErrorEnvelopeSchema,
+          503: ErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const data = await service.getOverview(request.customerAuth!.customer);
+      return reply.code(200).send(buildSuccessEnvelope(data));
+    }
+  );
 
   typedApp.get(
     '/customer/profile',

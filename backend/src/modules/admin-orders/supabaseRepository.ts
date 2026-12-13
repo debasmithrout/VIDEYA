@@ -8,7 +8,11 @@ import {
 } from '../../utils/errors.js';
 import { parseIstDateStartUtcMs } from '../../utils/ist.js';
 import type { OrderRecord } from '../orders/types.js';
-import type { AdminOrdersRepositoryPort } from './ports.js';
+import type {
+  AdminOrdersRepositoryPort,
+  ProcessShiprocketForwardWebhookAtomicInput,
+  ProcessShiprocketForwardWebhookAtomicResult,
+} from './ports.js';
 import type {
   AdminOrderFilter,
   AdminOrderRefundRecord,
@@ -445,5 +449,56 @@ export class SupabaseAdminOrdersRepository implements AdminOrdersRepositoryPort 
     }
 
     return { inserted: true };
+  }
+
+  async processShiprocketForwardWebhookAtomic(
+    input: ProcessShiprocketForwardWebhookAtomicInput
+  ): Promise<ProcessShiprocketForwardWebhookAtomicResult> {
+    const db = this.ensureClient();
+    const { data, error } = await db.rpc('process_shiprocket_forward_webhook_atomic', {
+      p_awb_code: input.awbCode,
+      p_event: input.event,
+      p_location: input.location ?? null,
+      p_event_timestamp: input.eventTimestamp,
+      p_event_key: input.eventKey,
+      p_payload_hash: input.payloadHash,
+      p_tracking_event: input.trackingEvent,
+    });
+
+    if (error) {
+      const msg = error.message ?? '';
+      if (/shipment_not_found|order_not_found/i.test(msg)) {
+        throw new NotFoundError(`Shipment or order for AWB "${input.awbCode}" was not found.`);
+      }
+      if (/invalid_order_transition/i.test(msg)) {
+        throw new ConflictError(
+          `Order state transition is invalid for Shiprocket event "${input.event}".`,
+          'INVALID_ORDER_TRANSITION'
+        );
+      }
+      throw new InternalServerError('Failed to process Shiprocket forward webhook atomically.');
+    }
+
+    if (!data || typeof data !== 'object') {
+      throw new InternalServerError('process_shiprocket_forward_webhook_atomic returned an empty payload.');
+    }
+
+    const raw = data as {
+      processed?: boolean;
+      reason?: 'stale_or_duplicate' | 'delivery_otp_pending';
+      shipment: Record<string, unknown>;
+      order: OrderRecord;
+    };
+
+    const rawShipment = raw.shipment;
+    const shipment: AdminShipmentRecord =
+      'awb_code' in rawShipment ? mapShipmentRow(rawShipment) : (rawShipment as unknown as AdminShipmentRecord);
+
+    return {
+      processed: Boolean(raw.processed),
+      ...(raw.reason ? { reason: raw.reason } : {}),
+      shipment,
+      order: raw.order,
+    };
   }
 }

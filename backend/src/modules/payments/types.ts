@@ -122,3 +122,35 @@ export interface ReconcileCashfreePaymentResult<TOrder = unknown> {
   paymentTransaction: PaymentTransactionRecord | null;
   outboxEventQueued: boolean;
 }
+
+export interface ReconcileOrderRefundSettlementInput {
+  refundId: string;
+  gatewayOrderRef: string;
+  cfRefundId: string | null;
+  cfPaymentId: string | null;
+  refundStatus: 'SUCCESS' | 'FAILED' | 'CANCELLED';
+  amountPaise: number;
+  settledAtIst: string;
+  trackingEvent: {
+    key:
+      | 'order_placed'
+      | 'payment_confirmed'
+      | 'processing'
+      | 'packed'
+      | 'shipped'
+      | 'out_for_delivery'
+      | 'delivered';
+    label: string;
+    status: 'completed' | 'current' | 'upcoming';
+    timestamp: string;
+    description: string;
+    locationOrHub?: string | null;
+  } | null;
+}
+
+export interface ReconcileOrderRefundSettlementResult<TOrder = unknown> {
+  settled: boolean;
+  replayed: boolean;
+  refundStatus: 'pending' | 'completed' | 'failed';
+  order: TOrder;
+}

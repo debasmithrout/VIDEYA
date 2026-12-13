@@ -8,7 +8,7 @@ import {
 } from '../../utils/errors.js';
 import type { AdminRole } from '../auth/types.js';
 import type { GarmentCategory, GarmentSize } from '../catalog/types.js';
-import type { CreateReviewInput, ReviewsRepositoryPort } from './ports.js';
+import type { AddReviewMediaInput, CreateReviewInput, ReviewsRepositoryPort } from './ports.js';
 import type {
   AdminReviewModerationStatus,
   CustomerReviewModerationStatus,
@@ -28,7 +28,7 @@ const REVIEW_ADMIN_COLUMNS =
 const REVIEW_PUBLIC_SAFE_COLUMNS =
   'id, product_id, product_slug, product_title, product_image_public_id, customer_display_name, purchased_size, purchased_color, rating, fabric_rating, quality_rating, fitting, title, comment, verified_purchase, moderation_status, admin_status, helpful_count, created_at, updated_at';
 
-const REVIEW_MEDIA_COLUMNS = 'id, review_id, url, alt, mime_type, uploaded_at';
+const REVIEW_MEDIA_COLUMNS = 'id, review_id, public_id, url, alt, mime_type, size_bytes, uploaded_at';
 
 const REVIEW_REPORT_COLUMNS =
   'id, review_id, category, reason_detail, reported_by_ref, reported_at, status, dismiss_reason';
@@ -55,9 +55,17 @@ function isUniqueViolation(error: { code?: string; message?: string } | null | u
 function mapMediaRow(row: Record<string, unknown>): ReviewMediaItem {
   return {
     id: String(row.id),
+    ...(row.public_id ?? row.publicId
+      ? { publicId: String(row.public_id ?? row.publicId) }
+      : {}),
     url: String(row.url),
     alt: String(row.alt ?? ''),
     mimeType: String(row.mime_type ?? row.mimeType ?? 'image/jpeg'),
+    ...(row.size_bytes !== undefined && row.size_bytes !== null
+      ? { sizeBytes: Number(row.size_bytes) }
+      : row.sizeBytes !== undefined && row.sizeBytes !== null
+        ? { sizeBytes: Number(row.sizeBytes) }
+        : {}),
     uploadedAt: String(row.uploaded_at ?? row.uploadedAt ?? ''),
   };
 }
@@ -405,6 +413,29 @@ export class SupabaseReviewsRepository implements ReviewsRepositoryPort {
     if (!data) return null;
     const [hydrated] = await this.hydrateReviews(db, [data as Record<string, unknown>]);
     return hydrated ?? null;
+  }
+
+  async addReviewMedia(input: AddReviewMediaInput): Promise<ReviewMediaItem> {
+    const db = this.ensureClient();
+    const { data, error } = await db
+      .from('review_media')
+      .insert({
+        review_id: input.reviewId,
+        public_id: input.publicId,
+        url: input.url,
+        alt: input.alt,
+        mime_type: input.mimeType,
+        size_bytes: input.sizeBytes,
+        uploaded_at: input.uploadedAt,
+      })
+      .select(REVIEW_MEDIA_COLUMNS)
+      .single();
+
+    if (error || !data) {
+      throw new InternalServerError('Failed to persist review media attachment.');
+    }
+
+    return mapMediaRow(data as Record<string, unknown>);
   }
 
   async findReviewIdsByOrderItemIds(

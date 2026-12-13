@@ -293,7 +293,7 @@ describe('Phase 5 Stage 7: Security Audit Regression Suite', () => {
       estimatedDeliveryText: '3 days',
       trackingNumber: null,
       courierName: null,
-      deliveryOtpStatus: 'verification_pending',
+      deliveryOtpStatus: 'otp_verified',
       deliveryOtpVerifiedAt: null,
       invoiceNumber: 'INV-WH-01',
       invoiceIssuedAt: new Date().toISOString(),

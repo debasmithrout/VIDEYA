@@ -209,6 +209,13 @@ export class AdminCollectionsService {
     return items;
   }
 
+  async listUpcomingDrops(): Promise<DropScheduleRecord[]> {
+    const items = await this.repo.listDrops(false);
+    return items
+      .filter((d) => d.published && d.phase === 'upcoming')
+      .sort((a, b) => Date.parse(a.launchDateIst) - Date.parse(b.launchDateIst));
+  }
+
   async getDropById(id: string): Promise<DropScheduleRecord> {
     const drop = await this.repo.findDropById(id);
     if (!drop) throw new NotFoundError(`Drop "${id}" was not found.`);

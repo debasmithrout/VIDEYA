@@ -431,6 +431,8 @@ export async function registerApiRoutes(
         env,
         deps: authDeps,
         guards: authGuards,
+        orderRepo: phase4Deps.orderRepo,
+        addressRepo: phase3Deps.addressRepo,
       });
       await v1App.register(catalogRoutes, {
         catalogRepo: phase3Deps.catalogRepo,
@@ -468,6 +470,7 @@ export async function registerApiRoutes(
         orderRepo: phase4Deps.orderRepo,
         paymentRepo: phase4Deps.paymentRepo,
         paymentProvider: phase4Deps.paymentProvider,
+        returnRepo: phase6Deps.returnRepo,
         guards: authGuards,
       });
       await v1App.register(adminDashboardRoutes, {

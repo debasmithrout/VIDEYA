@@ -2,6 +2,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ServiceUnavailableError,
   ValidationError,
 } from '../../utils/errors.js';
 import { recordAdminMutationLog } from '../../utils/adminAudit.js';
@@ -648,13 +649,148 @@ export class ReviewsService {
     for (let i = 0; i < files.length; i++) {
       uploads.push(
         await this.mediaProvider.createUploadSignature({
-          folder: 'products',
+          folder: 'reviews',
           publicIdPrefix: `review-${reviewId.slice(0, 8)}-${i + 1}`,
           resourceType: 'image',
         })
       );
     }
     return uploads;
+  }
+
+  async signReviewMedia(
+    customerId: string,
+    input: {
+      reviewId: string;
+      filename?: string;
+      mimeType: string;
+      sizeBytes: number;
+    }
+  ): Promise<MediaUploadSignatureResult> {
+    const review = await this.reviewRepo.findById(input.reviewId);
+    if (!review || review.customerId !== customerId || review.withdrawnAt) {
+      throw new NotFoundError(`Review "${input.reviewId}" was not found.`);
+    }
+
+    if (review.images.length >= MAX_REVIEW_IMAGES) {
+      throw new ValidationError(`Up to ${MAX_REVIEW_IMAGES} images allowed per review.`);
+    }
+
+    if (!ALLOWED_REVIEW_IMAGE_MIMES.has(input.mimeType)) {
+      throw new ValidationError(`Unsupported MIME type "${input.mimeType}". Allowed: JPG, PNG, WebP.`);
+    }
+
+    if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0 || input.sizeBytes > MAX_REVIEW_IMAGE_BYTES) {
+      throw new ValidationError('Review image exceeds maximum 5 MB size limit.');
+    }
+
+    return this.mediaProvider.createUploadSignature({
+      folder: 'reviews',
+      publicIdPrefix: `review-${input.reviewId.slice(0, 8)}-${review.images.length + 1}`,
+      resourceType: 'image',
+    });
+  }
+
+  async confirmReviewMedia(
+    customerId: string,
+    input: {
+      reviewId: string;
+      publicId: string;
+      secureUrl: string;
+      mimeType: string;
+      sizeBytes: number;
+      alt?: string;
+    }
+  ): Promise<{
+    media: {
+      id: string;
+      publicId: string;
+      url: string;
+      alt: string;
+      mimeType: string;
+      sizeBytes: number;
+      uploadedAt: string;
+    };
+    imagesCount: number;
+  }> {
+    const review = await this.reviewRepo.findById(input.reviewId);
+    if (!review || review.customerId !== customerId || review.withdrawnAt) {
+      throw new NotFoundError(`Review "${input.reviewId}" was not found.`);
+    }
+
+    if (review.images.length >= MAX_REVIEW_IMAGES) {
+      throw new ValidationError(`Up to ${MAX_REVIEW_IMAGES} images allowed per review.`);
+    }
+
+    if (!ALLOWED_REVIEW_IMAGE_MIMES.has(input.mimeType)) {
+      throw new ValidationError(`Unsupported MIME type "${input.mimeType}". Allowed: JPG, PNG, WebP.`);
+    }
+
+    if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0 || input.sizeBytes > MAX_REVIEW_IMAGE_BYTES) {
+      throw new ValidationError('Review image exceeds maximum 5 MB size limit.');
+    }
+
+    const publicId = input.publicId.trim();
+    if (!publicId.startsWith('videya/reviews/') || publicId.includes('..') || /\s/.test(publicId)) {
+      throw new ValidationError('Invalid Cloudinary publicId prefix; expected videya/reviews/...');
+    }
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(input.secureUrl);
+    } catch {
+      throw new ValidationError('Invalid Cloudinary secureUrl.');
+    }
+
+    if (
+      parsedUrl.protocol !== 'https:' ||
+      parsedUrl.hostname !== 'res.cloudinary.com' ||
+      !parsedUrl.pathname.includes('/videya/reviews/')
+    ) {
+      throw new ValidationError('secureUrl must be a valid https://res.cloudinary.com/.../videya/reviews/... asset URL.');
+    }
+
+    const mediaProviderWithCloud = this.mediaProvider as MediaStorageProviderPort & {
+      getCloudName?: () => string | undefined;
+    };
+    const configuredCloudName = mediaProviderWithCloud.getCloudName?.();
+    if (configuredCloudName && !parsedUrl.pathname.startsWith(`/${configuredCloudName}/`)) {
+      throw new ValidationError('secureUrl cloudName does not match configured Cloudinary account.');
+    }
+
+    const safeAlt = assertSafeReviewText(input.alt ?? `${review.productTitle} review photo`, 'alt');
+    if (!this.reviewRepo.addReviewMedia) {
+      throw new ServiceUnavailableError(
+        'Review media persistence repository is not configured.',
+        'DATABASE_SERVICE_UNCONFIGURED'
+      );
+    }
+
+    const uploadedAt = toIstIsoTimestamp();
+    const persisted = await this.reviewRepo.addReviewMedia({
+      reviewId: review.id,
+      publicId,
+      url: input.secureUrl,
+      alt: safeAlt,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      uploadedAt,
+    });
+
+    const refreshed = await this.reviewRepo.findById(review.id);
+
+    return {
+      media: {
+        id: persisted.id,
+        publicId: persisted.publicId ?? publicId,
+        url: persisted.url,
+        alt: persisted.alt,
+        mimeType: persisted.mimeType,
+        sizeBytes: persisted.sizeBytes ?? input.sizeBytes,
+        uploadedAt: persisted.uploadedAt,
+      },
+      imagesCount: refreshed?.images.length ?? review.images.length + 1,
+    };
   }
 
   // ---- Admin Review Moderation & Insights ----

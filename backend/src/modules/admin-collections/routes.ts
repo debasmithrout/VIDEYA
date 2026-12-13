@@ -217,4 +217,9 @@ export async function adminCollectionsRoutes(
     const items = await service.listDrops(false);
     return sendSuccess(reply, { items });
   });
+
+  app.get('/drops/upcoming', async (_request, reply) => {
+    const items = await service.listUpcomingDrops();
+    return sendSuccess(reply, { items });
+  });
 }

@@ -33,11 +33,14 @@ import type {
   PaymentTransactionRecord,
   ReconcileCashfreePaymentInput,
   ReconcileCashfreePaymentResult,
+  ReconcileOrderRefundSettlementInput,
+  ReconcileOrderRefundSettlementResult,
   WebhookEventDedupeInput,
 } from '../../src/modules/payments/types.js';
+import type { AdminOrderRefundRecord } from '../../src/modules/admin-orders/types.js';
 import type { ShippingProviderPort } from '../../src/modules/shipping/ports.js';
 import type { Phase4Dependencies } from '../../src/routes/index.js';
-import { ConflictError, UnprocessableEntityError } from '../../src/utils/errors.js';
+import { ConflictError, NotFoundError, UnprocessableEntityError } from '../../src/utils/errors.js';
 import type { InMemoryPhase3Harness } from './inMemoryPhase3Deps.js';
 
 export type CouponRedemptionStatus = 'reserved' | 'committed' | 'released';
@@ -74,6 +77,7 @@ export interface InMemoryPhase4Harness {
   orderItemCostSnapshotsByItemId: Map<string, InMemoryOrderItemCostSnapshot>;
   outboxEventsById: Map<string, OutboxEventRecord>;
   outboxReceiptsByKey: Map<string, OutboxConsumerReceiptRecord>;
+  allOrderRefunds: AdminOrderRefundRecord[];
   sellerTaxConfig: SellerTaxConfig | null;
   stockReleaseCountByOrderId: Map<string, number>;
   couponReleaseCountByOrderId: Map<string, number>;
@@ -106,6 +110,7 @@ export function createInMemoryPhase4Harness(
   const orderItemCostSnapshotsByItemId = new Map<string, InMemoryOrderItemCostSnapshot>();
   const outboxEventsById = new Map<string, OutboxEventRecord>();
   const outboxReceiptsByKey = new Map<string, OutboxConsumerReceiptRecord>();
+  const allOrderRefunds: AdminOrderRefundRecord[] = [];
   const stockReleaseCountByOrderId = new Map<string, number>();
   const couponReleaseCountByOrderId = new Map<string, number>();
   const orderLocks = new Map<string, Promise<void>>();
@@ -1049,6 +1054,73 @@ export function createInMemoryPhase4Harness(
           outboxEventQueued: queued,
         };
       }),
+    reconcileOrderRefundSettlementAtomic: async (
+      input: ReconcileOrderRefundSettlementInput
+    ): Promise<ReconcileOrderRefundSettlementResult<OrderRecord>> => {
+      const refund = allOrderRefunds.find((r) => r.refundId === input.refundId);
+      if (!refund) {
+        throw new NotFoundError(`Referenced order refund "${input.refundId}" was not found.`);
+      }
+
+      return withOrderLock(refund.orderId, async () => {
+        const order = ordersById.get(refund.orderId);
+        if (!order || order.gatewayOrderRef !== input.gatewayOrderRef) {
+          throw new NotFoundError('Referenced gateway order for refund settlement was not found.');
+        }
+
+        if (refund.amountPaise !== input.amountPaise) {
+          throw new UnprocessableEntityError(
+            `Cashfree refund amount ${input.amountPaise} paise mismatches recorded ${refund.amountPaise} paise.`,
+            'PAYMENT_AMOUNT_MISMATCH'
+          );
+        }
+
+        if (refund.status === 'completed') {
+          return {
+            settled: false,
+            replayed: true,
+            refundStatus: 'completed',
+            order: structuredClone(order),
+          };
+        }
+
+        if (input.refundStatus === 'SUCCESS') {
+          refund.status = 'completed';
+          if (input.cfRefundId) {
+            refund.cfRefundId = input.cfRefundId;
+          }
+          order.paymentStatus = 'refunded';
+          const latestTx = Array.from(paymentTxById.values()).find((t) => t.orderId === order.id);
+          if (latestTx) {
+            latestTx.status = 'refunded';
+            latestTx.updatedAt = input.settledAtIst;
+          }
+        } else {
+          refund.status = 'failed';
+          if (input.cfRefundId) {
+            refund.cfRefundId = input.cfRefundId;
+          }
+          if (order.paymentStatus === 'refund_initiated' || order.paymentStatus === 'paid') {
+            order.paymentStatus = 'refund_required';
+          }
+        }
+
+        if (input.trackingEvent) {
+          order.timeline = [
+            ...(order.timeline ?? []).filter((ev) => ev.key !== input.trackingEvent!.key),
+            input.trackingEvent,
+          ];
+        }
+        order.updatedAt = input.settledAtIst;
+
+        return {
+          settled: true,
+          replayed: false,
+          refundStatus: refund.status,
+          order: structuredClone(order),
+        };
+      });
+    },
   };
 
   const paymentProvider: PaymentProviderPort = {
@@ -1193,6 +1265,20 @@ export function createInMemoryPhase4Harness(
       }
       return { status: ev.status, attempts: ev.attempts };
     },
+    deferEvent: async ({ eventId, leaseToken, nextAvailableAtIso, nowIso }) => {
+      const ev = outboxEventsById.get(eventId);
+      if (!ev || ev.status !== 'processing' || ev.leaseToken !== leaseToken) {
+        return false;
+      }
+      const now = nowIso ?? new Date().toISOString();
+      ev.status = 'pending';
+      ev.leaseToken = null;
+      ev.lockedUntil = null;
+      ev.availableAt = nextAvailableAtIso;
+      ev.attempts = Math.max(0, ev.attempts - 1);
+      ev.updatedAt = now;
+      return true;
+    },
     hasConsumerReceipt: async (consumerName, dedupKey) =>
       outboxReceiptsByKey.has(`${consumerName}::${dedupKey}`),
     recordConsumerReceipt: async ({ consumerName, dedupKey, eventId, providerRef, processedAtIso }) => {
@@ -1263,6 +1349,7 @@ export function createInMemoryPhase4Harness(
     orderItemCostSnapshotsByItemId,
     outboxEventsById,
     outboxReceiptsByKey,
+    allOrderRefunds,
     sellerTaxConfig,
     stockReleaseCountByOrderId,
     couponReleaseCountByOrderId,

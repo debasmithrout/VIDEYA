@@ -158,9 +158,12 @@ function dbUnavailable(): ServiceUnavailableError {
 /**
  * Signed upload parameter provider backed by `CLOUDINARY_*` server credentials.
  */
-export function createEnvCloudinarySignatureProvider(env: AppEnv): MediaStorageProviderPort {
+export function createEnvCloudinarySignatureProvider(
+  env: AppEnv
+): MediaStorageProviderPort & { getCloudName?: () => string | undefined } {
   return {
     isConfigured: () => env.cloudinary.configured,
+    getCloudName: () => env.cloudinary.cloudName,
     createUploadSignature: async (
       input: MediaUploadSignatureInput
     ): Promise<MediaUploadSignatureResult> => {

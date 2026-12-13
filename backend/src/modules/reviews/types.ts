@@ -29,9 +29,11 @@ export type ReviewModerationActionType =
 
 export interface ReviewMediaItem {
   id: string;
+  publicId?: string;
   url: string;
   alt: string;
   mimeType: string;
+  sizeBytes?: number;
   uploadedAt: string;
 }
 

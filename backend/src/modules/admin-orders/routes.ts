@@ -297,6 +297,7 @@ export async function adminOrdersRoutes(
 
       return sendSuccess(reply, {
         processed: result.processed,
+        ...(result.reason ? { reason: result.reason } : {}),
         awbCode: result.shipment.awbCode,
         deliveryStatus: result.shipment.deliveryStatus,
         orderStatus: result.order.orderStatus,

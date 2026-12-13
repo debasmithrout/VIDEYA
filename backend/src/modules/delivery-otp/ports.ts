@@ -1,4 +1,5 @@
 import { ServiceUnavailableError } from '../../utils/errors.js';
+import type { OrderRecord, OrderTrackingStageDto } from '../orders/types.js';
 import type {
   DeliveryOtpChallengeRecord,
   DeliveryOtpChallengeStatus,
@@ -33,7 +34,8 @@ export interface DeliveryOtpRepositoryPort {
     consumedAt: string;
     verifiedByActor: string;
     event: Omit<DeliveryVerificationEventRecord, 'id'>;
-  }): Promise<{ consumed: boolean; challenge: DeliveryOtpChallengeRecord }>;
+    trackingEvent?: OrderTrackingStageDto;
+  }): Promise<{ consumed: boolean; challenge: DeliveryOtpChallengeRecord; order?: OrderRecord }>;
 }
 
 function dbUnavailable(): ServiceUnavailableError {

@@ -20,6 +20,12 @@ export interface OutboxRepositoryPort {
     nextAvailableAtIso: string;
     nowIso?: string;
   }): Promise<{ status: OutboxEventStatus; attempts: number }>;
+  deferEvent?(params: {
+    eventId: string;
+    leaseToken: string;
+    nextAvailableAtIso: string;
+    nowIso?: string;
+  }): Promise<boolean>;
   hasConsumerReceipt(consumerName: string, dedupKey: string): Promise<boolean>;
   recordConsumerReceipt(params: {
     consumerName: string;
@@ -46,6 +52,7 @@ export function createUnconfiguredOutboxRepository(): OutboxRepositoryPort {
     claimEvents: fail,
     completeEvent: fail,
     failEvent: fail,
+    deferEvent: fail,
     hasConsumerReceipt: fail,
     recordConsumerReceipt: fail,
   };

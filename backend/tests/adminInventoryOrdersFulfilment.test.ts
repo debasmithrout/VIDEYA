@@ -286,12 +286,30 @@ describe('Phase 5: Inventory Append-Only Movements, Admin Orders, Fulfilment & S
     });
     expect(badWebhook.statusCode).toBe(401);
 
-    // Verified Shiprocket delivery webhook marks order delivered
-    const goodWebhook = await app.inject({
+    // Shiprocket delivery webhook blocked while Delivery OTP verification is still pending
+    const blockedDeliver = await app.inject({
       method: 'POST',
       url: '/api/v1/webhooks/shiprocket',
       headers: { 'x-api-key': 'sr-webhook-secret-token' },
       payload: { awbCode, event: 'delivered', location: 'New Delhi Hub' },
+    });
+    expect(blockedDeliver.statusCode).toBe(200);
+    expect(blockedDeliver.json().data.processed).toBe(false);
+    expect(blockedDeliver.json().data.reason).toBe('delivery_otp_pending');
+    expect(blockedDeliver.json().data.orderStatus).toBe('shipped');
+
+    // Verified Shiprocket delivery webhook marks order delivered once OTP is verified
+    phase4.ordersById.get('ord-ship-01')!.deliveryOtpStatus = 'otp_verified';
+    const goodWebhook = await app.inject({
+      method: 'POST',
+      url: '/api/v1/webhooks/shiprocket',
+      headers: { 'x-api-key': 'sr-webhook-secret-token' },
+      payload: {
+        awbCode,
+        event: 'delivered',
+        location: 'New Delhi Hub',
+        occurredAt: '2026-12-10T16:30:00+05:30',
+      },
     });
     expect(goodWebhook.statusCode).toBe(200);
     expect(goodWebhook.json().data.processed).toBe(true);
