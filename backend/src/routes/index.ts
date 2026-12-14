@@ -1,6 +1,11 @@
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { AppEnv } from '../config/env.js';
 import { createSupabaseClients } from '../config/supabase.js';
+import {
+  loadMediaStorageProvider,
+  loadNotificationDispatcher,
+  loadShiprocketShippingProvider,
+} from '../integrations/providerLoader.js';
 import { createAuthGuards } from '../middleware/auth.js';
 import { createCsrfGuard } from '../middleware/csrf.js';
 import { adminAuthRoutes } from '../modules/admin-auth/routes.js';
@@ -344,11 +349,33 @@ export async function registerApiRoutes(
   options: ApiRoutesOptions = {}
 ): Promise<void> {
   const csrfGuard = createCsrfGuard(env);
-  const authDeps = resolveAuthDependencies(env, options.authDependencies);
+  const baseAuthDeps = resolveAuthDependencies(env, options.authDependencies);
+  const notifications =
+    options.authDependencies?.notifications ??
+    (await loadNotificationDispatcher(env, {
+      customers: baseAuthDeps.customers,
+      logger: app.log,
+    }));
+  const authDeps: AuthModuleDependencies = {
+    ...baseAuthDeps,
+    notifications,
+  };
   const authGuards = createAuthGuards(env, authDeps);
   const phase3Deps = resolvePhase3Dependencies(env, options.phase3Dependencies);
-  const phase4Deps = resolvePhase4Dependencies(env, options.phase4Dependencies);
-  const phase5Deps = resolvePhase5Dependencies(env, options.phase5Dependencies);
+  const shippingProvider =
+    options.phase4Dependencies?.shippingProvider ??
+    (await loadShiprocketShippingProvider(env, { logger: app.log }));
+  const phase4Deps = resolvePhase4Dependencies(env, {
+    ...options.phase4Dependencies,
+    shippingProvider,
+  });
+  const mediaProvider =
+    options.phase5Dependencies?.mediaProvider ??
+    (await loadMediaStorageProvider(env, { logger: app.log }));
+  const phase5Deps = resolvePhase5Dependencies(env, {
+    ...options.phase5Dependencies,
+    mediaProvider,
+  });
   const phase6Deps = resolvePhase6Dependencies(env, options.phase6Dependencies);
 
   const adminCatalogService = new AdminCatalogService(
@@ -523,10 +550,10 @@ export async function registerApiRoutes(
  * Instantiates Phase 4 background workers (60-second online expiry sweeper & OutboxRelayWorker).
  * Explicitly disabled when `NODE_ENV === 'test'` or Supabase is not configured.
  */
-export function createPhase4BackgroundRunners(
+export async function createPhase4BackgroundRunners(
   env: AppEnv,
   logger?: FastifyBaseLogger
-): { start(): void; stop(): void } {
+): Promise<{ start(): void; stop(): void }> {
   if (env.nodeEnv === 'test' || !env.supabase.configured) {
     return {
       start: () => undefined,
@@ -535,11 +562,15 @@ export function createPhase4BackgroundRunners(
   }
 
   const authDeps = resolveAuthDependencies(env);
+  const notifications = await loadNotificationDispatcher(env, {
+    customers: authDeps.customers,
+    logger,
+  });
   const phase4Deps = resolvePhase4Dependencies(env);
   const orderService = new OrderService(phase4Deps.orderRepo);
   const outboxWorker = new OutboxRelayWorker({
     outboxRepo: phase4Deps.outboxRepo ?? createUnconfiguredOutboxRepository(),
-    notifications: authDeps.notifications,
+    notifications,
     logger,
   });
 

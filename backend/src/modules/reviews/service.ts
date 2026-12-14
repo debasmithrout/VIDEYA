@@ -750,12 +750,39 @@ export class ReviewsService {
       throw new ValidationError('secureUrl must be a valid https://res.cloudinary.com/.../videya/reviews/... asset URL.');
     }
 
-    const mediaProviderWithCloud = this.mediaProvider as MediaStorageProviderPort & {
+    const mediaProviderExt = this.mediaProvider as MediaStorageProviderPort & {
       getCloudName?: () => string | undefined;
+      verifyReviewMediaAsset?: (verifyInput: {
+        publicId: string;
+        secureUrl?: string;
+        existingReviewImagesCount?: number;
+      }) => Promise<{
+        publicId: string;
+        secureUrl: string;
+        mimeType: string;
+        sizeBytes: number;
+      }>;
     };
-    const configuredCloudName = mediaProviderWithCloud.getCloudName?.();
+    const configuredCloudName = mediaProviderExt.getCloudName?.();
     if (configuredCloudName && !parsedUrl.pathname.startsWith(`/${configuredCloudName}/`)) {
       throw new ValidationError('secureUrl cloudName does not match configured Cloudinary account.');
+    }
+
+    let verifiedPublicId = publicId;
+    let verifiedSecureUrl = input.secureUrl;
+    let verifiedMimeType = input.mimeType;
+    let verifiedSizeBytes = input.sizeBytes;
+
+    if (typeof mediaProviderExt.verifyReviewMediaAsset === 'function') {
+      const verified = await mediaProviderExt.verifyReviewMediaAsset({
+        publicId,
+        secureUrl: input.secureUrl,
+        existingReviewImagesCount: review.images.length,
+      });
+      verifiedPublicId = verified.publicId;
+      verifiedSecureUrl = verified.secureUrl;
+      verifiedMimeType = verified.mimeType;
+      verifiedSizeBytes = verified.sizeBytes;
     }
 
     const safeAlt = assertSafeReviewText(input.alt ?? `${review.productTitle} review photo`, 'alt');
@@ -769,11 +796,11 @@ export class ReviewsService {
     const uploadedAt = toIstIsoTimestamp();
     const persisted = await this.reviewRepo.addReviewMedia({
       reviewId: review.id,
-      publicId,
-      url: input.secureUrl,
+      publicId: verifiedPublicId,
+      url: verifiedSecureUrl,
       alt: safeAlt,
-      mimeType: input.mimeType,
-      sizeBytes: input.sizeBytes,
+      mimeType: verifiedMimeType,
+      sizeBytes: verifiedSizeBytes,
       uploadedAt,
     });
 
@@ -782,11 +809,11 @@ export class ReviewsService {
     return {
       media: {
         id: persisted.id,
-        publicId: persisted.publicId ?? publicId,
+        publicId: persisted.publicId ?? verifiedPublicId,
         url: persisted.url,
         alt: persisted.alt,
         mimeType: persisted.mimeType,
-        sizeBytes: persisted.sizeBytes ?? input.sizeBytes,
+        sizeBytes: persisted.sizeBytes ?? verifiedSizeBytes,
         uploadedAt: persisted.uploadedAt,
       },
       imagesCount: refreshed?.images.length ?? review.images.length + 1,

@@ -5,7 +5,7 @@ import { createPhase4BackgroundRunners } from './routes/index.js';
 async function startServer(): Promise<void> {
   const env = loadEnv();
   const app = await buildApp({ env });
-  const backgroundRunners = createPhase4BackgroundRunners(env, app.log);
+  const backgroundRunners = await createPhase4BackgroundRunners(env, app.log);
   app.addHook('onClose', async () => {
     backgroundRunners.stop();
   });

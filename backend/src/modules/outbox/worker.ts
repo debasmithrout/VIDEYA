@@ -160,12 +160,14 @@ export class OutboxRelayWorker {
     try {
       dispatchResult = await this.dispatchToHandler(event);
     } catch (err) {
+      const errorCode =
+        err instanceof ServiceUnavailableError
+          ? err.code
+          : typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string'
+            ? err.code
+            : undefined;
       // Non-configured notifications provider: NEVER consume retry budget or dead-letter.
-      if (
-        err instanceof ServiceUnavailableError &&
-        err.code === 'NOTIFICATION_SERVICE_UNCONFIGURED' &&
-        this.options.outboxRepo.deferEvent
-      ) {
+      if (errorCode === 'NOTIFICATION_SERVICE_UNCONFIGURED' && this.options.outboxRepo.deferEvent) {
         const nextDeferIso = new Date(Date.parse(nowIso) + this.pollIntervalMs).toISOString();
         await this.options.outboxRepo.deferEvent({
           eventId: event.id,

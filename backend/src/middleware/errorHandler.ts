@@ -98,6 +98,32 @@ export function registerErrorHandlers(app: FastifyInstance, env: AppEnv): void {
       );
     }
 
+    if (
+      isRecord(error) &&
+      error.isOperational === true &&
+      typeof error.statusCode === 'number' &&
+      typeof error.code === 'string'
+    ) {
+      const opStatus = error.statusCode;
+      const opCode = error.code;
+      if (opStatus >= 500) {
+        request.log.error({ err: error, requestId: request.id }, error.message);
+      } else {
+        request.log.warn({ requestId: request.id, code: opCode, statusCode: opStatus }, error.message);
+      }
+      const safeMessage =
+        env.nodeEnv === 'production' && opStatus >= 500
+          ? 'An unexpected server error occurred.'
+          : error.message;
+      const opDetails =
+        env.nodeEnv === 'production' && opStatus >= 500
+          ? null
+          : isRecord(error.details) || Array.isArray(error.details)
+            ? error.details
+            : null;
+      return sendError(reply, opStatus, opCode, safeMessage, opDetails);
+    }
+
     const fastifyErr = error as FastifyError;
     const statusCode = typeof fastifyErr.statusCode === 'number' ? fastifyErr.statusCode : 500;
 

@@ -147,4 +147,66 @@ describe('Environment validation (parseEnv)', () => {
     expect(configured.cashfree.webhookSecret).toBe('cf_secret_live_1');
     expect(configured.cashfree.env).toBe('PRODUCTION');
   });
+
+  it('validates Shiprocket, Cloudinary, and Resend/MSG91 integration env overrides cleanly', () => {
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'test',
+        SHIPROCKET_PICKUP_POSTCODE: '012345',
+      })
+    ).toThrow(/SHIPROCKET_PICKUP_POSTCODE/);
+
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'test',
+        SHIPROCKET_BASE_URL: 'ftp://invalid.example.com',
+      })
+    ).toThrow(/SHIPROCKET_BASE_URL/);
+
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'test',
+        OPS_ALERT_EMAIL: 'not-an-email',
+      })
+    ).toThrow(/OPS_ALERT_EMAIL/);
+
+    const valid = parseEnv({
+      NODE_ENV: 'test',
+      SHIPROCKET_EMAIL: 'logistics@videya.shop',
+      SHIPROCKET_PASSWORD: 'sr-password',
+      SHIPROCKET_BASE_URL: 'https://apiv2.shiprocket.in/v1/external',
+      SHIPROCKET_PICKUP_POSTCODE: '400001',
+      SHIPROCKET_PICKUP_LOCATION: 'Mumbai Atelier',
+      SHIPROCKET_CHANNEL_ID: '123456',
+      SHIPROCKET_TIMEOUT_MS: '9000',
+      SHIPROCKET_TOKEN_TTL_MS: '600000',
+      CLOUDINARY_CLOUD_NAME: 'videya-prod',
+      CLOUDINARY_API_KEY: 'cld-key',
+      CLOUDINARY_API_SECRET: 'cld-secret',
+      CLOUDINARY_UPLOAD_BASE_URL: 'https://api.cloudinary.com/v1_1',
+      CLOUDINARY_ADMIN_BASE_URL: 'https://api.cloudinary.com/v1_1',
+      CLOUDINARY_TIMEOUT_MS: '7000',
+      RESEND_API_KEY: 're_test_123',
+      RESEND_FROM_EMAIL: 'VIDEYA <noreply@videya.shop>',
+      RESEND_BASE_URL: 'https://api.resend.com',
+      MSG91_AUTH_KEY: 'msg91-key',
+      MSG91_SENDER_ID: 'VIDEYA',
+      MSG91_BASE_URL: 'https://control.msg91.com/api/v5',
+      MSG91_DELIVERY_CONFIRMED_TEMPLATE_ID: 'tpl_deliv_ok',
+      MSG91_ORDER_CONFIRMED_TEMPLATE_ID: 'tpl_ord_ok',
+      OPS_ALERT_EMAIL: 'ops@videya.shop',
+      NOTIFICATION_TIMEOUT_MS: '6000',
+    });
+
+    expect(valid.shiprocket.pickupPostcode).toBe('400001');
+    expect(valid.shiprocket.pickupLocation).toBe('Mumbai Atelier');
+    expect(valid.shiprocket.channelId).toBe('123456');
+    expect(valid.shiprocket.timeoutMs).toBe(9000);
+    expect(valid.shiprocket.tokenTtlMs).toBe(600_000);
+    expect(valid.cloudinary.timeoutMs).toBe(7000);
+    expect(valid.notifications.msg91DeliveryConfirmedTemplateId).toBe('tpl_deliv_ok');
+    expect(valid.notifications.msg91OrderConfirmedTemplateId).toBe('tpl_ord_ok');
+    expect(valid.notifications.opsAlertEmail).toBe('ops@videya.shop');
+    expect(valid.notifications.timeoutMs).toBe(6000);
+  });
 });

@@ -74,16 +74,31 @@ const rawEnvSchema = z
     SHIPROCKET_PASSWORD: optionalNonEmptyString,
     SHIPROCKET_WEBHOOK_TOKEN: optionalNonEmptyString,
     SHIPROCKET_WEBHOOK_SECRET: optionalNonEmptyString,
+    SHIPROCKET_BASE_URL: optionalNonEmptyString,
+    SHIPROCKET_PICKUP_POSTCODE: optionalNonEmptyString,
+    SHIPROCKET_PICKUP_LOCATION: optionalNonEmptyString,
+    SHIPROCKET_CHANNEL_ID: optionalNonEmptyString,
+    SHIPROCKET_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).optional(),
+    SHIPROCKET_TOKEN_TTL_MS: z.coerce.number().int().min(60_000).max(1_296_000_000).optional(),
     CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
     CLOUDINARY_API_KEY: optionalNonEmptyString,
     CLOUDINARY_API_SECRET: optionalNonEmptyString,
+    CLOUDINARY_UPLOAD_BASE_URL: optionalNonEmptyString,
+    CLOUDINARY_ADMIN_BASE_URL: optionalNonEmptyString,
+    CLOUDINARY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).optional(),
     RESEND_API_KEY: optionalNonEmptyString,
     RESEND_FROM_EMAIL: optionalNonEmptyString,
+    RESEND_BASE_URL: optionalNonEmptyString,
     MSG91_AUTH_KEY: optionalNonEmptyString,
     MSG91_SENDER_ID: optionalNonEmptyString,
+    MSG91_BASE_URL: optionalNonEmptyString,
     MSG91_RECOVERY_OTP_TEMPLATE_ID: optionalNonEmptyString,
     MSG91_CONTACT_VERIFY_TEMPLATE_ID: optionalNonEmptyString,
     MSG91_DELIVERY_OTP_TEMPLATE_ID: optionalNonEmptyString,
+    MSG91_DELIVERY_CONFIRMED_TEMPLATE_ID: optionalNonEmptyString,
+    MSG91_ORDER_CONFIRMED_TEMPLATE_ID: optionalNonEmptyString,
+    OPS_ALERT_EMAIL: optionalNonEmptyString,
+    NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).optional(),
     PYTHON_SERVICE_URL: optionalNonEmptyString,
   })
   .superRefine((data, ctx) => {
@@ -214,6 +229,56 @@ const rawEnvSchema = z
         message: 'AUTH_COOKIE_SAME_SITE=none requires AUTH_COOKIE_SECURE=true',
       });
     }
+
+    for (const urlField of [
+      'SHIPROCKET_BASE_URL',
+      'RESEND_BASE_URL',
+      'MSG91_BASE_URL',
+      'CLOUDINARY_UPLOAD_BASE_URL',
+      'CLOUDINARY_ADMIN_BASE_URL',
+    ] as const) {
+      const candidate = data[urlField];
+      if (isConfiguredValue(candidate)) {
+        try {
+          const parsedUrl = new URL(candidate as string);
+          if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: [urlField],
+              message: `${urlField} must use http:// or https://`,
+            });
+          }
+        } catch {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [urlField],
+            message: `${urlField} must be a valid URL`,
+          });
+        }
+      }
+    }
+
+    if (
+      isConfiguredValue(data.SHIPROCKET_PICKUP_POSTCODE) &&
+      !/^[1-9][0-9]{5}$/.test(data.SHIPROCKET_PICKUP_POSTCODE as string)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SHIPROCKET_PICKUP_POSTCODE'],
+        message: 'SHIPROCKET_PICKUP_POSTCODE must be a valid 6-digit Indian PIN code',
+      });
+    }
+
+    if (
+      isConfiguredValue(data.OPS_ALERT_EMAIL) &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.OPS_ALERT_EMAIL as string)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['OPS_ALERT_EMAIL'],
+        message: 'OPS_ALERT_EMAIL must be a valid email address',
+      });
+    }
   });
 
 export interface AppEnv {
@@ -269,22 +334,37 @@ export interface AppEnv {
     password?: string;
     webhookToken?: string;
     webhookSecret?: string;
+    baseUrl?: string;
+    pickupPostcode?: string;
+    pickupLocation?: string;
+    channelId?: string;
+    timeoutMs?: number;
+    tokenTtlMs?: number;
     configured: boolean;
   };
   cloudinary: {
     cloudName?: string;
     apiKey?: string;
     apiSecret?: string;
+    uploadBaseUrl?: string;
+    adminBaseUrl?: string;
+    timeoutMs?: number;
     configured: boolean;
   };
   notifications: {
     resendApiKey?: string;
     resendFromEmail?: string;
+    resendBaseUrl?: string;
     msg91AuthKey?: string;
     msg91SenderId?: string;
+    msg91BaseUrl?: string;
     msg91RecoveryOtpTemplateId?: string;
     msg91ContactVerifyTemplateId?: string;
     msg91DeliveryOtpTemplateId?: string;
+    msg91DeliveryConfirmedTemplateId?: string;
+    msg91OrderConfirmedTemplateId?: string;
+    opsAlertEmail?: string;
+    timeoutMs?: number;
     configured: boolean;
   };
   providersConfigured: {
@@ -458,22 +538,49 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
       password: shiprocketPassword,
       webhookToken: shiprocketWebhookToken,
       webhookSecret: shiprocketWebhookSecret,
+      baseUrl: isConfiguredValue(v.SHIPROCKET_BASE_URL) ? v.SHIPROCKET_BASE_URL : undefined,
+      pickupPostcode: isConfiguredValue(v.SHIPROCKET_PICKUP_POSTCODE)
+        ? v.SHIPROCKET_PICKUP_POSTCODE
+        : undefined,
+      pickupLocation: isConfiguredValue(v.SHIPROCKET_PICKUP_LOCATION)
+        ? v.SHIPROCKET_PICKUP_LOCATION
+        : undefined,
+      channelId: isConfiguredValue(v.SHIPROCKET_CHANNEL_ID) ? v.SHIPROCKET_CHANNEL_ID : undefined,
+      timeoutMs: v.SHIPROCKET_TIMEOUT_MS,
+      tokenTtlMs: v.SHIPROCKET_TOKEN_TTL_MS,
       configured: shiprocketConfigured,
     },
     cloudinary: {
       cloudName: cloudinaryCloudName,
       apiKey: cloudinaryApiKey,
       apiSecret: cloudinaryApiSecret,
+      uploadBaseUrl: isConfiguredValue(v.CLOUDINARY_UPLOAD_BASE_URL)
+        ? v.CLOUDINARY_UPLOAD_BASE_URL
+        : undefined,
+      adminBaseUrl: isConfiguredValue(v.CLOUDINARY_ADMIN_BASE_URL)
+        ? v.CLOUDINARY_ADMIN_BASE_URL
+        : undefined,
+      timeoutMs: v.CLOUDINARY_TIMEOUT_MS,
       configured: cloudinaryConfigured,
     },
     notifications: {
       resendApiKey,
       resendFromEmail,
+      resendBaseUrl: isConfiguredValue(v.RESEND_BASE_URL) ? v.RESEND_BASE_URL : undefined,
       msg91AuthKey,
       msg91SenderId,
+      msg91BaseUrl: isConfiguredValue(v.MSG91_BASE_URL) ? v.MSG91_BASE_URL : undefined,
       msg91RecoveryOtpTemplateId,
       msg91ContactVerifyTemplateId,
       msg91DeliveryOtpTemplateId,
+      msg91DeliveryConfirmedTemplateId: isConfiguredValue(v.MSG91_DELIVERY_CONFIRMED_TEMPLATE_ID)
+        ? v.MSG91_DELIVERY_CONFIRMED_TEMPLATE_ID
+        : undefined,
+      msg91OrderConfirmedTemplateId: isConfiguredValue(v.MSG91_ORDER_CONFIRMED_TEMPLATE_ID)
+        ? v.MSG91_ORDER_CONFIRMED_TEMPLATE_ID
+        : undefined,
+      opsAlertEmail: isConfiguredValue(v.OPS_ALERT_EMAIL) ? v.OPS_ALERT_EMAIL : undefined,
+      timeoutMs: v.NOTIFICATION_TIMEOUT_MS,
       configured: notificationsConfigured,
     },
     providersConfigured: {
