@@ -1,0 +1,10 @@
+# Backend Dependencies & Build Output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local Environment Files (Never Commit)
+.env
+.env.*
+!.env.example
