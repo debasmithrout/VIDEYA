@@ -1,0 +1,302 @@
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
+import { PredictiveSearchDropdown } from '@/components/catalog/PredictiveSearchDropdown';
+import { VideyaLogo } from '@/components/common/VideyaLogo';
+import { SecondaryNavigationMenu } from '@/components/layout/SecondaryNavigationMenu';
+import { useStorefront } from '@/context/StorefrontContext';
+import { saveRecentSearch } from '@/services/catalogService';
+
+interface NavItem {
+  label: string;
+  to: string;
+}
+
+const PRIMARY_NAV_ITEMS: NavItem[] = [
+  { label: 'New Drops', to: '/collections/new-drops' },
+  { label: 'Tailoring', to: '/collections/tailoring' },
+  { label: 'Streetwear', to: '/collections/streetwear' },
+  { label: 'Deals', to: '/collections/deals' },
+  { label: 'Lookbook', to: '/lookbook' },
+];
+
+export function Navbar() {
+  const navigate = useNavigate();
+  const { cartCount, wishlistIds, openDrawer } = useStorefront();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [desktopSearchFocused, setDesktopSearchFocused] = useState(false);
+  const [searchActiveIndex, setSearchActiveIndex] = useState(-1);
+  const [bagPulse, setBagPulse] = useState(false);
+  const prevCartCountRef = useRef(cartCount);
+  const desktopSearchContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!desktopSearchFocused) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (
+        desktopSearchContainerRef.current &&
+        !desktopSearchContainerRef.current.contains(e.target as Node)
+      ) {
+        setDesktopSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [desktopSearchFocused]);
+
+  useEffect(() => {
+    if (cartCount !== prevCartCountRef.current) {
+      prevCartCountRef.current = cartCount;
+      setBagPulse(true);
+      const t = window.setTimeout(() => setBagPulse(false), 450);
+      return () => window.clearTimeout(t);
+    }
+  }, [cartCount]);
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (trimmed) {
+      saveRecentSearch(trimmed);
+    }
+    setMobileMenuOpen(false);
+    setMobileSearchOpen(false);
+    setDesktopSearchFocused(false);
+    if (trimmed) {
+      navigate(`/collections/all?q=${encodeURIComponent(trimmed)}`);
+    } else {
+      navigate('/collections/all');
+    }
+  };
+
+  const handleDesktopSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setDesktopSearchFocused(false);
+      setSearchActiveIndex(-1);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSearchActiveIndex((prev) => Math.min(prev + 1, 4));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSearchActiveIndex((prev) => Math.max(prev - 1, -1));
+    }
+  };
+
+  return (
+    <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)] transition-shadow">
+      {/* Primary Header Bar */}
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+        {/* Left: Mobile Menu + Brand Emblem & Wordmark */}
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="lg:hidden min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+
+          <Link
+            to="/"
+            className="flex items-center group py-1"
+            aria-label="VIDEYA Home"
+          >
+            <VideyaLogo variant="header" surface="light" />
+          </Link>
+        </div>
+
+        {/* Center: Primary Navigation Links (Deep Blue text, Fuchsia active indicator) */}
+        <nav className="hidden lg:flex items-center gap-7" aria-label="Main navigation">
+          {PRIMARY_NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                `relative py-1.5 text-xs font-mono uppercase tracking-[0.16em] transition-colors ${
+                  isActive
+                    ? 'text-[var(--color-fuchsia)] font-semibold'
+                    : 'text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)]'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {item.label}
+                  {isActive && (
+                    <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[var(--color-fuchsia)]" />
+                  )}
+                </>
+              )}
+            </NavLink>
+          ))}
+        </nav>
+
+        {/* Right: Desktop Predictive Search + Account, Wishlist, and Tactile Bag Pill CTA */}
+        <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+          <div ref={desktopSearchContainerRef} className="hidden lg:block relative">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex items-center border border-[var(--border-subtle)] bg-[var(--color-ice-blue)]/40 rounded-full px-1 focus-within:border-[var(--color-fuchsia)] focus-within:bg-white focus-within:shadow-xs transition-all"
+              role="search"
+            >
+              <Search className="w-3.5 h-3.5 ml-2.5 text-[var(--color-deep-blue)] shrink-0" />
+              <input
+                type="search"
+                value={searchQuery}
+                onFocus={() => setDesktopSearchFocused(true)}
+                onKeyDown={handleDesktopSearchKeyDown}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setDesktopSearchFocused(true);
+                  setSearchActiveIndex(-1);
+                }}
+                placeholder="Search silhouettes, wool..."
+                aria-label="Search VIDEYA catalog"
+                aria-expanded={desktopSearchFocused}
+                className="w-44 xl:w-60 px-2.5 py-2 text-xs bg-transparent text-[var(--color-deep-blue)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchActiveIndex(-1);
+                  }}
+                  aria-label="Clear search query"
+                  className="p-1 mr-1 text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </form>
+
+            <PredictiveSearchDropdown
+              query={searchQuery}
+              open={desktopSearchFocused}
+              activeIndex={searchActiveIndex}
+              onPickQueryText={(picked) => {
+                setSearchQuery(picked);
+                saveRecentSearch(picked);
+              }}
+              onSelectDestination={(executed) => {
+                if (executed) saveRecentSearch(executed);
+                setDesktopSearchFocused(false);
+                setSearchActiveIndex(-1);
+              }}
+              className="absolute right-0 top-full mt-2 w-[380px] z-50"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen((prev) => !prev)}
+            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
+            aria-label="Toggle search"
+            aria-expanded={mobileSearchOpen}
+          >
+            <Search className="w-[18px] h-[18px]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openDrawer('account')}
+            className="hidden lg:inline-flex min-w-[40px] min-h-[40px] items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
+            aria-label="Account"
+            title="Account"
+          >
+            <User className="w-[18px] h-[18px]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openDrawer('wishlist')}
+            className="hidden lg:inline-flex relative min-w-[40px] min-h-[40px] items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
+            aria-label={`Wishlist (${wishlistIds.length} items)`}
+            title="Wishlist"
+          >
+            <Heart
+              className={`w-[18px] h-[18px] transition-transform ${
+                wishlistIds.length > 0 ? 'text-[var(--color-fuchsia)] fill-current scale-105' : ''
+              }`}
+            />
+            {wishlistIds.length > 0 && (
+              <span className="absolute top-1 right-0.5 min-w-[16px] h-[16px] px-1 bg-[var(--color-fuchsia)] text-white text-[9px] font-mono font-bold flex items-center justify-center rounded-full">
+                {wishlistIds.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openDrawer('cart')}
+            className={`relative flex items-center gap-1.5 min-h-[40px] px-3.5 sm:px-4 py-2 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white rounded-full font-semibold shadow-sm whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition-all ${
+              bagPulse ? 'animate-bag-bounce ring-2 ring-[var(--color-fuchsia)]/35' : ''
+            }`}
+            aria-label={`Shopping bag (${cartCount} items)`}
+          >
+            <ShoppingBag className="w-4 h-4 shrink-0" />
+            <span className="font-mono text-[11px] tracking-[0.1em]">BAG ({cartCount})</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Smooth Mobile Search Expand + Live Suggestions */}
+      {mobileSearchOpen && (
+        <div className="lg:hidden border-t border-[var(--border-subtle)] bg-[var(--color-ice-blue)]/80 backdrop-blur-md px-3.5 py-3 space-y-2.5 animate-sheet-up">
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+            <div className="flex-1 flex items-center bg-white border border-[var(--border-strong)] rounded-full px-3 focus-within:border-[var(--color-fuchsia)]">
+              <Search className="w-4 h-4 text-[var(--color-deep-blue)] shrink-0" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tailoring, blazers, wool..."
+                aria-label="Search garments"
+                className="w-full px-2.5 py-2.5 text-sm bg-transparent text-[var(--color-deep-blue)] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear mobile search"
+                  className="p-1 text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="min-h-[44px] px-5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] rounded-full active:scale-95 transition-all cursor-pointer"
+            >
+              Go
+            </button>
+          </form>
+
+          {searchQuery.trim().length > 0 && (
+            <PredictiveSearchDropdown
+              query={searchQuery}
+              open={true}
+              activeIndex={-1}
+              onPickQueryText={(picked) => setSearchQuery(picked)}
+              onSelectDestination={(executed) => {
+                if (executed) saveRecentSearch(executed);
+                setMobileSearchOpen(false);
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Animated Slide-In Secondary Navigation Drawer */}
+      <SecondaryNavigationMenu
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+      />
+    </header>
+  );
+}

@@ -1,0 +1,363 @@
+import { Component, ErrorInfo, ReactNode, useEffect, useRef } from 'react';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Footer } from '@/components/layout/Footer';
+import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
+import { Navbar } from '@/components/layout/Navbar';
+import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
+import { CustomerAuthProvider, useCustomerAuth } from '@/context/CustomerAuthContext';
+import { StorefrontProvider, useStorefront } from '@/context/StorefrontContext';
+import { syncGuestCartOnLogin } from '@/services/cartSyncService';
+import {
+  CustomerSettingsPage,
+  CustomerVipPlaceholderPage,
+} from '@/pages/account/AccountSubSectionPage';
+import { AccountReviewsPage } from '@/pages/account/AccountReviewsPage';
+import { CustomerAccountPage } from '@/pages/account/CustomerAccountPage';
+import { CustomerAddressesPage } from '@/pages/account/CustomerAddressesPage';
+import { CustomerOrderDetailPage } from '@/pages/account/CustomerOrderDetailPage';
+import { CustomerOrdersPage } from '@/pages/account/CustomerOrdersPage';
+import { CustomerReturnsPage } from '@/pages/account/CustomerReturnsPage';
+import { CustomerWishlistPage } from '@/pages/account/CustomerWishlistPage';
+import {
+  addCustomerWishlistItem,
+  mergeGuestWishlist,
+  removeCustomerWishlistItem,
+} from '@/services/wishlistService';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
+import { AuthPage } from '@/pages/AuthPage';
+import { CheckoutPage } from '@/pages/CheckoutPage';
+import { CollectionPage } from '@/pages/CollectionPage';
+import { HomePage } from '@/pages/HomePage';
+import { LookbookPage } from '@/pages/LookbookPage';
+import { PoliciesPage } from '@/pages/PoliciesPage';
+import { ProductDetailPage } from '@/pages/ProductDetailPage';
+
+function AuthSessionSyncBridge() {
+  const { user, isAuthenticated, isDevPreview } = useCustomerAuth();
+  const { cart, wishlistIds, replaceCartItems, setWishlistFromServer } = useStorefront();
+  const syncedUserIdRef = useRef<string | null>(null);
+  const wishlistMergedRef = useRef<boolean>(false);
+  const prevWishlistRef = useRef<Set<string>>(new Set(wishlistIds));
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+  const wishlistRef = useRef(wishlistIds);
+  wishlistRef.current = wishlistIds;
+
+  useEffect(() => {
+    if (!isAuthenticated || isDevPreview || !user?.id) {
+      if (!isAuthenticated) {
+        syncedUserIdRef.current = null;
+        wishlistMergedRef.current = false;
+      }
+      return;
+    }
+    if (syncedUserIdRef.current === user.id) return;
+    syncedUserIdRef.current = user.id;
+    wishlistMergedRef.current = false;
+
+    let active = true;
+    void syncGuestCartOnLogin(cartRef.current).then((res) => {
+      if (active && res.merged && res.items) {
+        replaceCartItems(res.items);
+      }
+    });
+    if (V1_CUSTOMER_SCOPE.enableWishlistDbSync) {
+      void mergeGuestWishlist(wishlistRef.current).then((res) => {
+        if (!active) return;
+        if (res.synced) {
+          prevWishlistRef.current = new Set(res.productIds);
+          setWishlistFromServer(res.productIds, res.products);
+        } else {
+          prevWishlistRef.current = new Set(wishlistRef.current);
+        }
+        wishlistMergedRef.current = true;
+      });
+    } else {
+      prevWishlistRef.current = new Set(wishlistRef.current);
+      wishlistMergedRef.current = false;
+    }
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isDevPreview, user?.id, replaceCartItems, setWishlistFromServer]);
+
+  useEffect(() => {
+    if (
+      !V1_CUSTOMER_SCOPE.enableWishlistDbSync ||
+      !isAuthenticated ||
+      isDevPreview ||
+      !user?.id ||
+      !wishlistMergedRef.current
+    ) {
+      prevWishlistRef.current = new Set(wishlistIds);
+      return;
+    }
+
+    const prevSet = prevWishlistRef.current;
+    const nextSet = new Set(wishlistIds);
+    prevWishlistRef.current = nextSet;
+
+    wishlistIds.forEach((id) => {
+      if (!prevSet.has(id)) {
+        void addCustomerWishlistItem(id);
+      }
+    });
+    prevSet.forEach((id) => {
+      if (!nextSet.has(id)) {
+        void removeCustomerWishlistItem(id);
+      }
+    });
+  }, [wishlistIds, isAuthenticated, isDevPreview, user?.id]);
+
+  return null;
+}
+
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (hash) {
+      const targetId = hash.replace(/^#/, '');
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [pathname, hash]);
+  return null;
+}
+
+class CustomerErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Unexpected interface error' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    if (import.meta.env.DEV) {
+      console.error('VIDEYA Customer ErrorBoundary:', error, info);
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="min-h-screen bg-[var(--color-ice-blue)] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-[var(--border-strong)] rounded-arch p-8 text-center space-y-4">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-fuchsia)]">
+              VIEW RECOVERY // RUNTIME ERROR
+            </p>
+            <h1 className="editorial-heading text-2xl font-bold text-[var(--color-deep-blue)] uppercase">
+              Something Went Wrong
+            </h1>
+            <p className="text-xs text-[var(--ink-secondary)]">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.assign('/')}
+              className="px-5 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs uppercase rounded-arch cursor-pointer"
+            >
+              Return Home
+            </button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function NotFoundPage() {
+  return (
+    <main className="min-h-[70vh] bg-[var(--color-ice-blue)] flex items-center justify-center p-6">
+      <div className="max-w-lg w-full bg-white border border-[var(--border-subtle)] rounded-arch p-8 sm:p-10 text-center space-y-4">
+        <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">404 // PAGE NOT FOUND</p>
+        <h1 className="editorial-heading text-3xl font-bold text-[var(--color-deep-blue)] uppercase">
+          Archive Route Unavailable
+        </h1>
+        <p className="text-sm text-[var(--ink-secondary)]">
+          The requested VIDEYA storefront path could not be found. Explore our active collections or return to the main editorial feed.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <Link
+            to="/"
+            className="px-5 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors"
+          >
+            Back to Home
+          </Link>
+          <Link
+            to="/collections/all"
+            className="px-5 py-2.5 border border-[var(--border-strong)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)] font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors"
+          >
+            Browse Collections
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function RequireCustomerAuth({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const { isAuthenticated, isCheckingSession } = useCustomerAuth();
+
+  if (isCheckingSession && !isAuthenticated) {
+    return (
+      <main className="min-h-screen bg-[var(--color-ice-blue)] flex items-center justify-center p-6 font-mono text-xs uppercase tracking-[0.14em] text-[var(--color-deep-blue)]">
+        Verifying Client Session...
+      </main>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  return <>{children}</>;
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <CustomerAuthProvider>
+        <StorefrontProvider>
+          <ScrollToTop />
+          <div className="min-h-screen flex flex-col bg-ivory text-[var(--ink-primary)]">
+            <Navbar />
+            <div className="flex-1">
+              <CustomerErrorBoundary>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/men" element={<HomePage />} />
+                <Route path="/login" element={<AuthPage initialMode="customer-login" />} />
+                <Route path="/register" element={<AuthPage initialMode="customer-register" />} />
+                <Route path="/forgot-password" element={<AuthPage initialMode="customer-forgot" />} />
+                <Route path="/admin-access" element={<AuthPage initialMode="admin-gateway" />} />
+                <Route path="/checkout" element={<CheckoutPage />} />
+                <Route path="/checkout/payment-return" element={<CheckoutPage />} />
+                <Route
+                  path="/account"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerAccountPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/orders"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerOrdersPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/orders/:orderId"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerOrderDetailPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/wishlist"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerWishlistPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/addresses"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerAddressesPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/reviews"
+                  element={
+                    <RequireCustomerAuth>
+                      <AccountReviewsPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/returns"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerReturnsPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/vip"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerVipPlaceholderPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/account/settings"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerSettingsPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
+                  path="/collections/all"
+                element={<CollectionPage collectionKey="all" />}
+              />
+              <Route
+                path="/men-all-products"
+                element={<CollectionPage collectionKey="men" />}
+              />
+              <Route
+                path="/collections/new-drops"
+                element={<CollectionPage collectionKey="new-drops" />}
+              />
+              <Route
+                path="/collections/tailoring"
+                element={<CollectionPage collectionKey="tailoring" />}
+              />
+              <Route
+                path="/collections/streetwear"
+                element={<CollectionPage collectionKey="streetwear" />}
+              />
+              <Route
+                path="/collections/deals"
+                element={<CollectionPage collectionKey="deals" />}
+              />
+              <Route
+                path="/collections/winterwear"
+                element={<CollectionPage collectionKey="winterwear" />}
+              />
+              <Route path="/lookbook" element={<LookbookPage />} />
+              <Route path="/products/:slug" element={<ProductDetailPage />} />
+              <Route path="/policies" element={<PoliciesPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+              </CustomerErrorBoundary>
+          </div>
+            <Footer />
+            <MobileBottomNav />
+            <StorefrontDrawers />
+            <AuthSessionSyncBridge />
+          </div>
+        </StorefrontProvider>
+      </CustomerAuthProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;
