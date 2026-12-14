@@ -26,6 +26,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { ROLE_LABELS, useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import type { AdminPermission, AdminRole } from '@/types/admin';
@@ -57,6 +58,21 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Settings', to: '/settings', icon: Settings, permission: 'settings:read' },
 ];
 
+const V1_NAV_ENABLED_BY_PATH: Record<string, boolean> = {
+  '/homepage-editor': V1_ADMIN_SCOPE.enableHomepageCms,
+  '/customers': V1_ADMIN_SCOPE.enableCustomersCrm,
+  '/discounts': V1_ADMIN_SCOPE.enableDiscountsCrud,
+  '/settings': V1_ADMIN_SCOPE.enableBrowserSettingsCrud,
+};
+
+export function getV1VisibleAdminNavItems(
+  hasPermission: (permission: AdminPermission) => boolean
+): AdminNavItem[] {
+  return ADMIN_NAV_ITEMS.filter(
+    (item) => (V1_NAV_ENABLED_BY_PATH[item.to] ?? true) && hasPermission(item.permission)
+  );
+}
+
 export function AdminLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -84,7 +100,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   }, [mobileNavOpen, notifOpen]);
 
   const visibleNavItems = useMemo(
-    () => ADMIN_NAV_ITEMS.filter((item) => hasPermission(item.permission)),
+    () => getV1VisibleAdminNavItems(hasPermission),
     [hasPermission]
   );
 

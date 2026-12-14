@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Heart, ShoppingBag, Trash2 } from 'lucide-react';
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
@@ -31,7 +32,7 @@ export function CustomerWishlistPage() {
 
   const handleRemove = async (product: Product) => {
     toggleWishlist(product.id, product);
-    if (isAuthenticated && !isDevPreview) {
+    if (V1_CUSTOMER_SCOPE.enableWishlistDbSync && isAuthenticated && !isDevPreview) {
       await removeCustomerWishlistItem(product.id);
     }
     setFeedback(`Removed ${product.title} from saved wishlist.`);
@@ -47,10 +48,12 @@ export function CustomerWishlistPage() {
       });
     addToCart(product, picked, color);
     toggleWishlist(product.id, product);
-    if (isAuthenticated && !isDevPreview) {
-      await removeCustomerWishlistItem(product.id);
-    } else if (isDevPreview && !wishlistIds.includes(product.id)) {
-      await addCustomerWishlistItem(product.id);
+    if (V1_CUSTOMER_SCOPE.enableWishlistDbSync) {
+      if (isAuthenticated && !isDevPreview) {
+        await removeCustomerWishlistItem(product.id);
+      } else if (isDevPreview && !wishlistIds.includes(product.id)) {
+        await addCustomerWishlistItem(product.id);
+      }
     }
     setFeedback(`Moved ${product.title} to your shopping bag.`);
   };
@@ -59,7 +62,7 @@ export function CustomerWishlistPage() {
     <AccountShellLayout
       eyebrow="SAVED ARCHIVE // WISHLIST"
       title="My Saved Wishlist"
-      description="Garments curated for your wardrobe. Synced with local session and customer wishlist endpoints when online."
+      description="Garments curated for your wardrobe and saved in your browser session (cloud wishlist sync opens in VIDEYA v1.1)."
     >
       {feedback && (
         <div

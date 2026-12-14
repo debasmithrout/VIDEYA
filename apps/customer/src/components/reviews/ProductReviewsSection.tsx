@@ -12,6 +12,7 @@ import {
   ThumbsUp,
   X,
 } from 'lucide-react';
+import { V1_CUSTOMER_SCOPE } from '../../config/v1Scope';
 import { useCustomerAuth } from '../../context/CustomerAuthContext';
 import {
   getEligibleReviewItems,
@@ -66,6 +67,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
   const loadRequestIdRef = useRef(0);
 
   const handleVoteHelpful = async (review: ProductReview) => {
+    if (!V1_CUSTOMER_SCOPE.enableReviewHelpfulVotes) return;
     if (helpfulBusyId || votedReviewIds[review.id]) return;
     setHelpfulBusyId(review.id);
     setHelpfulNotice(null);
@@ -209,7 +211,8 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
   const reviews = payload?.reviews ?? [];
   const hasVerifiedData = (summary?.verifiedReviewsCount ?? 0) > 0;
   const hasPhotoReviews = (summary?.withPhotosCount ?? 0) > 0;
-  const helpfulSupported = Boolean(summary?.helpfulVotesSupported);
+  const helpfulSupported =
+    V1_CUSTOMER_SCOPE.enableReviewHelpfulVotes && Boolean(summary?.helpfulVotesSupported);
   const isDevBannerVisible =
     (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) &&
     isDevPreview &&
@@ -668,28 +671,30 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
                       </div>
                     )}
 
-                    <div className="pt-1 flex flex-wrap items-center gap-3 text-[11px] font-mono text-[var(--text-muted)]">
-                      <button
-                        type="button"
-                        disabled={helpfulBusyId === review.id || Boolean(votedReviewIds[review.id])}
-                        onClick={() => void handleVoteHelpful(review)}
-                        aria-pressed={Boolean(votedReviewIds[review.id])}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sharp border transition-colors ${
-                          votedReviewIds[review.id]
-                            ? 'bg-[var(--color-deep-blue)] text-white border-[var(--color-deep-blue)]'
-                            : 'border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)] hover:text-[var(--color-fuchsia)] cursor-pointer'
-                        }`}
-                      >
-                        <ThumbsUp size={12} />
-                        <span>{votedReviewIds[review.id] ? 'Helpful' : 'Helpful?'}</span>
-                        <span>
-                          ({helpfulOverrides[review.id] ?? review.helpfulCount ?? 0})
-                        </span>
-                      </button>
-                      {helpfulNotice && helpfulBusyId === null && (
-                        <span className="text-[10px] text-[var(--ink-muted)]">{helpfulNotice}</span>
-                      )}
-                    </div>
+                    {V1_CUSTOMER_SCOPE.enableReviewHelpfulVotes && (
+                      <div className="pt-1 flex flex-wrap items-center gap-3 text-[11px] font-mono text-[var(--text-muted)]">
+                        <button
+                          type="button"
+                          disabled={helpfulBusyId === review.id || Boolean(votedReviewIds[review.id])}
+                          onClick={() => void handleVoteHelpful(review)}
+                          aria-pressed={Boolean(votedReviewIds[review.id])}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sharp border transition-colors ${
+                            votedReviewIds[review.id]
+                              ? 'bg-[var(--color-deep-blue)] text-white border-[var(--color-deep-blue)]'
+                              : 'border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)] hover:text-[var(--color-fuchsia)] cursor-pointer'
+                          }`}
+                        >
+                          <ThumbsUp size={12} />
+                          <span>{votedReviewIds[review.id] ? 'Helpful' : 'Helpful?'}</span>
+                          <span>
+                            ({helpfulOverrides[review.id] ?? review.helpfulCount ?? 0})
+                          </span>
+                        </button>
+                        {helpfulNotice && helpfulBusyId === null && (
+                          <span className="text-[10px] text-[var(--ink-muted)]">{helpfulNotice}</span>
+                        )}
+                      </div>
+                    )}
                   </article>
                 ))}
               </div>

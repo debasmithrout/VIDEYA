@@ -8,6 +8,7 @@ import { SizeMatrixBand } from '@/components/home/SizeMatrixBand';
 import { ValueStripBand } from '@/components/home/ValueStripBand';
 import { StyleGallerySection } from '@/components/gallery/StyleGallerySection';
 import { LookbookStudio } from '@/components/lookbook';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import {
   fetchCatalogProducts,
   fetchDealsPedestal,
@@ -112,8 +113,8 @@ export function HomePage() {
         onChangeSort={setSort}
       />
 
-      {/* Band 8: Customer Style Gallery (#READYINVIDEYA — Approved UGC Only) */}
-      <StyleGallerySection />
+      {/* Band 8: Customer Style Gallery (#READYINVIDEYA — Deferred to v1.1 behind feature flag) */}
+      {V1_CUSTOMER_SCOPE.enableStyleGallery && <StyleGallerySection />}
 
       {/* Band 9: Four Craftsmanship & Service Guarantees (Immediately before Footer) */}
       <ValueStripBand />

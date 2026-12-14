@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Bell, CheckCircle2, Loader2 } from 'lucide-react';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { subscribeVariantRestockAlert } from '@/services/stockAlertsService';
 import type { GarmentSize, Product } from '@/types/catalog';
@@ -48,7 +49,7 @@ export function BackInStockNotifyCard({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!resolvedSize) return;
+    if (!V1_CUSTOMER_SCOPE.enableBackInStockAlerts || !resolvedSize) return;
     setSubmitting(true);
     setFeedback(null);
     const res = await subscribeVariantRestockAlert({
@@ -61,6 +62,23 @@ export function BackInStockNotifyCard({
     setSubmitting(false);
     setFeedback({ ok: res.subscribed, message: res.message });
   };
+
+  if (!V1_CUSTOMER_SCOPE.enableBackInStockAlerts) {
+    return (
+      <div
+        role="status"
+        data-testid="back-in-stock-notify-card"
+        className="p-4 bg-[var(--color-ice-blue)]/45 border border-[var(--border-strong)] rounded-arch space-y-1.5"
+      >
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--color-deep-blue)]">
+          Out of Stock — Size {resolvedSize} ({resolvedColor})
+        </p>
+        <p className="text-xs text-[var(--ink-secondary)]">
+          This size and colourway is currently sold out. Automated restock alert sign-ups open in VIDEYA v1.1.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <form

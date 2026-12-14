@@ -7,13 +7,38 @@ import {
   PermissionRequired,
   StatusBadge,
 } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import { getCustomerReviewAggregatesSync } from '@/services/reviewsService';
 import type { AdminCustomer } from '@/types/admin';
 import { formatInr } from '@/utils/format';
 
+export function CustomersDeferredView() {
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="VIDEYA V1.1 DEFERRED MODULE"
+        title="Customers & Spend History"
+        description="Customer CRM directory and lifetime spend aggregation (/api/v1/admin/customers) are scheduled for VIDEYA v1.1. Order-level client summaries remain visible inside Orders and Returns."
+      />
+      <EmptyState
+        title="Customer Directory Deferred to v1.1"
+        message="Active v1.0 Admin operations are locked to Dashboard, Products, Inventory, Collections & Drops, Pre-Orders, Orders, Shipping, Returns, Reviews, Selling & GST, Analytics, Staff, and Activity Logs."
+      />
+    </div>
+  );
+}
+
 export function CustomersPage() {
+  if (!V1_ADMIN_SCOPE.enableCustomersCrm) {
+    return (
+      <PermissionRequired permission="customers:read">
+        <CustomersDeferredView />
+      </PermissionRequired>
+    );
+  }
+
   return (
     <PermissionRequired permission="customers:read">
       <CustomersContent />

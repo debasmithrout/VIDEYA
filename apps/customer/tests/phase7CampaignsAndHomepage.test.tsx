@@ -192,6 +192,6 @@ test('Phase 7.2: HomePage renders sections 1-4 consecutively (Hero -> TRY THE LO
   assert.ok(categoryPos > flipDeckPos, 'CategoryGridBand must appear after Sequential Release Windows (nothing inserted between 1-4)');
   assert.ok(sizeMatrixPos > categoryPos, 'SizeMatrixBand preserved');
   assert.ok(listingPos > sizeMatrixPos, 'ProductListingBand preserved');
-  assert.ok(galleryPos > listingPos, 'StyleGallerySection preserved');
-  assert.ok(valuePos > galleryPos, 'ValueStripBand preserved');
+  assert.equal(galleryPos, -1, 'StyleGallerySection deferred cleanly in v1.0');
+  assert.ok(valuePos > listingPos, 'ValueStripBand preserved');
 });

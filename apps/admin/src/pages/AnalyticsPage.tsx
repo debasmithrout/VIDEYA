@@ -8,6 +8,7 @@ import {
   StatCard,
   StatusBadge,
 } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { FINANCIAL_BREAKDOWN_BY_RANGE } from '@/fixtures/adminFixtures';
 import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
@@ -34,6 +35,7 @@ function AnalyticsContent() {
     (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled();
 
   useEffect(() => {
+    if (!V1_ADMIN_SCOPE.enableRestockDemand) return;
     let active = true;
     void fetchAdminRestockDemand().then((res) => {
       if (active) setRestockDemand(res);
@@ -66,35 +68,37 @@ function AnalyticsContent() {
           </div>
         </div>
 
-        <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-[#134371] uppercase inline-flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#DB0D75]" /> Top Restock Demand
-            </h2>
-            <span className="font-mono text-xs font-bold text-[#DB0D75]">
-              {restockDemand?.totalWaitingSubscribers ?? 0} Waiting Subscribers
-            </span>
+        {V1_ADMIN_SCOPE.enableRestockDemand && (
+          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#134371] uppercase inline-flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#DB0D75]" /> Top Restock Demand
+              </h2>
+              <span className="font-mono text-xs font-bold text-[#DB0D75]">
+                {restockDemand?.totalWaitingSubscribers ?? 0} Waiting Subscribers
+              </span>
+            </div>
+            {restockDemand?.items && restockDemand.items.length > 0 ? (
+              <ul className="divide-y divide-[var(--border-subtle)] text-xs">
+                {restockDemand.items.map((item) => (
+                  <li key={item.variantId} className="py-2 flex items-center justify-between gap-2">
+                    <span>
+                      <strong className="text-[#134371]">{item.productName}</strong> · Size{' '}
+                      {item.size} ({item.colorName})
+                    </span>
+                    <span className="font-mono font-bold text-[#DB0D75]">
+                      {item.subscriberCount} waiting
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-[var(--ink-secondary)]">
+                {restockDemand?.message || 'Awaiting live /api/v1/admin/inventory/restock-demand telemetry.'}
+              </p>
+            )}
           </div>
-          {restockDemand?.items && restockDemand.items.length > 0 ? (
-            <ul className="divide-y divide-[var(--border-subtle)] text-xs">
-              {restockDemand.items.map((item) => (
-                <li key={item.variantId} className="py-2 flex items-center justify-between gap-2">
-                  <span>
-                    <strong className="text-[#134371]">{item.productName}</strong> · Size{' '}
-                    {item.size} ({item.colorName})
-                  </span>
-                  <span className="font-mono font-bold text-[#DB0D75]">
-                    {item.subscriberCount} waiting
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-[var(--ink-secondary)]">
-              {restockDemand?.message || 'Awaiting live /api/v1/admin/inventory/restock-demand telemetry.'}
-            </p>
-          )}
-        </div>
+        )}
       </div>
     );
   }
@@ -215,44 +219,46 @@ function AnalyticsContent() {
         )}
       </div>
 
-      {/* Waitlist Restock Demand Summary */}
-      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#134371] uppercase inline-flex items-center gap-2">
-            <Bell className="w-4 h-4 text-[#DB0D75]" /> Size-Wise Restock Demand
-          </h2>
-          <Link
-            to="/inventory"
-            className="font-mono text-[11px] uppercase text-[#DB0D75] hover:underline"
-          >
-            Manage in Inventory ({restockDemand?.totalWaitingSubscribers ?? 0} Waiting)
-          </Link>
-        </div>
-        {restockDemand?.items && restockDemand.items.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            {restockDemand.items.map((item) => (
-              <div
-                key={item.variantId}
-                className="p-3 bg-[#D8E2EB]/30 border border-[var(--border-subtle)] rounded-sharp flex items-center justify-between gap-2"
-              >
-                <div>
-                  <strong className="text-[#134371] block">{item.productName}</strong>
-                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                    Size {item.size} · {item.colorName}
+      {/* Waitlist Restock Demand Summary (Deferred to v1.1 behind feature flag) */}
+      {V1_ADMIN_SCOPE.enableRestockDemand && (
+        <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#134371] uppercase inline-flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[#DB0D75]" /> Size-Wise Restock Demand
+            </h2>
+            <Link
+              to="/inventory"
+              className="font-mono text-[11px] uppercase text-[#DB0D75] hover:underline"
+            >
+              Manage in Inventory ({restockDemand?.totalWaitingSubscribers ?? 0} Waiting)
+            </Link>
+          </div>
+          {restockDemand?.items && restockDemand.items.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              {restockDemand.items.map((item) => (
+                <div
+                  key={item.variantId}
+                  className="p-3 bg-[#D8E2EB]/30 border border-[var(--border-subtle)] rounded-sharp flex items-center justify-between gap-2"
+                >
+                  <div>
+                    <strong className="text-[#134371] block">{item.productName}</strong>
+                    <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                      Size {item.size} · {item.colorName}
+                    </span>
+                  </div>
+                  <span className="font-mono font-bold text-[#DB0D75]">
+                    {item.subscriberCount} Alerts
                   </span>
                 </div>
-                <span className="font-mono font-bold text-[#DB0D75]">
-                  {item.subscriberCount} Alerts
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-[var(--ink-secondary)]">
-            {restockDemand?.message || 'No active out-of-stock waitlist subscribers recorded.'}
-          </p>
-        )}
-      </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--ink-secondary)]">
+              {restockDemand?.message || 'No active out-of-stock waitlist subscribers recorded.'}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Collection Performance + Monthly Comparison */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

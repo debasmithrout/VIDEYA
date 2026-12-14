@@ -6,6 +6,7 @@ import {
   PermissionRequired,
   StatusBadge,
 } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { ROLE_LABELS, ROLE_PERMISSIONS, useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import type { AdminRole } from '@/types/admin';
@@ -18,7 +19,7 @@ export function StaffRolesPage() {
   );
 }
 
-function StaffRolesContent() {
+export function StaffRolesContent() {
   const { session, hasPermission } = useAdminAuth();
   const { usingDevFixtures, staff, updateStaffRole, inviteStaff } = useAdminStore();
   const canEdit = hasPermission('staff:write');
@@ -195,7 +196,7 @@ function StaffRolesContent() {
                     <p className="font-mono text-[10px] text-[var(--ink-muted)]">{member.email}</p>
                   </td>
                   <td className="py-3 px-3">
-                    {canEdit ? (
+                    {canEdit && V1_ADMIN_SCOPE.enableStaffRoleReassignment ? (
                       <select
                         aria-label={`Assign role for ${member.name}`}
                         value={member.role}

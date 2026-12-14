@@ -1,12 +1,39 @@
 import { FormEvent, useState } from 'react';
 import { Percent, Plus, ShieldAlert, X } from 'lucide-react';
 import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import type { DiscountOffer, DiscountScope, DiscountType } from '@/types/admin';
 import { formatInr } from '@/utils/format';
 
+export function DiscountsDeferredView() {
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="VIDEYA V1.1 DEFERRED MODULE"
+        title="Discounts & Promotions"
+        description="Browser-based Admin Coupon CRUD (/api/v1/admin/discounts) is deferred to VIDEYA v1.1. Storefront promo codes execute server-side through seeded backend coupon validation (/api/v1/checkout/coupons/validate)."
+      />
+      <div className="p-4 bg-white border border-[var(--border-strong)] rounded-arch text-xs text-[#134371] space-y-1.5">
+        <p className="font-semibold">Controlled v1.0 Discount Policy</p>
+        <p className="text-[var(--ink-secondary)]">
+          Discount eligibility and coupon redemption remain enforced strictly on the backend database/environment in v1.0 without unpersisted browser-side mutations.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function DiscountsPage() {
+  if (!V1_ADMIN_SCOPE.enableDiscountsCrud) {
+    return (
+      <PermissionRequired permission="discounts:read">
+        <DiscountsDeferredView />
+      </PermissionRequired>
+    );
+  }
+
   return (
     <PermissionRequired permission="discounts:read">
       <DiscountsContent />

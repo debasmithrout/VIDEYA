@@ -6,6 +6,7 @@ import { DealsPedestalStrip } from '@/components/home/DealsPedestalStrip';
 import { FlipWindowDeck } from '@/components/home/FlipWindowDeck';
 import { StyleGallerySection } from '@/components/gallery/StyleGallerySection';
 import { LookbookStudio } from '@/components/lookbook';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import {
   fetchDealsPedestal,
@@ -114,7 +115,7 @@ export function LookbookPage() {
 
       <DealsPedestalStrip deals={deals} loading={loadingDeals} />
       <FlipWindowDeck windows={windows} loading={loadingWindows} />
-      <StyleGallerySection />
+      {V1_CUSTOMER_SCOPE.enableStyleGallery && <StyleGallerySection />}
     </main>
   );
 }

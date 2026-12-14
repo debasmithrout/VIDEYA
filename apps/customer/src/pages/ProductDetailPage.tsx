@@ -780,12 +780,12 @@ export function ProductDetailPage() {
               </button>
             </div>
 
-            {/* Pincode Delivery & COD Serviceability Checker */}
+            {/* Pincode Delivery & COD Verification (Authoritative Checkout Quote in v1.0) */}
             <div className="p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-subtle)] rounded-2xl space-y-2.5">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0" />
                 <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-deep-blue)]">
-                  CHECK DELIVERY &amp; COD BY PINCODE
+                  CHECK DELIVERY &amp; COD VERIFICATION
                 </p>
               </div>
               <form onSubmit={handleCheckPincode} className="flex items-center gap-2">

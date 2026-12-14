@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import { DEALS_PEDESTAL_FIXTURES } from '@/data/catalogFixtures';
 import {
   fetchActiveHomepageCampaigns,
@@ -117,12 +118,14 @@ export function HeroBannerBand() {
 
   useEffect(() => {
     let active = true;
-    void fetchActiveHomepageCampaigns().then((slides) => {
-      if (active && slides.length > 0) {
-        setPublishedCampaigns(slides);
-        setActiveSlideIndex(0);
-      }
-    });
+    if (V1_CUSTOMER_SCOPE.enableHomepageCms) {
+      void fetchActiveHomepageCampaigns().then((slides) => {
+        if (active && slides.length > 0) {
+          setPublishedCampaigns(slides);
+          setActiveSlideIndex(0);
+        }
+      });
+    }
     void fetchDealsPedestal().then((res) => {
       if (active && Array.isArray(res.data) && res.data.length > 0) {
         setVerifiedDeals(res.data);

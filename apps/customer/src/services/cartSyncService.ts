@@ -1,5 +1,5 @@
 import type { CartItem } from '@/context/StorefrontContext';
-import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { apiClient } from '@/lib/apiClient';
 import type { GarmentSize } from '@/types/catalog';
 
 export interface GuestCartMergeResult {
@@ -55,8 +55,8 @@ function normalizeServerCartItems(rawItems: unknown): CartItem[] | null {
 
 /**
  * Reconciles guest localStorage bag lines with authenticated server cart on sign-in.
- * Prefers POST /api/v1/cart/merge; when absent (404) against Phase 3 backend,
- * replays guest items to POST /api/v1/cart/items and reads GET /api/v1/cart.
+ * Authoritative v1.0 contract: POST /api/v1/cart/items + GET /api/v1/cart
+ * (`/cart/merge` is intentionally excluded from v1.0 scope).
  * Never discards local guest items when backend endpoints are offline or unavailable.
  */
 export async function syncGuestCartOnLogin(
@@ -76,60 +76,32 @@ export async function syncGuestCartOnLogin(
   }
 
   try {
-    const res = await apiClient.post<{ items?: unknown }>(
-      '/cart/merge',
-      {
-        items: guestItems.map((item) => ({
+    for (const item of guestItems) {
+      await apiClient.post(
+        '/cart/items',
+        {
           productId: item.productId,
           size: item.size,
           colorName: item.colorName,
           quantity: item.quantity,
-        })),
-      },
-      { credentials: 'include', timeoutMs: 3000 }
-    );
-    const mergedItems = normalizeServerCartItems(res.data?.items);
-    return {
-      merged: Boolean(mergedItems),
-      items: mergedItems,
-    };
-  } catch (err) {
-    if (err instanceof ApiClientError && err.status === 404) {
-      try {
-        for (const item of guestItems) {
-          await apiClient.post(
-            '/cart/items',
-            {
-              productId: item.productId,
-              size: item.size,
-              colorName: item.colorName,
-              quantity: item.quantity,
-            },
-            { credentials: 'include', timeoutMs: 2500 }
-          );
-        }
-        const serverCart = await apiClient.get<{ items?: unknown }>('/cart', {
-          credentials: 'include',
-          timeoutMs: 2500,
-        });
-        const items = normalizeServerCartItems(serverCart.data?.items);
-        return {
-          merged: Boolean(items),
-          items,
-        };
-      } catch {
-        return {
-          merged: false,
-          items: null,
-          statusMessage: 'Cart sync unavailable; local bag preserved cleanly.',
-        };
-      }
+        },
+        { credentials: 'include', timeoutMs: 2500 }
+      );
     }
-
+    const serverCart = await apiClient.get<{ items?: unknown }>('/cart', {
+      credentials: 'include',
+      timeoutMs: 2500,
+    });
+    const items = normalizeServerCartItems(serverCart.data?.items);
+    return {
+      merged: Boolean(items),
+      items,
+    };
+  } catch {
     return {
       merged: false,
       items: null,
-      statusMessage: 'Cart merge endpoint pending backend; local bag preserved cleanly.',
+      statusMessage: 'Cart sync unavailable; local bag preserved cleanly.',
     };
   }
 }

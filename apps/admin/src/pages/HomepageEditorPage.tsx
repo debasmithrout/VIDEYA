@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import {
@@ -22,7 +23,33 @@ import type {
   HomepageContentSchema,
 } from '@/types/admin';
 
+export function HomepageEditorDeferredView() {
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="VIDEYA V1.1 DEFERRED MODULE"
+        title="Homepage Visual Editor"
+        description="Backend-driven Homepage CMS schema publishing (/api/v1/homepage & /api/v1/admin/homepage) is deferred to VIDEYA v1.1 so the Customer storefront retains its locked editorial homepage composition in v1.0."
+      />
+      <div className="p-4 bg-white border border-[var(--border-strong)] rounded-arch text-xs text-[#134371] space-y-1.5">
+        <p className="font-semibold">Locked Storefront Sections (v1.0)</p>
+        <p className="text-[var(--ink-secondary)]">
+          Sections 1-4 remain fixed in sequence (The State of Being Ready Hero, TRY THE LOOK 3D Runway, Winterwear &amp; Live Drops, Sequential Release Windows). Re-enable via VITE_ENABLE_V1_1_FEATURES=true once CMS endpoints launch.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function HomepageEditorPage() {
+  if (!V1_ADMIN_SCOPE.enableHomepageCms) {
+    return (
+      <PermissionRequired permission="homepage:read">
+        <HomepageEditorDeferredView />
+      </PermissionRequired>
+    );
+  }
+
   return (
     <PermissionRequired permission="homepage:read">
       <HomepageEditorContent />

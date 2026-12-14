@@ -103,7 +103,7 @@ test('Phase 3.3: FreeShippingProgressBar never invents a free shipping guarantee
   assert.equal(configuredHtml.includes('configured free shipping'), true);
 });
 
-test('Phase 3.4: syncGuestCartOnLogin merges server cart when online and preserves guest items cleanly on 503', async () => {
+test('Phase 3.4: syncGuestCartOnLogin reconciles via POST /cart/items + GET /cart (no /cart/merge) and preserves guest items cleanly on 503', async () => {
   const originalFetch = globalThis.fetch;
 
   globalThis.fetch = (async () =>
@@ -117,30 +117,10 @@ test('Phase 3.4: syncGuestCartOnLogin merges server cart when online and preserv
     assert.equal(offlineRes.merged, false);
     assert.equal(offlineRes.items, null);
 
-    globalThis.fetch = (async () =>
-      new Response(
-        JSON.stringify({
-          success: true,
-          data: { items: [{ ...SAMPLE_NAVY_M, quantity: 3 }] },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } }
-      )) as typeof fetch;
-
-    const onlineRes = await syncGuestCartOnLogin([SAMPLE_NAVY_M]);
-    assert.equal(onlineRes.merged, true);
-    assert.equal(onlineRes.items?.[0].quantity, 3);
-
-    // Also verify 404 from /cart/merge falls back to /cart/items + GET /cart and maps sellingUnitInr -> priceInr
     const calls: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push(`${init?.method ?? 'GET'} ${url}`);
-      if (url.endsWith('/cart/merge')) {
-        return new Response(JSON.stringify({ success: false, error: { message: 'Not Found' } }), {
-          status: 404,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
       if (url.endsWith('/cart/items')) {
         return new Response(JSON.stringify({ success: true, data: {} }), {
           status: 201,
@@ -160,7 +140,7 @@ test('Phase 3.4: syncGuestCartOnLogin merges server cart when online and preserv
                 size: 'M',
                 colorName: 'Midnight Navy',
                 sellingUnitInr: 18990,
-                quantity: 2,
+                quantity: 3,
                 publicId: 'vdy/01',
               },
             ],
@@ -170,9 +150,11 @@ test('Phase 3.4: syncGuestCartOnLogin merges server cart when online and preserv
       );
     }) as typeof fetch;
 
-    const fallbackRes = await syncGuestCartOnLogin([SAMPLE_NAVY_M]);
-    assert.equal(fallbackRes.merged, true);
-    assert.equal(fallbackRes.items?.[0].priceInr, 18990);
+    const onlineRes = await syncGuestCartOnLogin([SAMPLE_NAVY_M]);
+    assert.equal(onlineRes.merged, true);
+    assert.equal(onlineRes.items?.[0].quantity, 3);
+    assert.equal(onlineRes.items?.[0].priceInr, 18990);
+    assert.equal(calls.some((c) => c.includes('/cart/merge')), false);
     assert.equal(calls.some((c) => c.includes('/cart/items')), true);
     assert.equal(calls.some((c) => c.startsWith('GET ') && c.endsWith('/cart')), true);
   } finally {

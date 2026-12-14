@@ -23,6 +23,7 @@ import {
   mergeGuestWishlist,
   removeCustomerWishlistItem,
 } from '@/services/wishlistService';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import { AuthPage } from '@/pages/AuthPage';
 import { CheckoutPage } from '@/pages/CheckoutPage';
 import { CollectionPage } from '@/pages/CollectionPage';
@@ -60,23 +61,34 @@ function AuthSessionSyncBridge() {
         replaceCartItems(res.items);
       }
     });
-    void mergeGuestWishlist(wishlistRef.current).then((res) => {
-      if (!active) return;
-      if (res.synced) {
-        prevWishlistRef.current = new Set(res.productIds);
-        setWishlistFromServer(res.productIds, res.products);
-      } else {
-        prevWishlistRef.current = new Set(wishlistRef.current);
-      }
-      wishlistMergedRef.current = true;
-    });
+    if (V1_CUSTOMER_SCOPE.enableWishlistDbSync) {
+      void mergeGuestWishlist(wishlistRef.current).then((res) => {
+        if (!active) return;
+        if (res.synced) {
+          prevWishlistRef.current = new Set(res.productIds);
+          setWishlistFromServer(res.productIds, res.products);
+        } else {
+          prevWishlistRef.current = new Set(wishlistRef.current);
+        }
+        wishlistMergedRef.current = true;
+      });
+    } else {
+      prevWishlistRef.current = new Set(wishlistRef.current);
+      wishlistMergedRef.current = false;
+    }
     return () => {
       active = false;
     };
   }, [isAuthenticated, isDevPreview, user?.id, replaceCartItems, setWishlistFromServer]);
 
   useEffect(() => {
-    if (!isAuthenticated || isDevPreview || !user?.id || !wishlistMergedRef.current) {
+    if (
+      !V1_CUSTOMER_SCOPE.enableWishlistDbSync ||
+      !isAuthenticated ||
+      isDevPreview ||
+      !user?.id ||
+      !wishlistMergedRef.current
+    ) {
       prevWishlistRef.current = new Set(wishlistIds);
       return;
     }

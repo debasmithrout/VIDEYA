@@ -36,6 +36,7 @@ import {
   ReviewStarMeter,
   formatReviewIstDate,
 } from '@/components/reviews/ReviewPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { ROLE_LABELS, useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
@@ -86,7 +87,7 @@ export function ReviewsPage() {
   );
 }
 
-function ReviewsManagementContent() {
+export function ReviewsManagementContent() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { session, hasPermission } = useAdminAuth();
   const { products, recordReviewAuditLog } = useAdminStore();
@@ -716,20 +717,22 @@ function ReviewsManagementContent() {
           </button>
         )}
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'gallery'}
-          onClick={() => setActiveTab('gallery')}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-sharp border cursor-pointer ${
-            activeTab === 'gallery'
-              ? 'bg-[#134371] text-white border-[#134371]'
-              : 'bg-white text-[#134371] border-[var(--border-strong)] hover:border-[#DB0D75]'
-          }`}
-        >
-          <Camera className="w-3.5 h-3.5" />
-          Style Gallery
-        </button>
+        {V1_ADMIN_SCOPE.enableStyleGalleryModeration && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'gallery'}
+            onClick={() => setActiveTab('gallery')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-sharp border cursor-pointer ${
+              activeTab === 'gallery'
+                ? 'bg-[#134371] text-white border-[#134371]'
+                : 'bg-white text-[#134371] border-[var(--border-strong)] hover:border-[#DB0D75]'
+            }`}
+          >
+            <Camera className="w-3.5 h-3.5" />
+            Style Gallery
+          </button>
+        )}
 
         {canManagePerms && (
           <button
@@ -984,7 +987,7 @@ function ReviewsManagementContent() {
             </table>
           </div>
         </div>
-      ) : activeTab === 'gallery' ? (
+      ) : V1_ADMIN_SCOPE.enableStyleGalleryModeration && activeTab === 'gallery' ? (
         <StyleGalleryModerationTab canModerate={canModerate} />
       ) : activeTab === 'insights' && canViewAnalytics ? (
         insightsError ? (

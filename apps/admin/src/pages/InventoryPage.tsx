@@ -7,6 +7,7 @@ import {
   StatCard,
   StatusBadge,
 } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import {
@@ -32,7 +33,7 @@ export function InventoryPage() {
   );
 }
 
-function InventoryContent() {
+export function InventoryContent() {
   const { session, hasPermission } = useAdminAuth();
   const { usingDevFixtures, products, stockMovements, globalSearch, adjustVariantStock } = useAdminStore();
   const canAdjust = hasPermission('inventory:write');
@@ -53,6 +54,7 @@ function InventoryContent() {
   const [restockDemand, setRestockDemand] = useState<RestockDemandResult | null>(null);
 
   useEffect(() => {
+    if (!V1_ADMIN_SCOPE.enableRestockDemand) return;
     let active = true;
     void fetchAdminRestockDemand().then((res) => {
       if (active) setRestockDemand(res);
@@ -378,11 +380,12 @@ function InventoryContent() {
         </div>
       </div>
 
-      {/* Size-Wise Back-in-Stock Restock Demand (Aggregated Telemetry — No Customer PII) */}
-      <section
-        aria-label="Restock Demand Waitlist"
-        className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-4 card-elevation"
-      >
+      {/* Size-Wise Back-in-Stock Restock Demand (Deferred to v1.1 behind feature flag) */}
+      {V1_ADMIN_SCOPE.enableRestockDemand && (
+        <section
+          aria-label="Restock Demand Waitlist"
+          className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-4 card-elevation"
+        >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <div>
             <span className="eyebrow-label text-[#DB0D75] font-semibold inline-flex items-center gap-1.5">
@@ -468,7 +471,8 @@ function InventoryContent() {
             </table>
           </div>
         )}
-      </section>
+        </section>
+      )}
 
       {/* Attributable Stock Adjustment Modal */}
       {selected && (

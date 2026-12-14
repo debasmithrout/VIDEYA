@@ -64,7 +64,7 @@ test('Phase 6.1: subscribeVariantRestockAlert validates email and handles 409/50
   }
 });
 
-test('Phase 6.2: BackInStockNotifyCard renders size & color context cleanly', () => {
+test('Phase 6.2: BackInStockNotifyCard renders neutral OOS notice in v1.0 without broken alert signup form', () => {
   const html = renderToStaticMarkup(
     React.createElement(
       CustomerAuthProvider,
@@ -78,5 +78,6 @@ test('Phase 6.2: BackInStockNotifyCard renders size & color context cleanly', ()
   );
   assert.equal(html.includes('Out of Stock'), true);
   assert.equal(html.includes('Size M'), true);
-  assert.equal(html.includes('Notify Me'), true);
+  assert.equal(html.includes('v1.1'), true);
+  assert.equal(html.includes('Notify Me'), false);
 });

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { ArrowDown, ArrowUp, Calendar, Eye, Plus, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import type {
@@ -37,7 +38,7 @@ export function CollectionsDropsPage() {
   );
 }
 
-function CollectionsDropsContent() {
+export function CollectionsDropsContent() {
   const { hasPermission } = useAdminAuth();
   const {
     usingDevFixtures,
@@ -220,18 +221,20 @@ function CollectionsDropsContent() {
         >
           Drop Scheduler IST ({drops.length})
         </button>
-        <button
-          type="button"
-          onClick={() => setTab('lookbook')}
-          className={`px-4 py-2 font-mono text-xs uppercase font-semibold rounded-sharp cursor-pointer ${
-            tab === 'lookbook' ? 'bg-[#134371] text-white' : 'bg-white text-[#134371]'
-          }`}
-        >
-          Editorial Looks ({lookbookOutfits.length})
-        </button>
+        {V1_ADMIN_SCOPE.enableLookbookCms && (
+          <button
+            type="button"
+            onClick={() => setTab('lookbook')}
+            className={`px-4 py-2 font-mono text-xs uppercase font-semibold rounded-sharp cursor-pointer ${
+              tab === 'lookbook' ? 'bg-[#134371] text-white' : 'bg-white text-[#134371]'
+            }`}
+          >
+            Editorial Looks ({lookbookOutfits.length})
+          </button>
+        )}
       </div>
 
-      {tab === 'collections' ? (
+      {tab === 'collections' || (!V1_ADMIN_SCOPE.enableLookbookCms && tab === 'lookbook') ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {collections
             .slice()

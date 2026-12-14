@@ -1,11 +1,43 @@
 import { FormEvent, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { PageHeader, PermissionRequired } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import type { StoreSettings } from '@/types/admin';
 
+export function SettingsReadOnlyPolicyView() {
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="ENVIRONMENT & SEED CONTROLLED POLICIES"
+        title="Operational Policies (Read-Only in v1.0)"
+        description="Browser-based Settings CRUD is disabled for VIDEYA v1.0. Tax slabs, Cashfree PG secrets, Shiprocket configuration, and return policy rules are enforced strictly through backend environment configuration and seeded database tables."
+      />
+      <div className="bg-white border border-[var(--border-strong)] rounded-arch p-5 space-y-3 text-xs text-[#134371]">
+        <div className="flex items-start gap-2.5">
+          <ShieldAlert className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-semibold">Security &amp; Single-Source-of-Truth Guard</p>
+            <p className="text-[var(--ink-secondary)]">
+              GST computation (apparel slabs 5%/12%/18%, CGST/SGST vs IGST), delivery fees, and refund/return windows are calculated server-side via <code>/api/v1/checkout/quote</code>, <code>/api/v1/admin/finance/*</code>, and <code>/api/v1/admin/returns/*</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SettingsPage() {
+  if (!V1_ADMIN_SCOPE.enableBrowserSettingsCrud) {
+    return (
+      <PermissionRequired permission="settings:read">
+        <SettingsReadOnlyPolicyView />
+      </PermissionRequired>
+    );
+  }
+
   return (
     <PermissionRequired permission="settings:read">
       <SettingsContent />

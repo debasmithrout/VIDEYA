@@ -505,20 +505,28 @@ export async function searchCatalogSuggestions(
 
   try {
     const response = await apiClient.get<{
+      items?: Product[];
       products?: Product[];
+      facets?: { categories?: Array<{ value: GarmentCategory; label: string; count: number }> };
       categories?: Array<{ value: GarmentCategory; label: string; count: number }>;
       totalMatches?: number;
-    }>('/products/search/suggest', {
+    }>('/products', {
       params: { q: trimmed, limit },
       timeoutMs: 2500,
     });
 
-    const products = response.data.products ?? [];
+    const products = response.data.items ?? response.data.products ?? [];
+    const totalFromServer = response.meta?.total ?? response.data.totalMatches ?? products.length;
+    const derivedCategories =
+      response.data.facets?.categories ??
+      response.data.categories ??
+      buildFacetsFromCatalog(products).categories;
+
     return {
       query: trimmed,
       products: products.slice(0, limit),
-      categories: response.data.categories ?? [],
-      totalMatches: response.data.totalMatches ?? products.length,
+      categories: derivedCategories,
+      totalMatches: totalFromServer,
       usingFallback: false,
     };
   } catch {
