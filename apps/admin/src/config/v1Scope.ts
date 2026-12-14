@@ -28,4 +28,6 @@ export const V1_ADMIN_SCOPE = {
   enableHomepageCms: ENABLE_V1_1,
   /** Defer Admin Lookbook curation adapter tab in Collections & Drops to v1.1 */
   enableLookbookCms: ENABLE_V1_1,
+  /** Defer numeric trouser/footwear sizes (28-42 / 6-12) in variant creation/filtering; v1.0 backend accepts XXS-XXXL */
+  enableNumericSizes: ENABLE_V1_1,
 } as const;

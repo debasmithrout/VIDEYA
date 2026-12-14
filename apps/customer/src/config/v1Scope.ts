@@ -24,4 +24,6 @@ export const V1_CUSTOMER_SCOPE = {
   enableHomepageCms: ENABLE_V1_1,
   /** Defer dedicated unauthenticated /shipping/serviceability endpoint; use POST /checkout/quote in v1.0 */
   enableStandalonePincodeServiceability: ENABLE_V1_1,
+  /** Defer numeric trouser sizes (28-42) and footwear sizes (6-12); backend v1.0 accepts XXS-XXXL */
+  enableNumericSizes: ENABLE_V1_1,
 } as const;

@@ -16,6 +16,7 @@ import {
   PermissionRequired,
   StatusBadge,
 } from '@/components/common/AdminPrimitives';
+import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import { attachAdminProductImage, uploadAdminSignedMedia } from '@/services/adminOperationsService';
@@ -43,7 +44,7 @@ const CATEGORIES: GarmentCategory[] = [
   'accessories',
 ];
 
-const SIZES: GarmentSize[] = [
+const V1_BACKEND_SIZES: GarmentSize[] = [
   'XXS',
   'XS',
   'S',
@@ -52,6 +53,10 @@ const SIZES: GarmentSize[] = [
   'XL',
   'XXL',
   'XXXL',
+];
+
+const SIZES: GarmentSize[] = [
+  ...V1_BACKEND_SIZES,
   '28',
   '30',
   '32',
@@ -68,6 +73,8 @@ const SIZES: GarmentSize[] = [
   '11',
   '12',
 ];
+
+const ACTIVE_SIZES: GarmentSize[] = V1_ADMIN_SCOPE.enableNumericSizes ? SIZES : V1_BACKEND_SIZES;
 
 function inferAdminSizingCategory(category: GarmentCategory): AdminSizingCategory {
   if (category === 'trousers') return 'trousers';
@@ -1085,7 +1092,7 @@ function ProductsContent() {
                   type="button"
                   onClick={() => {
                     const nextSize =
-                      SIZES.find((s) => !editing.product.variants.some((v) => v.size === s)) ?? 'M';
+                      ACTIVE_SIZES.find((s) => !editing.product.variants.some((v) => v.size === s)) ?? 'M';
                     const newVariant: AdminProductVariant = {
                       id: `${editing.product.skuPrefix}-${nextSize}-${Date.now()}`.toLowerCase(),
                       sku: `${editing.product.skuPrefix}-${nextSize}`,
@@ -1124,7 +1131,12 @@ function ProductsContent() {
                       }}
                       className="col-span-2 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
                     >
-                      {SIZES.map((s) => (
+                      {!ACTIVE_SIZES.includes(v.size) && (
+                        <option value={v.size} disabled>
+                          {v.size} (v1.1 numeric)
+                        </option>
+                      )}
+                      {ACTIVE_SIZES.map((s) => (
                         <option key={s} value={s}>
                           {s}
                         </option>
@@ -1361,7 +1373,12 @@ function ProductsContent() {
                               }}
                               className="col-span-2 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
                             >
-                              {SIZES.map((s) => (
+                              {!ACTIVE_SIZES.includes(row.size as GarmentSize) && (
+                                <option value={row.size} disabled>
+                                  {row.size} (v1.1)
+                                </option>
+                              )}
+                              {ACTIVE_SIZES.map((s) => (
                                 <option key={s} value={s}>
                                   {s}
                                 </option>

@@ -226,7 +226,11 @@ export function InventoryContent() {
           className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono uppercase rounded-sharp"
         >
           <option value="all">All Sizes</option>
-          {(['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '28', '30', '32', '34', '36', '38', '40', '42', '6', '7', '8', '9', '10', '11', '12'] as GarmentSize[]).map((sz) => (
+          {(
+            (V1_ADMIN_SCOPE.enableNumericSizes
+              ? ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '28', '30', '32', '34', '36', '38', '40', '42', '6', '7', '8', '9', '10', '11', '12']
+              : ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']) as GarmentSize[]
+          ).map((sz) => (
             <option key={sz} value={sz}>
               Size {sz}
             </option>

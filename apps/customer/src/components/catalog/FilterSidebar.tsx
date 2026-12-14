@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, ChevronDown, RotateCcw } from 'lucide-react';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import type {
   CatalogFacets,
   CatalogFilterState,
@@ -71,10 +72,14 @@ export function FilterControls({
     (filters.priceRange ? 1 : 0) +
     (filters.minPrice !== undefined || filters.maxPrice !== undefined ? 1 : 0);
 
+  const allowedSizeGroups = V1_CUSTOMER_SCOPE.enableNumericSizes
+    ? (['apparel', 'trousers', 'footwear'] as const)
+    : (['apparel'] as const);
+
   const groupedSizes: Array<{
     group: 'apparel' | 'trousers' | 'footwear';
     items: CatalogFacets['sizes'];
-  }> = (['apparel', 'trousers', 'footwear'] as const)
+  }> = allowedSizeGroups
     .map((group) => ({
       group,
       items: facets.sizes.filter((s) => (s.group ?? 'apparel') === group),

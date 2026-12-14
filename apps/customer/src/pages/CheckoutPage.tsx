@@ -31,6 +31,7 @@ import { CheckoutStepIndicator } from '@/components/checkout/CheckoutStepIndicat
 import { FreeShippingProgressBar } from '@/components/checkout/FreeShippingProgressBar';
 import { InvoicePreviewModal } from '@/components/checkout/InvoicePreviewModal';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { getCartItemKey, useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
@@ -261,15 +262,28 @@ export function CheckoutPage() {
     [addresses, selectedAddressId]
   );
 
+  const V1_SUPPORTED_SIZES = useMemo(
+    () => new Set(['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']),
+    []
+  );
+
+  const hasUnsupportedV1Sizes = useMemo(
+    () =>
+      !V1_CUSTOMER_SCOPE.enableNumericSizes &&
+      validatedLines.some((l) => !V1_SUPPORTED_SIZES.has(l.item.size)),
+    [V1_SUPPORTED_SIZES, validatedLines]
+  );
+
   const hasUnavailableCartItems = useMemo(
     () =>
+      hasUnsupportedV1Sizes ||
       validatedLines.some(
         (l) =>
           l.availabilityStatus === 'out_of_stock' ||
           l.availabilityStatus === 'insufficient_stock' ||
           l.item.quantity < 1
       ),
-    [validatedLines]
+    [hasUnsupportedV1Sizes, validatedLines]
   );
 
   const quoteIsPayable = useMemo(() => {
@@ -1135,7 +1149,16 @@ export function CheckoutPage() {
                       </div>
                     )}
 
-                    {hasUnavailableCartItems && (
+                    {hasUnsupportedV1Sizes && (
+                      <div
+                        role="alert"
+                        className="p-3.5 bg-white border-l-4 border-[#DB0D75] text-xs text-[var(--color-deep-blue)]"
+                      >
+                        One or more items in your saved bag use deferred v1.1 numeric sizing (28–42 or 6–12). VIDEYA v1.0 checkout currently processes standard apparel sizes (XXS–XXXL) only — existing items remain preserved safely in your bag.
+                      </div>
+                    )}
+
+                    {hasUnavailableCartItems && !hasUnsupportedV1Sizes && (
                       <div
                         role="alert"
                         className="p-3.5 bg-[var(--color-fuchsia)]/10 border-l-4 border-[var(--color-fuchsia)] text-xs text-[var(--color-deep-blue)]"

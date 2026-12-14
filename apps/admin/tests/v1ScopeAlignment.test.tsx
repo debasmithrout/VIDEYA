@@ -65,6 +65,7 @@ test('v1.0 Admin Scope: all deferred v1.1 admin flags default to false cleanly',
   assert.equal(V1_ADMIN_SCOPE.enableBrowserSettingsCrud, false);
   assert.equal(V1_ADMIN_SCOPE.enableHomepageCms, false);
   assert.equal(V1_ADMIN_SCOPE.enableLookbookCms, false);
+  assert.equal(V1_ADMIN_SCOPE.enableNumericSizes, false);
 });
 
 test('v1.0 Admin Layout: sidebar hides deferred Customers, Discounts, Homepage Editor, Settings while retaining core ops', () => {
@@ -91,6 +92,8 @@ test('v1.0 Admin Modules: Style Gallery tab, Restock Demand, Lookbook tab, Role 
 
   const inventoryHtml = renderAdmin(React.createElement(InventoryContent), '/inventory');
   assert.equal(inventoryHtml.includes('BACK-IN-STOCK DEMAND QUEUE'), false);
+  assert.equal(inventoryHtml.includes('value="32"'), false);
+  assert.equal(inventoryHtml.includes('value="XXXL"'), true);
 
   const collectionsHtml = renderAdmin(React.createElement(CollectionsDropsContent), '/collections');
   assert.equal(collectionsHtml.includes('Editorial Looks'), false);
