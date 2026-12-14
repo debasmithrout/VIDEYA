@@ -118,28 +118,44 @@ export function CategoryGridBand() {
           </Link>
         </div>
 
-        {/* Asymmetric Editorial Bento Grid on Mobile & Desktop */}
-        <div className="grid grid-cols-2 lg:grid-cols-12 gap-3.5 sm:gap-5 lg:gap-6">
+        {/* Asymmetric Editorial Bento Grid: Mobile keeps compact 2-col layout; Desktop 3-card groups fill left row-span-2 + right 2 stacked rows with zero blank lower-right void */}
+        <div
+          data-testid="shop-by-category-grid"
+          className="grid grid-cols-2 lg:grid-cols-2 lg:auto-rows-[255px] xl:auto-rows-[285px] gap-3.5 sm:gap-5 lg:gap-6"
+        >
           {CATEGORY_TILES.map((cat, idx) => {
-            const isHeroTile = cat.featured;
-            const desktopSpan =
-              idx === 0 || idx === 3
-                ? 'lg:col-span-6'
-                : 'lg:col-span-3';
-            const mobileSpan = idx === 0 ? 'col-span-2 aspect-[16/10]' : 'col-span-1 aspect-[4/5]';
+            const total = CATEGORY_TILES.length;
+            const groupPos = idx % 3;
+            const remainder = total % 3;
+            const isLeftoverPair = remainder === 2 && idx >= total - 2;
+            const isLeftoverSingle = remainder === 1 && idx === total - 1;
+
+            const isDesktopFeatured =
+              groupPos === 0 && !isLeftoverPair && !isLeftoverSingle;
+
+            const desktopLayoutClass = isLeftoverSingle
+              ? 'lg:col-span-2 lg:row-span-1 lg:aspect-auto lg:h-full'
+              : isDesktopFeatured
+                ? 'lg:col-span-1 lg:row-span-2 lg:aspect-auto lg:h-full'
+                : 'lg:col-span-1 lg:row-span-1 lg:aspect-auto lg:h-full';
+
+            const mobileSpan =
+              idx === 0 ? 'col-span-2 aspect-[16/10]' : 'col-span-1 aspect-[4/5]';
 
             return (
               <Link
                 key={cat.id}
                 to={cat.to}
+                data-category-tile={cat.id}
+                data-desktop-role={isDesktopFeatured ? 'featured-left' : 'stacked-right'}
                 style={{ transitionDelay: `${Math.min(idx * 60, 280)}ms` }}
-                className={`group relative ${mobileSpan} ${desktopSpan} lg:aspect-[4/4] bg-[var(--color-deep-blue)] border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] rounded-2xl overflow-hidden shadow-sm hover:shadow-[var(--shadow-card-hover)] active:scale-[0.99] transition-all duration-300`}
+                className={`group relative ${mobileSpan} ${desktopLayoutClass} bg-[var(--color-deep-blue)] border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] rounded-2xl overflow-hidden shadow-sm hover:shadow-[var(--shadow-card-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-fuchsia)] active:scale-[0.99] transition-all duration-300`}
               >
                 <CloudinaryImage
                   publicId={cat.publicId}
                   alt={cat.title}
                   transforms={{ width: 720, crop: 'fill', aspectRatio: '4:5' }}
-                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 transition-architectural group-hover:scale-105"
+                  className="absolute inset-0 w-full h-full object-cover object-[50%_22%] transition-transform duration-700 transition-architectural group-hover:scale-105"
                   fallbackSpec={{
                     title: cat.title.toUpperCase(),
                     code: cat.code,
@@ -148,32 +164,34 @@ export function CategoryGridBand() {
                   }}
                 />
 
-                {/* Bottom Readability Scrim */}
+                {/* Strengthened Bottom Readability Scrim for both light & dark imagery */}
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#134371]/95 via-[#134371]/40 to-transparent pointer-events-none"
+                  className="absolute inset-0 bg-gradient-to-t from-[#0D2E4F]/95 via-[#134371]/70 via-45% to-[#134371]/10 pointer-events-none"
                 />
 
                 {/* Top Category Index Pill & Arrow */}
                 <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10">
-                  <span className="px-2.5 py-1 bg-[#134371]/85 backdrop-blur-md text-white font-mono text-[9px] sm:text-[10px] tracking-[0.14em] uppercase rounded-full border border-white/15">
+                  <span className="px-2.5 py-1 bg-[#134371]/88 backdrop-blur-md text-white font-mono text-[9px] sm:text-[10px] tracking-[0.14em] uppercase rounded-full border border-white/20">
                     {cat.code}
                   </span>
-                  <span className="w-9 h-9 rounded-full bg-white/95 text-[var(--color-deep-blue)] group-hover:bg-[var(--color-fuchsia)] group-hover:text-white flex items-center justify-center shadow-xs transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+                  <span className="w-9 h-9 rounded-full bg-white text-[var(--color-deep-blue)] group-hover:bg-[var(--color-fuchsia)] group-hover:text-white flex items-center justify-center shadow-sm transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
                     <ArrowUpRight className="w-4 h-4" />
                   </span>
                 </div>
 
-                {/* Editorial Overlay Title */}
-                <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-5 z-10">
+                {/* Editorial Overlay Title & High-Contrast Subtitle */}
+                <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-5 lg:p-6 z-10">
                   <h3
-                    className={`font-editorial font-bold text-white leading-tight group-hover:text-[var(--color-ice-blue)] transition-colors ${
-                      isHeroTile ? 'text-lg sm:text-2xl' : 'text-sm sm:text-lg'
+                    className={`font-editorial font-bold text-white leading-tight drop-shadow-sm group-hover:text-[var(--color-ice-blue)] transition-colors ${
+                      isDesktopFeatured || cat.featured
+                        ? 'text-lg sm:text-2xl lg:text-[1.7rem]'
+                        : 'text-sm sm:text-lg lg:text-xl'
                     }`}
                   >
                     {cat.title}
                   </h3>
-                  <p className="text-[11px] sm:text-xs text-[var(--color-ice-blue)]/90 mt-1 line-clamp-1 sm:line-clamp-2">
+                  <p className="text-[11px] sm:text-xs text-white/90 mt-1 line-clamp-2 drop-shadow-xs">
                     {cat.subtitle}
                   </p>
                 </div>

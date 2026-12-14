@@ -1,10 +1,63 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { DEALS_PEDESTAL_FIXTURES } from '@/data/catalogFixtures';
 import {
   fetchActiveHomepageCampaigns,
   type HomepageCampaignSlide,
 } from '@/services/campaignService';
+import { fetchDealsPedestal } from '@/services/catalogService';
+import type { DealOffer } from '@/types/catalog';
+
+export interface VerifiedWinterSaleOffer {
+  eyebrow: string;
+  headline: string;
+  supportingLine: string;
+  ctaLabel: string;
+  destination: string;
+  bannerImageSrc: string;
+}
+
+export function deriveVerifiedWinterSaleOffer(
+  deals: DealOffer[] = DEALS_PEDESTAL_FIXTURES,
+  campaigns: HomepageCampaignSlide[] = []
+): VerifiedWinterSaleOffer {
+  const campaignWithPct = campaigns.find((c) => /(\d{1,2})%\s*off/i.test(`${c.headline} ${c.supportingText}`));
+  const campaignPctMatch = campaignWithPct
+    ? `${campaignWithPct.headline} ${campaignWithPct.supportingText}`.match(/(\d{1,2})%/i)
+    : null;
+
+  const dealPercentages = deals
+    .map((d) => {
+      const explicitMatch = d.discount_label?.match(/(\d{1,2})%/);
+      if (explicitMatch) return Number(explicitMatch[1]);
+      if (d.mrp_inr && d.mrp_inr > d.starting_price_inr) {
+        return Math.round(((d.mrp_inr - d.starting_price_inr) / d.mrp_inr) * 100);
+      }
+      return 0;
+    })
+    .filter((n) => Number.isFinite(n) && n > 0);
+
+  const maxPct = Math.max(
+    campaignPctMatch ? Number(campaignPctMatch[1]) : 0,
+    ...dealPercentages,
+    0
+  );
+
+  const headline =
+    maxPct > 0
+      ? `UP TO ${maxPct}% OFF SELECTED STYLES`
+      : 'WINTER ARCHIVE MARKDOWNS — SELECTED STYLES';
+
+  return {
+    eyebrow: 'WINTER SALE',
+    headline,
+    supportingLine: 'Seasonal outerwear, structured wool coats & winter archive markdowns',
+    ctaLabel: 'SHOP SALE',
+    destination: '/collections/deals',
+    bannerImageSrc: '/images/cat-winterwear.jpg',
+  };
+}
 
 export interface HeroSlide {
   id: string;
@@ -59,6 +112,7 @@ export function HeroBannerBand() {
   const [isPaused, setIsPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => prefersReducedMotion());
   const [publishedCampaigns, setPublishedCampaigns] = useState<HomepageCampaignSlide[]>([]);
+  const [verifiedDeals, setVerifiedDeals] = useState<DealOffer[]>(DEALS_PEDESTAL_FIXTURES);
   const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -67,6 +121,11 @@ export function HeroBannerBand() {
       if (active && slides.length > 0) {
         setPublishedCampaigns(slides);
         setActiveSlideIndex(0);
+      }
+    });
+    void fetchDealsPedestal().then((res) => {
+      if (active && Array.isArray(res.data) && res.data.length > 0) {
+        setVerifiedDeals(res.data);
       }
     });
     return () => {
@@ -123,6 +182,7 @@ export function HeroBannerBand() {
 
   const safeIndex = activeSlideIndex % slides.length;
   const activeSlide = slides[safeIndex] ?? slides[0];
+  const winterSaleOffer = deriveVerifiedWinterSaleOffer(verifiedDeals, publishedCampaigns);
 
   return (
     <section
@@ -226,29 +286,50 @@ export function HeroBannerBand() {
             </Link>
           </div>
 
-          {/* Integrated Winter Sale Promotion within Hero Banner */}
+          {/* Visual Editorial Winter Sale Campaign Banner — Entire Card Clickable -> /collections/deals */}
           <Link
-            to="/collections/deals"
-            aria-label="Winter Sale — Limited Time: Up to 30% off selected styles. Shop Sale"
-            className="group flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 px-4 py-3.5 sm:px-5 sm:py-3.5 bg-[#134371]/85 hover:bg-[#134371]/95 backdrop-blur-md border-l-4 border-[var(--color-fuchsia)] border-y border-r border-y-white/20 border-r-white/20 hover:border-r-[var(--color-fuchsia)] active:scale-[0.99] transition-all rounded-2xl shadow-lg"
+            to={winterSaleOffer.destination}
+            data-testid="hero-winter-sale-banner"
+            aria-label={`${winterSaleOffer.eyebrow}: ${winterSaleOffer.headline}. ${winterSaleOffer.supportingLine}. ${winterSaleOffer.ctaLabel}`}
+            className="group relative block w-full overflow-hidden rounded-2xl border border-white/25 border-l-4 border-l-[var(--color-fuchsia)] hover:border-[var(--color-fuchsia)] shadow-lg active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#134371] transition-all"
           >
-            <div className="space-y-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em]">
-                <span className="font-bold text-white bg-[var(--color-fuchsia)] px-2.5 py-0.5 rounded-full">
-                  WINTER SALE
-                </span>
-                <span className="text-[var(--color-ice-blue)] font-semibold">
-                  LIMITED TIME — UP TO 30% OFF SELECTED STYLES
-                </span>
+            {/* Campaign Garment Visual Background */}
+            <img
+              src={winterSaleOffer.bannerImageSrc}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover object-[76%_24%] transition-transform duration-700 group-hover:scale-105 select-none pointer-events-none"
+            />
+            {/* Refined Deep Blue + Subtle Fuchsia Campaign Overlay */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-[#134371]/96 via-[#134371]/86 to-[#134371]/45 pointer-events-none"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-[radial-gradient(circle_at_92%_50%,rgba(219,13,117,0.28),transparent_50%)] pointer-events-none"
+            />
+
+            <div className="relative z-10 min-h-[72px] sm:min-h-[84px] lg:min-h-[92px] px-4 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3 sm:gap-5">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--color-fuchsia)] text-white font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.16em]">
+                    {winterSaleOffer.eyebrow}
+                  </span>
+                  <span className="font-editorial text-sm sm:text-base lg:text-lg font-bold uppercase tracking-wide text-white leading-tight">
+                    {winterSaleOffer.headline}
+                  </span>
+                </div>
+                <p className="text-[11px] sm:text-xs text-[var(--color-ice-blue)] line-clamp-1 sm:line-clamp-none">
+                  {winterSaleOffer.supportingLine}
+                </p>
               </div>
-              <p className="text-xs sm:text-sm text-white/95 line-clamp-2 sm:line-clamp-none">
-                Seasonal outerwear, structured wool coats &amp; winter archive markdowns
-              </p>
+
+              <span className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 sm:px-4 py-1.5 rounded-full bg-white text-[var(--color-deep-blue)] group-hover:bg-[var(--color-fuchsia)] group-hover:text-white font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] shrink-0 shadow-sm transition-colors">
+                <span>{winterSaleOffer.ctaLabel}</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[var(--color-fuchsia)] group-hover:text-white transition-transform duration-300 group-hover:translate-x-0.5" />
+              </span>
             </div>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-white group-hover:text-[var(--color-ice-blue)] shrink-0">
-              Shop Sale
-              <ArrowRight className="w-3.5 h-3.5 text-[var(--color-fuchsia)] transition-transform duration-300 group-hover:translate-x-1" />
-            </span>
           </Link>
         </div>
 

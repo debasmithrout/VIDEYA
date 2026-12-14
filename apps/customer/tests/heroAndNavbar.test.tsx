@@ -40,10 +40,12 @@ Object.defineProperty(globalThis, 'window', {
 });
 
 import {
+  deriveVerifiedWinterSaleOffer,
   HERO_ROTATION_INTERVAL_MS,
   HERO_SLIDES,
   HeroBannerBand,
 } from '@/components/home/HeroBannerBand';
+import { DEALS_PEDESTAL_FIXTURES } from '@/data/catalogFixtures';
 import { Navbar } from '@/components/layout/Navbar';
 import { CustomerAuthProvider } from '@/context/CustomerAuthContext';
 import { StorefrontProvider } from '@/context/StorefrontContext';
@@ -123,11 +125,31 @@ test('3. HeroBannerBand merges Winter Sale cleanly, removes top badge pill, and 
   assert.equal(html.includes('VIEW LOOKBOOK'), true);
   assert.equal(html.includes('href="/lookbook"'), true);
 
-  // Winter Sale merged cleanly inside hero AFTER H1 (not a floating badge before H1), linked to /collections/deals
+  // Visual Winter Sale Campaign Banner sits inside hero AFTER H1, linked as one full card to /collections/deals
   const h1Pos = html.indexOf('<h1');
-  const winterSalePos = html.indexOf('WINTER SALE');
-  assert.ok(h1Pos !== -1 && winterSalePos !== -1 && winterSalePos > h1Pos, 'Winter Sale must sit cleanly beneath H1 rather than as a separate badge above it');
+  const winterSalePos = html.indexOf('data-testid="hero-winter-sale-banner"');
+  assert.ok(h1Pos !== -1 && winterSalePos !== -1 && winterSalePos > h1Pos, 'Winter Sale campaign banner must sit cleanly beneath H1');
   assert.equal(html.includes('href="/collections/deals"'), true);
-  assert.equal(html.includes('Shop Sale'), true);
-  assert.equal(html.includes('LIMITED TIME — UP TO 30% OFF SELECTED STYLES'), true);
+  assert.equal(html.includes('/images/cat-winterwear.jpg'), true);
+  assert.equal(html.includes('SHOP SALE'), true);
+  assert.equal(html.includes('UP TO 20% OFF SELECTED STYLES'), true);
+  assert.equal(html.includes('LIMITED TIME — UP TO 30% OFF'), false, 'Do not fabricate 30% limited-time claim when active deals top out at 20%');
+
+  const campaign30Offer = deriveVerifiedWinterSaleOffer(DEALS_PEDESTAL_FIXTURES, [
+    {
+      id: 'cmp-30',
+      name: 'Winter Sale 30%',
+      desktopBannerUrl: '/images/hero-sale-campaign.jpg',
+      mobileBannerUrl: '/images/hero-sale-campaign.jpg',
+      headline: 'UP TO 30% OFF SELECTED STYLES',
+      supportingText: 'Verified campaign offer',
+      ctaLabel: 'Shop Sale',
+      ctaDestination: '/collections/deals',
+      startDateIst: '2026-01-01T00:00:00Z',
+      endDateIst: '2027-01-01T00:00:00Z',
+      priority: 10,
+      status: 'published',
+    },
+  ]);
+  assert.equal(campaign30Offer.headline, 'UP TO 30% OFF SELECTED STYLES');
 });

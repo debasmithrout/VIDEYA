@@ -128,6 +128,16 @@ test('3. Homepage bands use responsive mobile horizontal snap carousels, asymmet
   );
   assert.equal(catHtml.includes('Shop by Category'), true);
   assert.equal(catHtml.includes('col-span-2 aspect-[16/10]'), true);
+  assert.equal(catHtml.includes('lg:grid-cols-2 lg:auto-rows-[255px]'), true);
+  assert.equal(catHtml.includes('data-desktop-role="featured-left"'), true);
+  assert.equal(catHtml.includes('data-desktop-role="stacked-right"'), true);
+  assert.equal(catHtml.includes('lg:aspect-[4/4]'), false);
+  assert.equal(catHtml.includes('href="/collections/all?category=streetwear"'), true);
+  assert.equal(catHtml.includes('href="/collections/all?category=knitwear"'), true);
+  assert.equal(catHtml.includes('href="/collections/all?category=trousers"'), true);
+  assert.equal(catHtml.includes('href="/collections/all?category=outerwear"'), true);
+  assert.equal(catHtml.includes('href="/collections/all?category=accessories"'), true);
+  assert.equal(catHtml.includes('href="/collections/new-drops"'), true);
 
   const listingHtml = renderToStaticMarkup(
     React.createElement(
@@ -148,7 +158,7 @@ test('3. Homepage bands use responsive mobile horizontal snap carousels, asymmet
       ),
     ),
   );
-  assert.equal(listingHtml.includes('WINTER SALE PRIVILEGE'), true);
+  assert.equal(listingHtml.includes('WINTER SALE PRIVILEGE'), false, 'Duplicate Winter Sale strip removed from ProductListingBand');
   assert.equal(listingHtml.includes('SWIPE NEW DROPS'), true);
   assert.equal(listingHtml.includes('New Drop &amp; Ready Catalog'), true);
 

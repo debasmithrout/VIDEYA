@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { ProductCard } from '@/components/catalog/ProductCard';
 import { useRevealOnScroll } from '@/lib/useRevealOnScroll';
 import type {
@@ -66,30 +66,6 @@ export function ProductListingBand({
         isVisible ? 'reveal-band-visible' : 'reveal-band-hidden'
       }`}
     >
-      {/* Editorial Winter Sale Feature Banner */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-10 sm:pt-14">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#134371] via-[#134371] to-[#DB0D75] text-white p-5 sm:p-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md border border-white/15">
-          <div className="space-y-1.5 min-w-0">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-bold uppercase tracking-[0.16em] rounded-full">
-              <Sparkles className="w-3 h-3 shrink-0" />
-              WINTER SALE PRIVILEGE
-            </div>
-            <p className="font-editorial text-lg sm:text-2xl font-bold uppercase tracking-tight text-white">
-              Up to 20% Off Outerwear &amp; Architectural Tailoring
-            </p>
-            <p className="text-xs text-[var(--color-ice-blue)]">
-              Seasonal wool coats, sealed trenches &amp; numbered winter drops ready for 24H dispatch.
-            </p>
-          </div>
-          <Link
-            to="/collections/deals"
-            className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 bg-white hover:bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] font-mono text-xs font-bold uppercase tracking-[0.14em] rounded-full active:scale-95 transition-all shrink-0 shadow-sm"
-          >
-            Explore Deals <ArrowRight className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
-          </Link>
-        </div>
-      </div>
-
       {/* Product Listing Container */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-16">
         {/* Heading + Sort Control */}
