@@ -354,15 +354,15 @@ export interface HomepageContentSchema {
 }
 
 export type OrderStatus =
-  | 'pending_payment'
-  | 'placed'
-  | 'payment_confirmed'
+  | 'payment_pending'
+  | 'confirmed'
   | 'processing'
   | 'packed'
   | 'shipped'
   | 'out_for_delivery'
   | 'delivered'
   | 'cancelled'
+  | 'failed'
   | 'returned'
   | 'refunded';
 
@@ -402,13 +402,14 @@ export interface AdminOrder {
   paymentRefId: string;
   orderStatus: OrderStatus;
   shippingStatus:
-    | 'pending_manifest'
+    | 'pending_pickup'
     | 'manifested'
     | 'dispatched'
+    | 'cancelled'
+    | 'not_shipped'
     | 'in_transit'
     | 'out_for_delivery'
     | 'delivered'
-    | 'cancelled'
     | 'rto';
   trackingNumber: string | null;
   courierName: string | null;
@@ -460,8 +461,8 @@ export interface ShipmentRecord {
   destinationCity: string;
   courierName: string;
   trackingNumber: string | null;
-  dispatchStatus: 'pending_manifest' | 'manifested' | 'dispatched' | 'pickup_scheduled';
-  deliveryStatus: 'awaiting_pickup' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'rto' | 'cancelled';
+  dispatchStatus: 'pending_pickup' | 'manifested' | 'dispatched' | 'cancelled';
+  deliveryStatus: 'not_shipped' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'rto';
   updatedAtIst: string;
   syncNote: string;
 }

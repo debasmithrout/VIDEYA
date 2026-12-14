@@ -13,12 +13,12 @@ import type { AdminOrder, OrderStatus } from '@/types/admin';
 import { formatInr } from '@/utils/format';
 
 const NEXT_ALLOWED_ACTIONS: Record<OrderStatus, Array<{ next: OrderStatus; label: string }>> = {
-  pending_payment: [{ next: 'cancelled', label: 'Cancel Unpaid Order' }],
-  placed: [
-    { next: 'payment_confirmed', label: 'Confirm Payment' },
+  payment_pending: [
+    { next: 'confirmed', label: 'Confirm Payment' },
     { next: 'cancelled', label: 'Cancel Order' },
+    { next: 'failed', label: 'Mark Payment Failed' },
   ],
-  payment_confirmed: [
+  confirmed: [
     { next: 'processing', label: 'Start Processing' },
     { next: 'cancelled', label: 'Cancel Order' },
   ],
@@ -26,9 +26,10 @@ const NEXT_ALLOWED_ACTIONS: Record<OrderStatus, Array<{ next: OrderStatus; label
   packed: [{ next: 'shipped', label: 'Mark Shipped' }],
   shipped: [{ next: 'out_for_delivery', label: 'Out for Delivery' }],
   out_for_delivery: [{ next: 'delivered', label: 'Mark Delivered' }],
-  delivered: [],
-  cancelled: [],
-  returned: [],
+  delivered: [{ next: 'returned', label: 'Mark Returned' }],
+  cancelled: [{ next: 'refunded', label: 'Mark Refunded' }],
+  failed: [{ next: 'payment_pending', label: 'Re-open Pending' }],
+  returned: [{ next: 'refunded', label: 'Mark Refunded' }],
   refunded: [],
 };
 
@@ -41,18 +42,23 @@ export function OrdersPage() {
 }
 
 function OrdersContent() {
-  const { hasPermission } = useAdminAuth();
+  const { session, hasPermission } = useAdminAuth();
   const {
+    usingDevFixtures,
     orders,
     globalSearch,
     updateOrderStatus,
+    cancelOrder,
+    refundOrder,
     fulfillOrder,
     issueDeliveryOtp,
     liveSyncError,
   } = useAdminStore();
   const canEdit = hasPermission('orders:write');
+  const isOwner = session.role === 'OWNER';
   const [issuingOtp, setIssuingOtp] = useState(false);
   const [fulfilling, setFulfilling] = useState(false);
+  const [refunding, setRefunding] = useState(false);
 
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
@@ -135,15 +141,15 @@ function OrdersContent() {
           className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono uppercase rounded-sharp"
         >
           <option value="all">All Order Statuses</option>
-          <option value="pending_payment">Pending Payment</option>
-          <option value="placed">Placed</option>
-          <option value="payment_confirmed">Payment Confirmed</option>
+          <option value="payment_pending">Payment Pending</option>
+          <option value="confirmed">Confirmed</option>
           <option value="processing">Processing</option>
           <option value="packed">Packed</option>
           <option value="shipped">Shipped</option>
           <option value="out_for_delivery">Out for Delivery</option>
           <option value="delivered">Delivered</option>
           <option value="cancelled">Cancelled</option>
+          <option value="failed">Failed</option>
           <option value="returned">Returned</option>
           <option value="refunded">Refunded</option>
         </select>
@@ -195,8 +201,8 @@ function OrdersContent() {
                       <StatusBadge
                         label={ord.orderStatus.replace(/_/g, ' ')}
                         tone={
-                          ord.orderStatus === 'placed' ||
-                          ord.orderStatus === 'payment_confirmed'
+                          ord.orderStatus === 'payment_pending' ||
+                          ord.orderStatus === 'confirmed'
                             ? 'fuchsia'
                             : 'navy'
                         }
@@ -356,6 +362,20 @@ function OrdersContent() {
                             `Cancel Order #${activeOrder.orderNumber}? This action should only be executed when fulfillment has not dispatched.`
                           );
                           if (!ok) return;
+                          if (!usingDevFixtures) {
+                            void cancelOrder(
+                              activeOrder.id,
+                              actionNote.trim() || 'Cancelled by Admin order desk'
+                            )
+                              .then(() => {
+                                setFeedback(`Order #${activeOrder.orderNumber} cancelled via API.`);
+                                setActionNote('');
+                              })
+                              .catch((err) =>
+                                setFeedback(err instanceof Error ? err.message : 'Cancel failed.')
+                              );
+                            return;
+                          }
                         }
                         updateOrderStatus(activeOrder.id, act.next, actionNote);
                         setFeedback(`Order #${activeOrder.orderNumber} transitioned to ${act.next}.`);
@@ -379,7 +399,9 @@ function OrdersContent() {
                       onClick={async () => {
                         setFulfilling(true);
                         try {
-                          await fulfillOrder(activeOrder.id, { note: actionNote });
+                          await fulfillOrder(activeOrder.id, {
+                            preferredCourier: activeOrder.courierName || undefined,
+                          });
                           setFeedback(`Order #${activeOrder.orderNumber} fulfilled.`);
                           setActionNote('');
                         } catch (err) {
@@ -423,6 +445,39 @@ function OrdersContent() {
                       {issuingOtp ? 'Issuing OTP...' : 'Issue Delivery OTP'}
                     </button>
                   )}
+
+                  {isOwner &&
+                    activeOrder.paymentStatus === 'refund_required' &&
+                    !usingDevFixtures && (
+                      <button
+                        type="button"
+                        disabled={refunding}
+                        onClick={async () => {
+                          const ok = window.confirm(
+                            `Initiate server Cashfree refund for Order #${activeOrder.orderNumber}?`
+                          );
+                          if (!ok) return;
+                          setRefunding(true);
+                          try {
+                            await refundOrder(
+                              activeOrder.id,
+                              actionNote.trim() || 'OWNER order refund execution'
+                            );
+                            setFeedback(`Refund submitted for #${activeOrder.orderNumber}.`);
+                            setActionNote('');
+                          } catch (err) {
+                            setFeedback(
+                              err instanceof Error ? err.message : 'Order refund failed.'
+                            );
+                          } finally {
+                            setRefunding(false);
+                          }
+                        }}
+                        className="px-3.5 py-2 bg-[#134371] hover:bg-[#DB0D75] disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase rounded-sharp cursor-pointer"
+                      >
+                        {refunding ? 'Refunding...' : 'Process Cashfree Refund'}
+                      </button>
+                    )}
                 </div>
               </div>
             )}

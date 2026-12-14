@@ -54,66 +54,115 @@ export async function fetchAdminProducts(): Promise<AdminProduct[]> {
 }
 
 export async function createAdminProduct(
-  product: AdminProduct,
-  initialStockQty?: number
+  product: AdminProduct
 ): Promise<AdminProduct> {
-  const res = await adminApiClient.post<AdminProduct>('/admin/products', {
-    ...product,
-    ...(typeof initialStockQty === 'number' ? { initialStockQty } : {}),
+  const res = await adminApiClient.post<{ product?: AdminProduct } | AdminProduct>('/admin/products', {
+    slug: product.slug,
+    skuPrefix: product.skuPrefix,
+    name: product.name,
+    description: product.description || product.name,
+    brand: product.brand,
+    category: product.category,
+    collection: product.collection,
+    regularPriceInr: product.regularPriceInr,
+    salePriceInr: product.salePriceInr,
+    costPriceInr: product.costPriceInr,
+    status: product.status,
+    preOrderEnabled: product.preOrderEnabled,
+    media: product.media,
+    specs: product.specs,
+    variants: product.variants.map((v) => ({
+      sku: v.sku,
+      size: v.size,
+      colorName: v.colorName,
+      colorHex: v.colorHex,
+      initialStockQty: v.stockQty,
+      lowStockThreshold: v.lowStockThreshold,
+      priceOverrideInr: v.priceOverrideInr,
+    })),
   });
-  return res.data;
+  return 'product' in res.data && res.data.product
+    ? res.data.product
+    : (res.data as AdminProduct);
 }
 
 export async function updateAdminProduct(product: AdminProduct): Promise<AdminProduct> {
-  const res = await adminApiClient.patch<AdminProduct>(
+  const res = await adminApiClient.patch<{ product?: AdminProduct } | AdminProduct>(
     `/admin/products/${encodeURIComponent(product.id)}`,
-    product
+    {
+      slug: product.slug,
+      skuPrefix: product.skuPrefix,
+      name: product.name,
+      description: product.description,
+      brand: product.brand,
+      category: product.category,
+      collection: product.collection,
+      regularPriceInr: product.regularPriceInr,
+      salePriceInr: product.salePriceInr,
+      costPriceInr: product.costPriceInr,
+      preOrderEnabled: product.preOrderEnabled,
+      media: product.media,
+      specs: product.specs,
+    }
   );
-  return res.data;
+  return 'product' in res.data && res.data.product
+    ? res.data.product
+    : (res.data as AdminProduct);
 }
 
 export async function updateAdminProductStatus(
   productId: string,
   status: ProductStatus
 ): Promise<AdminProduct> {
-  const res = await adminApiClient.patch<AdminProduct>(
-    `/admin/products/${encodeURIComponent(productId)}/status`,
-    { status }
+  const action =
+    status === 'published' ? 'publish' : status === 'archived' ? 'archive' : 'unpublish';
+  const res = await adminApiClient.post<{ product?: AdminProduct } | AdminProduct>(
+    `/admin/products/${encodeURIComponent(productId)}/${action}`,
+    {}
   );
-  return res.data;
+  return 'product' in res.data && res.data.product
+    ? res.data.product
+    : (res.data as AdminProduct);
 }
 
 export async function duplicateAdminProduct(productId: string): Promise<AdminProduct> {
-  const res = await adminApiClient.post<AdminProduct>(
+  const res = await adminApiClient.post<{ product?: AdminProduct } | AdminProduct>(
     `/admin/products/${encodeURIComponent(productId)}/duplicate`,
     {}
   );
-  return res.data;
+  return 'product' in res.data && res.data.product
+    ? res.data.product
+    : (res.data as AdminProduct);
 }
 
 export async function createAdminProductVariant(
   productId: string,
-  variant: Omit<AdminProductVariant, 'id'>
+  variant: Omit<AdminProductVariant, 'id' | 'stockQty'>
 ): Promise<AdminProductVariant> {
-  const res = await adminApiClient.post<AdminProductVariant>(
+  const res = await adminApiClient.post<{ variant?: AdminProductVariant } | AdminProductVariant>(
     `/admin/products/${encodeURIComponent(productId)}/variants`,
     variant
   );
-  return res.data;
+  return 'variant' in res.data && res.data.variant
+    ? res.data.variant
+    : (res.data as AdminProductVariant);
 }
 
 export async function updateAdminVariant(
   variantId: string,
-  payload: Partial<AdminProductVariant>
+  payload: Partial<Omit<AdminProductVariant, 'id' | 'stockQty'>>
 ): Promise<AdminProductVariant> {
-  const res = await adminApiClient.patch<AdminProductVariant>(
+  const res = await adminApiClient.patch<{ variant?: AdminProductVariant } | AdminProductVariant>(
     `/admin/variants/${encodeURIComponent(variantId)}`,
     payload
   );
-  return res.data;
+  return 'variant' in res.data && res.data.variant
+    ? res.data.variant
+    : (res.data as AdminProductVariant);
 }
 
-export interface AdminMediaSignatureResponse {
+export interface AdminMediaSignatureResult {
+  provider?: 'cloudinary';
   uploadUrl?: string;
   cloudName: string;
   apiKey: string;
@@ -121,30 +170,36 @@ export interface AdminMediaSignatureResponse {
   signature: string;
   folder: string;
   publicId: string;
+  resourceType?: string;
 }
 
 /**
  * 2-step signed Cloudinary upload for Admin Catalog media:
- * 1) POST /api/v1/admin/media/upload-signature
+ * 1) POST /api/v1/admin/media/upload-signature ({ folder: 'products'|'collections'|'drops'|'homepage', resourceType })
  * 2) Direct Cloudinary upload without cookies
  */
 export async function uploadAdminSignedMedia(
   file: File,
-  folder = 'videya/products'
+  folder: 'products' | 'collections' | 'drops' | 'homepage' = 'products',
+  resourceType: 'image' | 'video' | 'raw' = 'image'
 ): Promise<{ publicId: string; secureUrl: string }> {
-  const sigRes = await adminApiClient.post<AdminMediaSignatureResponse>(
-    '/admin/media/upload-signature',
-    {
-      filename: file.name,
-      mimeType: file.type,
-      sizeBytes: file.size,
-      folder,
-    }
-  );
-  const sig = sigRes.data;
+  const publicIdPrefix = file.name.replace(/\.[^/.]+$/, '').slice(0, 48) || undefined;
+  const sigRes = await adminApiClient.post<
+    { upload?: AdminMediaSignatureResult } | AdminMediaSignatureResult
+  >('/admin/media/upload-signature', {
+    folder,
+    ...(publicIdPrefix ? { publicIdPrefix } : {}),
+    resourceType,
+  });
+
+  const sig =
+    'upload' in sigRes.data && sigRes.data.upload
+      ? sigRes.data.upload
+      : (sigRes.data as AdminMediaSignatureResult);
+
   const uploadUrl =
     sig.uploadUrl ||
-    `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/auto/upload`;
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/${encodeURIComponent(sig.resourceType || resourceType)}/upload`;
 
   const fd = new FormData();
   fd.append('file', file);
@@ -168,12 +223,19 @@ export async function uploadAdminSignedMedia(
   };
 }
 
-export async function attachAdminProductMedia(
+export async function attachAdminProductImage(
   productId: string,
-  payload: { publicId: string; secureUrl: string; alt?: string; isPrimary?: boolean }
+  payload: {
+    publicId: string;
+    url: string;
+    alt?: string;
+    isPrimary?: boolean;
+    sortOrder?: number;
+    variantType?: 'front' | 'back' | 'detail' | 'gallery';
+  }
 ): Promise<unknown> {
   const res = await adminApiClient.post(
-    `/admin/products/${encodeURIComponent(productId)}/media`,
+    `/admin/products/${encodeURIComponent(productId)}/images`,
     payload
   );
   return res.data;
@@ -218,20 +280,50 @@ export async function saveAdminCollection(
   collection: AdminCollection,
   isNew: boolean
 ): Promise<AdminCollection> {
+  const unwrapCol = (d: { collection?: AdminCollection } | AdminCollection): AdminCollection =>
+    'collection' in d && d.collection ? d.collection : (d as AdminCollection);
+
   const saved = isNew
-    ? (await adminApiClient.post<AdminCollection>('/admin/collections', collection)).data
-    : (
-        await adminApiClient.patch<AdminCollection>(
-          `/admin/collections/${encodeURIComponent(collection.id)}`,
-          collection
-        )
-      ).data;
+    ? unwrapCol(
+        (
+          await adminApiClient.post<{ collection?: AdminCollection } | AdminCollection>(
+            '/admin/collections',
+            {
+              slug: collection.slug,
+              title: collection.title,
+              description: collection.description,
+              coverImageUrl: collection.coverImageUrl,
+              productIds: collection.productIds,
+              sortOrder: collection.sortOrder,
+              published: collection.published,
+              launchDateIst: collection.launchDateIst,
+              closingDateIst: collection.closingDateIst,
+            }
+          )
+        ).data
+      )
+    : unwrapCol(
+        (
+          await adminApiClient.patch<{ collection?: AdminCollection } | AdminCollection>(
+            `/admin/collections/${encodeURIComponent(collection.id)}`,
+            {
+              title: collection.title,
+              description: collection.description,
+              coverImageUrl: collection.coverImageUrl,
+              sortOrder: collection.sortOrder,
+              launchDateIst: collection.launchDateIst,
+              closingDateIst: collection.closingDateIst,
+            }
+          )
+        ).data
+      );
 
   if (Array.isArray(collection.productIds)) {
-    await adminApiClient.put(
+    const putRes = await adminApiClient.put<{ collection?: AdminCollection } | AdminCollection>(
       `/admin/collections/${encodeURIComponent(saved.id || collection.id)}/products`,
       { productIds: collection.productIds }
     );
+    return unwrapCol(putRes.data);
   }
   return saved;
 }
@@ -240,11 +332,16 @@ export async function toggleAdminCollectionPublished(
   id: string,
   published: boolean
 ): Promise<AdminCollection> {
-  const res = await adminApiClient.patch<AdminCollection>(
-    `/admin/collections/${encodeURIComponent(id)}`,
-    { published }
+  const endpoint = published
+    ? `/admin/collections/${encodeURIComponent(id)}/activate`
+    : `/admin/collections/${encodeURIComponent(id)}/archive`;
+  const res = await adminApiClient.post<{ collection?: AdminCollection } | AdminCollection>(
+    endpoint,
+    {}
   );
-  return res.data;
+  return 'collection' in res.data && res.data.collection
+    ? res.data.collection
+    : (res.data as AdminCollection);
 }
 
 export async function fetchAdminDrops(): Promise<DropScheduleItem[]> {
@@ -258,15 +355,37 @@ export async function saveAdminDrop(
   drop: DropScheduleItem,
   isNew: boolean
 ): Promise<DropScheduleItem> {
+  const unwrapDrop = (d: { drop?: DropScheduleItem } | DropScheduleItem): DropScheduleItem =>
+    'drop' in d && d.drop ? d.drop : (d as DropScheduleItem);
+
   if (isNew) {
-    return (await adminApiClient.post<DropScheduleItem>('/admin/drops', drop)).data;
+    const res = await adminApiClient.post<{ drop?: DropScheduleItem } | DropScheduleItem>(
+      '/admin/drops',
+      {
+        code: drop.code,
+        title: drop.title,
+        launchDateIst: drop.launchDateIst,
+        endDateIst: drop.endDateIst,
+        campaignBannerUrl: drop.campaignBannerUrl,
+        productIds: drop.productIds,
+        preOrderEnabled: drop.preOrderEnabled,
+      }
+    );
+    return unwrapDrop(res.data);
   }
-  return (
-    await adminApiClient.patch<DropScheduleItem>(
-      `/admin/drops/${encodeURIComponent(drop.id)}`,
-      drop
-    )
-  ).data;
+
+  const res = await adminApiClient.patch<{ drop?: DropScheduleItem } | DropScheduleItem>(
+    `/admin/drops/${encodeURIComponent(drop.id)}`,
+    {
+      title: drop.title,
+      launchDateIst: drop.launchDateIst,
+      endDateIst: drop.endDateIst,
+      campaignBannerUrl: drop.campaignBannerUrl,
+      productIds: drop.productIds,
+      preOrderEnabled: drop.preOrderEnabled,
+    }
+  );
+  return unwrapDrop(res.data);
 }
 
 // ============================================================================
@@ -284,37 +403,74 @@ export async function saveAdminPreOrder(
   campaign: PreOrderCampaign,
   isNew: boolean
 ): Promise<PreOrderCampaign> {
+  const unwrap = (d: { campaign?: PreOrderCampaign } | PreOrderCampaign): PreOrderCampaign =>
+    'campaign' in d && d.campaign ? d.campaign : (d as PreOrderCampaign);
+
   if (isNew) {
-    return (await adminApiClient.post<PreOrderCampaign>('/admin/pre-orders', campaign)).data;
+    const res = await adminApiClient.post<{ campaign?: PreOrderCampaign } | PreOrderCampaign>(
+      '/admin/pre-orders',
+      {
+        productId: campaign.productId,
+        productName: campaign.productName,
+        skuPrefix: campaign.skuPrefix,
+        isNewDraft: campaign.isNewDraft,
+        imageUrl: campaign.imageUrl,
+        preOrderPriceInr: campaign.preOrderPriceInr,
+        openDateIst: campaign.openDateIst,
+        closeDateIst: campaign.closeDateIst,
+        estimatedDispatchDateIst: campaign.estimatedDispatchDateIst,
+        maxQuantityLimit: campaign.maxQuantityLimit,
+        enabled: campaign.enabled,
+        status: campaign.status,
+        notes: campaign.notes,
+      }
+    );
+    return unwrap(res.data);
   }
-  return (
-    await adminApiClient.patch<PreOrderCampaign>(
-      `/admin/pre-orders/${encodeURIComponent(campaign.id)}`,
-      campaign
-    )
-  ).data;
+
+  const res = await adminApiClient.patch<{ campaign?: PreOrderCampaign } | PreOrderCampaign>(
+    `/admin/pre-orders/${encodeURIComponent(campaign.id)}`,
+    {
+      productName: campaign.productName,
+      preOrderPriceInr: campaign.preOrderPriceInr,
+      openDateIst: campaign.openDateIst,
+      closeDateIst: campaign.closeDateIst,
+      estimatedDispatchDateIst: campaign.estimatedDispatchDateIst,
+      maxQuantityLimit: campaign.maxQuantityLimit,
+      status: campaign.status,
+      notes: campaign.notes,
+    }
+  );
+  return unwrap(res.data);
 }
 
 export async function updateAdminPreOrderStatus(
   id: string,
   status: PreOrderStatus
 ): Promise<PreOrderCampaign> {
-  return (
-    await adminApiClient.patch<PreOrderCampaign>(`/admin/pre-orders/${encodeURIComponent(id)}`, {
-      status,
-    })
-  ).data;
+  const res = await adminApiClient.patch<{ campaign?: PreOrderCampaign } | PreOrderCampaign>(
+    `/admin/pre-orders/${encodeURIComponent(id)}`,
+    { status }
+  );
+  return 'campaign' in res.data && res.data.campaign
+    ? res.data.campaign
+    : (res.data as PreOrderCampaign);
 }
 
 export async function toggleAdminPreOrderEnabled(
   id: string,
   enabled: boolean
 ): Promise<PreOrderCampaign> {
-  return (
-    await adminApiClient.patch<PreOrderCampaign>(`/admin/pre-orders/${encodeURIComponent(id)}`, {
-      enabled,
-    })
-  ).data;
+  const endpoint = enabled
+    ? `/admin/pre-orders/${encodeURIComponent(id)}/activate`
+    : `/admin/pre-orders/${encodeURIComponent(id)}/deactivate`;
+  const res = await adminApiClient.post<{ campaign?: PreOrderCampaign } | PreOrderCampaign>(
+    endpoint,
+    {}
+  );
+  return 'campaign' in res.data && res.data.campaign
+    ? res.data.campaign
+    : (res.data as PreOrderCampaign);
 }
 
 export async function fetchAdminPreOrderCustomers(
@@ -337,24 +493,58 @@ export async function fetchAdminOrders(): Promise<AdminOrder[]> {
 
 export async function updateAdminOrderStatus(
   orderId: string,
-  orderStatus: OrderStatus,
+  nextStatus: OrderStatus,
   note?: string
 ): Promise<AdminOrder> {
-  const res = await adminApiClient.patch<AdminOrder>(
+  const res = await adminApiClient.patch<{ order?: AdminOrder } | AdminOrder>(
     `/admin/orders/${encodeURIComponent(orderId)}/status`,
-    { status: orderStatus, ...(note?.trim() ? { note: note.trim() } : {}) }
+    { nextStatus, ...(note?.trim() ? { note: note.trim() } : {}) }
+  );
+  return 'order' in res.data && res.data.order
+    ? res.data.order
+    : (res.data as AdminOrder);
+}
+
+export async function cancelAdminOrder(orderId: string, reason: string): Promise<AdminOrder> {
+  const res = await adminApiClient.post<{ order?: AdminOrder } | AdminOrder>(
+    `/admin/orders/${encodeURIComponent(orderId)}/cancel`,
+    { reason: reason.trim() }
+  );
+  return 'order' in res.data && res.data.order
+    ? res.data.order
+    : (res.data as AdminOrder);
+}
+
+export async function refundAdminOrder(
+  orderId: string,
+  payload: { reason: string; amountPaise?: number }
+): Promise<unknown> {
+  const res = await adminApiClient.post(
+    `/admin/orders/${encodeURIComponent(orderId)}/refund`,
+    {
+      reason: payload.reason.trim(),
+      ...(typeof payload.amountPaise === 'number' ? { amountPaise: payload.amountPaise } : {}),
+      outboxDedupKey: makeIdempotencyKey(`ord-refund-${orderId}`),
+    }
   );
   return res.data;
 }
 
 export async function fulfillAdminOrder(
   orderId: string,
-  payload: { courierName?: string; trackingNumber?: string; note?: string } = {}
-): Promise<AdminOrder> {
-  const res = await adminApiClient.post<AdminOrder>(
+  payload: { preferredCourier?: string; dispatchNow?: boolean } = {}
+): Promise<{ order?: AdminOrder; shipment?: ShipmentRecord; created?: boolean }> {
+  const idempotencyKey = makeIdempotencyKey(`fulfill-${orderId}`);
+  const res = await adminApiClient.post<
+    { order?: AdminOrder; shipment?: ShipmentRecord; created?: boolean }
+  >(
     `/admin/orders/${encodeURIComponent(orderId)}/fulfill`,
-    payload,
-    { headers: { 'Idempotency-Key': makeIdempotencyKey(`fulfill-${orderId}`) } }
+    {
+      ...(payload.preferredCourier ? { preferredCourier: payload.preferredCourier } : {}),
+      ...(typeof payload.dispatchNow === 'boolean' ? { dispatchNow: payload.dispatchNow } : {}),
+      idempotencyKey,
+    },
+    { headers: { 'Idempotency-Key': idempotencyKey } }
   );
   return res.data;
 }
@@ -381,14 +571,22 @@ export async function fetchAdminShipments(): Promise<ShipmentRecord[]> {
 
 export async function manifestAdminOrderShipment(
   orderId: string,
-  payload: { courierName?: string; warehouseId?: string } = {}
+  payload: { preferredCourier?: string; dispatchNow?: boolean } = {}
 ): Promise<ShipmentRecord> {
-  const res = await adminApiClient.post<ShipmentRecord>(
+  const idempotencyKey = makeIdempotencyKey(`manifest-${orderId}`);
+  const res = await adminApiClient.post<{ shipment?: ShipmentRecord; created?: boolean } | ShipmentRecord>(
     '/admin/shipping/manifest',
-    { orderId, ...payload },
-    { headers: { 'Idempotency-Key': makeIdempotencyKey(`manifest-${orderId}`) } }
+    {
+      orderId,
+      ...(payload.preferredCourier ? { preferredCourier: payload.preferredCourier } : {}),
+      ...(typeof payload.dispatchNow === 'boolean' ? { dispatchNow: payload.dispatchNow } : {}),
+      idempotencyKey,
+    },
+    { headers: { 'Idempotency-Key': idempotencyKey } }
   );
-  return res.data;
+  return 'shipment' in res.data && res.data.shipment
+    ? res.data.shipment
+    : (res.data as ShipmentRecord);
 }
 
 // ============================================================================
@@ -396,23 +594,35 @@ export async function manifestAdminOrderShipment(
 // ============================================================================
 
 export async function fetchAdminStaffMembers(): Promise<StaffMember[]> {
-  const res = await adminApiClient.get<{ items: StaffMember[] } | StaffMember[]>('/admin/staff');
+  const res = await adminApiClient.get<StaffMember[] | { items: StaffMember[] }>('/admin/staff');
   return Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
 }
 
-export async function updateAdminStaffMember(
-  staffId: string,
-  payload: { role: AdminRole; active: boolean }
-): Promise<StaffMember> {
-  const res = await adminApiClient.patch<StaffMember>(
-    `/admin/staff/${encodeURIComponent(staffId)}`,
+export async function inviteAdminStaffMember(payload: {
+  name: string;
+  email: string;
+  role: AdminRole;
+}): Promise<{ staff?: StaffMember; invitation?: unknown }> {
+  const res = await adminApiClient.post<{ staff?: StaffMember; invitation?: unknown }>(
+    '/admin/staff/invite',
     payload
   );
   return res.data;
 }
 
+export async function updateAdminStaffStatus(
+  staffId: string,
+  active: boolean
+): Promise<StaffMember> {
+  const res = await adminApiClient.patch<StaffMember | { staff: StaffMember }>(
+    `/admin/staff/${encodeURIComponent(staffId)}/status`,
+    { active }
+  );
+  return 'staff' in res.data && res.data.staff ? res.data.staff : (res.data as StaffMember);
+}
+
 export async function fetchAdminActivityLogs(): Promise<ActivityLogEntry[]> {
-  const res = await adminApiClient.get<{ items: ActivityLogEntry[] } | ActivityLogEntry[]>(
+  const res = await adminApiClient.get<ActivityLogEntry[] | { items: ActivityLogEntry[] }>(
     '/admin/logs'
   );
   return Array.isArray(res.data) ? res.data : (res.data?.items ?? []);

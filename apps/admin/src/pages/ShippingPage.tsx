@@ -87,7 +87,7 @@ function ShippingContent() {
                   </td>
                   <td className="py-3 px-4 text-[11px] text-[var(--ink-secondary)] space-y-1.5">
                     <p>{s.syncNote}</p>
-                    {canWrite && s.dispatchStatus === 'pending_manifest' && (
+                    {canWrite && s.dispatchStatus === 'pending_pickup' && (
                       <button
                         type="button"
                         disabled={manifestingId === s.orderId}
@@ -95,7 +95,7 @@ function ShippingContent() {
                           setManifestingId(s.orderId);
                           setActionMsg(null);
                           try {
-                            await manifestShipment(s.orderId, { courierName: s.courierName });
+                            await manifestShipment(s.orderId, { preferredCourier: s.courierName });
                             setActionMsg(`Manifest queued/created for #${s.orderNumber}.`);
                           } catch (err) {
                             setActionMsg(

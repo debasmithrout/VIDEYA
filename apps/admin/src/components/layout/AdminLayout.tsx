@@ -101,7 +101,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .flatMap((p) => p.variants.map((v) => ({ product: p.name, v })))
       .filter((x) => x.v.stockQty <= x.v.lowStockThreshold);
     const pendingOrders = orders.filter(
-      (o) => o.orderStatus === 'placed' || o.orderStatus === 'payment_confirmed'
+      (o) => o.orderStatus === 'payment_pending' || o.orderStatus === 'confirmed'
     );
     const pendingReturns = returns.filter((r) => r.status === 'pending_review');
     return {

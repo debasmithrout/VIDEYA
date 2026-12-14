@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ShieldAlert, ShieldCheck } from 'lucide-react';
+import { FormEvent, useState } from 'react';
+import { ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
 import {
   EmptyState,
   PageHeader,
@@ -20,11 +20,37 @@ export function StaffRolesPage() {
 
 function StaffRolesContent() {
   const { session, hasPermission } = useAdminAuth();
-  const { staff, updateStaffRole } = useAdminStore();
+  const { usingDevFixtures, staff, updateStaffRole, inviteStaff } = useAdminStore();
   const canEdit = hasPermission('staff:write');
+  const isOwner = session.role === 'OWNER';
   const [roleNotice, setRoleNotice] = useState<string | null>(null);
+  const [invName, setInvName] = useState('');
+  const [invEmail, setInvEmail] = useState('');
+  const [invRole, setInvRole] = useState<AdminRole>('ORDER_STAFF');
+  const [inviting, setInviting] = useState(false);
 
   const activeOwnerCount = staff.filter((m) => m.role === 'OWNER' && m.active).length;
+
+  const handleInviteSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!canEdit || !isOwner) return;
+    if (!invName.trim() || !invEmail.trim()) {
+      setRoleNotice('Enter staff full name and official email to send an invitation.');
+      return;
+    }
+    setInviting(true);
+    setRoleNotice(null);
+    try {
+      await inviteStaff({ name: invName.trim(), email: invEmail.trim(), role: invRole });
+      setInvName('');
+      setInvEmail('');
+      setRoleNotice(`Invitation processed for ${invEmail.trim()} as ${invRole}.`);
+    } catch (err) {
+      setRoleNotice(err instanceof Error ? err.message : 'Unable to invite staff member.');
+    } finally {
+      setInviting(false);
+    }
+  };
 
   const handleSafeStaffUpdate = (
     member: (typeof staff)[number],
@@ -32,6 +58,12 @@ function StaffRolesContent() {
     nextActive: boolean
   ) => {
     setRoleNotice(null);
+    if (!usingDevFixtures && nextRole !== member.role) {
+      setRoleNotice(
+        'Backend e8e67f65 supports inviting staff (/admin/staff/invite) and toggling active status (/admin/staff/:staffId/status), but does not expose live role reassignment.'
+      );
+      return;
+    }
     const isSelf =
       Boolean(session.email) &&
       member.email.toLowerCase() === session.email.toLowerCase();
@@ -86,6 +118,50 @@ function StaffRolesContent() {
             Dismiss
           </button>
         </div>
+      )}
+
+      {canEdit && isOwner && (
+        <form
+          onSubmit={(e) => void handleInviteSubmit(e)}
+          className="bg-white border border-[var(--border-subtle)] rounded-arch p-4 flex flex-wrap items-center gap-2.5 text-xs card-elevation"
+        >
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-[#134371]">
+            <UserPlus className="w-3.5 h-3.5 text-[#DB0D75]" /> Invite Staff:
+          </span>
+          <input
+            type="text"
+            value={invName}
+            onChange={(e) => setInvName(e.target.value)}
+            placeholder="Full Name"
+            className="px-3 py-1.5 border border-[var(--border-strong)] rounded-sharp text-xs min-w-[150px]"
+          />
+          <input
+            type="email"
+            value={invEmail}
+            onChange={(e) => setInvEmail(e.target.value)}
+            placeholder="official@videya.in"
+            className="px-3 py-1.5 border border-[var(--border-strong)] rounded-sharp text-xs min-w-[180px]"
+          />
+          <select
+            aria-label="Invited staff role"
+            value={invRole}
+            onChange={(e) => setInvRole(e.target.value as AdminRole)}
+            className="px-2.5 py-1.5 border border-[var(--border-strong)] rounded-sharp bg-white font-mono text-[11px]"
+          >
+            {(Object.keys(ROLE_LABELS) as AdminRole[]).map((rk) => (
+              <option key={rk} value={rk}>
+                {rk}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            disabled={inviting}
+            className="px-3.5 py-1.5 bg-[#134371] hover:bg-[#DB0D75] disabled:opacity-60 text-white font-mono text-[10px] font-semibold uppercase rounded-sharp cursor-pointer"
+          >
+            {inviting ? 'Sending...' : 'Send Invite'}
+          </button>
+        </form>
       )}
 
       {/* Staff Accounts */}

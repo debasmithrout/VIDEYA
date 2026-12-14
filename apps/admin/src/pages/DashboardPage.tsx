@@ -67,7 +67,7 @@ export function DashboardPage() {
   const kpis = useMemo(() => {
     const pendingOrders =
       remoteSummary?.kpis?.pendingOrdersCount ??
-      orders.filter((o) => o.orderStatus === 'placed' || o.orderStatus === 'payment_confirmed')
+      orders.filter((o) => o.orderStatus === 'payment_pending' || o.orderStatus === 'confirmed')
         .length;
     const shippedOrders =
       remoteSummary?.kpis?.shippedOrdersCount ??
@@ -475,8 +475,8 @@ export function DashboardPage() {
                             <StatusBadge
                               label={ord.orderStatus.replace(/_/g, ' ')}
                               tone={
-                                ord.orderStatus === 'placed' ||
-                                ord.orderStatus === 'payment_confirmed'
+                                ord.orderStatus === 'payment_pending' ||
+                                ord.orderStatus === 'confirmed'
                                   ? 'fuchsia'
                                   : 'ice'
                               }

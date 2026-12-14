@@ -29,6 +29,7 @@ import {
 import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
 import {
   adjustAdminInventoryVariant,
+  cancelAdminOrder,
   createAdminProduct,
   duplicateAdminProduct,
   fetchAdminActivityLogs,
@@ -41,8 +42,10 @@ import {
   fetchAdminShipments,
   fetchAdminStaffMembers,
   fulfillAdminOrder,
+  inviteAdminStaffMember,
   issueAdminOrderDeliveryOtp,
   manifestAdminOrderShipment,
+  refundAdminOrder,
   saveAdminCollection,
   saveAdminDrop,
   saveAdminPreOrder,
@@ -52,7 +55,7 @@ import {
   updateAdminPreOrderStatus,
   updateAdminProduct,
   updateAdminProductStatus,
-  updateAdminStaffMember,
+  updateAdminStaffStatus,
 } from '@/services/adminOperationsService';
 import type {
   ActivityLogEntry,
@@ -129,12 +132,18 @@ interface AdminStoreContextValue {
     reason: string
   ) => void;
   updateOrderStatus: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
+  cancelOrder: (orderId: string, reason: string) => Promise<void>;
+  refundOrder: (orderId: string, reason: string, amountPaise?: number) => Promise<void>;
   fulfillOrder: (
     orderId: string,
-    payload?: { courierName?: string; trackingNumber?: string; note?: string }
+    payload?: { preferredCourier?: string; dispatchNow?: boolean }
   ) => Promise<void>;
   issueDeliveryOtp: (orderId: string) => Promise<{ expiresAt: string; sent: boolean }>;
-  manifestShipment: (orderId: string, payload?: { courierName?: string }) => Promise<void>;
+  manifestShipment: (
+    orderId: string,
+    payload?: { preferredCourier?: string; dispatchNow?: boolean }
+  ) => Promise<void>;
+  inviteStaff: (payload: { name: string; email: string; role: AdminRole }) => Promise<void>;
   savePreOrder: (campaign: PreOrderCampaign, isNew: boolean) => void;
   setPreOrderStatus: (id: string, status: PreOrderStatus) => void;
   togglePreOrderEnabled: (id: string, enabled: boolean) => void;
@@ -620,7 +629,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
                     ? 'out_for_delivery'
                     : nextStatus === 'packed'
                       ? 'manifested'
-                      : nextStatus === 'cancelled'
+                      : nextStatus === 'cancelled' || nextStatus === 'failed'
                         ? 'cancelled'
                         : ord.shippingStatus,
             timeline: [
@@ -640,18 +649,50 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     [appendLog, requirePermission, session.name, usingDevFixtures]
   );
 
+  const cancelOrder = useCallback(
+    async (orderId: string, reason: string) => {
+      requirePermission('orders:write');
+      if (usingDevFixtures) {
+        updateOrderStatus(orderId, 'cancelled', reason);
+        return;
+      }
+      const updated = await cancelAdminOrder(orderId, reason);
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+    },
+    [requirePermission, updateOrderStatus, usingDevFixtures]
+  );
+
+  const refundOrder = useCallback(
+    async (orderId: string, reason: string, amountPaise?: number) => {
+      requirePermission('orders:write');
+      if (usingDevFixtures) {
+        throw new Error('Cashfree order refund cannot run in Dev Fixture mode.');
+      }
+      await refundAdminOrder(orderId, { reason, amountPaise });
+      await refreshLiveModules();
+    },
+    [refreshLiveModules, requirePermission, usingDevFixtures]
+  );
+
   const fulfillOrder = useCallback(
     async (
       orderId: string,
-      payload: { courierName?: string; trackingNumber?: string; note?: string } = {}
+      payload: { preferredCourier?: string; dispatchNow?: boolean } = {}
     ) => {
       requirePermission('orders:write');
       if (usingDevFixtures) {
-        updateOrderStatus(orderId, 'shipped', payload.note || 'Dev fixture fulfillment');
+        updateOrderStatus(orderId, 'shipped', 'Dev fixture fulfillment');
         return;
       }
-      const updated = await fulfillAdminOrder(orderId, payload);
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+      const res = await fulfillAdminOrder(orderId, payload);
+      if (res.order) {
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order! : o)));
+      }
+      if (res.shipment) {
+        setShipments((prev) =>
+          prev.map((s) => (s.orderId === orderId ? res.shipment! : s))
+        );
+      }
     },
     [requirePermission, updateOrderStatus, usingDevFixtures]
   );
@@ -672,7 +713,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const manifestShipment = useCallback(
-    async (orderId: string, payload: { courierName?: string } = {}) => {
+    async (orderId: string, payload: { preferredCourier?: string; dispatchNow?: boolean } = {}) => {
       requirePermission('shipping:write');
       if (usingDevFixtures) {
         setShipments((prev) =>
@@ -936,16 +977,42 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         })
       );
       if (!usingDevFixtures) {
-        void updateAdminStaffMember(staffId, { role, active })
+        void updateAdminStaffStatus(staffId, active)
           .then((persisted) => {
             setStaff((prev) => prev.map((s) => (s.id === staffId ? persisted : s)));
           })
           .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Staff update API failed.');
+            setLiveSyncError(err instanceof Error ? err.message : 'Staff status API failed.');
           });
       }
     },
     [appendLog, requirePermission, usingDevFixtures]
+  );
+
+  const inviteStaff = useCallback(
+    async (payload: { name: string; email: string; role: AdminRole }) => {
+      requirePermission('staff:write');
+      if (usingDevFixtures) {
+        const mockMember: StaffMember = {
+          id: `adm-inv-${Date.now()}`,
+          name: payload.name.trim(),
+          email: payload.email.trim().toLowerCase(),
+          role: payload.role,
+          active: true,
+          lastActiveIst: 'Invited (Dev Preview)',
+          mfaEnabled: false,
+        };
+        setStaff((prev) => [mockMember, ...prev]);
+        return;
+      }
+      const res = await inviteAdminStaffMember(payload);
+      if (res.staff) {
+        setStaff((prev) => [res.staff!, ...prev]);
+      } else {
+        await refreshLiveModules();
+      }
+    },
+    [refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const saveSettings = useCallback(
@@ -994,6 +1061,8 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       duplicateProduct,
       adjustVariantStock,
       updateOrderStatus,
+      cancelOrder,
+      refundOrder,
       fulfillOrder,
       issueDeliveryOtp,
       manifestShipment,
@@ -1011,12 +1080,14 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       toggleDiscountActive,
       updateReturnStatus,
       updateStaffRole,
+      inviteStaff,
       saveSettings,
       recordReviewAuditLog,
     }),
     [
       activityLogs,
       adjustVariantStock,
+      cancelOrder,
       collections,
       customers,
       discounts,
@@ -1025,6 +1096,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       fulfillOrder,
       globalSearch,
       homepageSchema,
+      inviteStaff,
       issueDeliveryOtp,
       liveSyncError,
       loadingLiveModules,
@@ -1036,6 +1108,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       products,
       publishHomepageSchema,
       refreshLiveModules,
+      refundOrder,
       returns,
       saveCollection,
       saveDiscount,

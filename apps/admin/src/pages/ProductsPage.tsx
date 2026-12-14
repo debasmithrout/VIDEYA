@@ -18,7 +18,7 @@ import {
 } from '@/components/common/AdminPrimitives';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
-import { uploadAdminSignedMedia } from '@/services/adminOperationsService';
+import { attachAdminProductImage, uploadAdminSignedMedia } from '@/services/adminOperationsService';
 import { getProductReviewStatsSync } from '@/services/reviewsService';
 import type {
   AdminFitType,
@@ -859,7 +859,16 @@ function ProductsContent() {
                             setUploadingMediaSlot('front');
                             setFormError(null);
                             try {
-                              const uploaded = await uploadAdminSignedMedia(file);
+                              const uploaded = await uploadAdminSignedMedia(file, 'products', 'image');
+                              if (!editing.isNew) {
+                                void attachAdminProductImage(editing.product.id, {
+                                  publicId: uploaded.publicId,
+                                  url: uploaded.secureUrl,
+                                  alt: editing.product.name || file.name,
+                                  isPrimary: true,
+                                  variantType: 'front',
+                                }).catch(() => {});
+                              }
                               setEditing({
                                 ...editing,
                                 product: {
@@ -916,7 +925,16 @@ function ProductsContent() {
                             setUploadingMediaSlot('back');
                             setFormError(null);
                             try {
-                              const uploaded = await uploadAdminSignedMedia(file);
+                              const uploaded = await uploadAdminSignedMedia(file, 'products', 'image');
+                              if (!editing.isNew) {
+                                void attachAdminProductImage(editing.product.id, {
+                                  publicId: uploaded.publicId,
+                                  url: uploaded.secureUrl,
+                                  alt: `${editing.product.name || file.name} back`,
+                                  isPrimary: false,
+                                  variantType: 'back',
+                                }).catch(() => {});
+                              }
                               setEditing({
                                 ...editing,
                                 product: {
