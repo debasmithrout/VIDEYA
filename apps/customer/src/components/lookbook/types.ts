@@ -62,6 +62,9 @@ export interface LookbookOutfit {
   products: Product[];
   badge?: string;
   seasonTag?: string;
+  campaignLabel?: string;
+  displayOrder?: number;
+  published?: boolean;
 }
 
 export interface SelectedLookItemState {

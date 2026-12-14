@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { DealsPedestalStrip } from '@/components/home/DealsPedestalStrip';
 import { FlipWindowDeck } from '@/components/home/FlipWindowDeck';
+import { StyleGallerySection } from '@/components/gallery/StyleGallerySection';
 import { LookbookStudio } from '@/components/lookbook';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import {
@@ -113,6 +114,7 @@ export function LookbookPage() {
 
       <DealsPedestalStrip deals={deals} loading={loadingDeals} />
       <FlipWindowDeck windows={windows} loading={loadingWindows} />
+      <StyleGallerySection />
     </main>
   );
 }

@@ -1,4 +1,12 @@
-import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import {
   INITIAL_ACTIVITY_LOGS,
@@ -8,6 +16,7 @@ import {
   INITIAL_DISCOUNTS,
   INITIAL_DROPS,
   INITIAL_HOMEPAGE_SCHEMA,
+  INITIAL_LOOKBOOK_OUTFITS,
   INITIAL_ORDERS,
   INITIAL_PREORDERS,
   INITIAL_PREORDER_CUSTOMERS,
@@ -18,10 +27,38 @@ import {
   INITIAL_STORE_SETTINGS,
 } from '@/fixtures/adminFixtures';
 import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
+import {
+  adjustAdminInventoryVariant,
+  createAdminProduct,
+  duplicateAdminProduct,
+  fetchAdminActivityLogs,
+  fetchAdminCollections,
+  fetchAdminDrops,
+  fetchAdminInventoryMovements,
+  fetchAdminOrders,
+  fetchAdminPreOrders,
+  fetchAdminProducts,
+  fetchAdminShipments,
+  fetchAdminStaffMembers,
+  fulfillAdminOrder,
+  issueAdminOrderDeliveryOtp,
+  manifestAdminOrderShipment,
+  saveAdminCollection,
+  saveAdminDrop,
+  saveAdminPreOrder,
+  toggleAdminCollectionPublished,
+  toggleAdminPreOrderEnabled,
+  updateAdminOrderStatus,
+  updateAdminPreOrderStatus,
+  updateAdminProduct,
+  updateAdminProductStatus,
+  updateAdminStaffMember,
+} from '@/services/adminOperationsService';
 import type {
   ActivityLogEntry,
   AdminCollection,
   AdminCustomer,
+  AdminLookbookOutfit,
   AdminOrder,
   AdminPermission,
   AdminProduct,
@@ -58,6 +95,9 @@ function nowIstLabel(): string {
 
 interface AdminStoreContextValue {
   usingDevFixtures: boolean;
+  loadingLiveModules: boolean;
+  liveSyncError: string | null;
+  refreshLiveModules: () => Promise<void>;
   globalSearch: string;
   setGlobalSearch: (q: string) => void;
   products: AdminProduct[];
@@ -68,6 +108,7 @@ interface AdminStoreContextValue {
   preOrderCustomers: PreOrderCustomerRecord[];
   collections: AdminCollection[];
   drops: DropScheduleItem[];
+  lookbookOutfits: AdminLookbookOutfit[];
   homepageSchema: HomepageContentSchema;
   discounts: DiscountOffer[];
   shipments: ShipmentRecord[];
@@ -88,12 +129,20 @@ interface AdminStoreContextValue {
     reason: string
   ) => void;
   updateOrderStatus: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
+  fulfillOrder: (
+    orderId: string,
+    payload?: { courierName?: string; trackingNumber?: string; note?: string }
+  ) => Promise<void>;
+  issueDeliveryOtp: (orderId: string) => Promise<{ expiresAt: string; sent: boolean }>;
+  manifestShipment: (orderId: string, payload?: { courierName?: string }) => Promise<void>;
   savePreOrder: (campaign: PreOrderCampaign, isNew: boolean) => void;
   setPreOrderStatus: (id: string, status: PreOrderStatus) => void;
   togglePreOrderEnabled: (id: string, enabled: boolean) => void;
   saveCollection: (col: AdminCollection, isNew: boolean) => void;
   toggleCollectionPublished: (id: string, published: boolean) => void;
   saveDrop: (drop: DropScheduleItem, isNew: boolean) => void;
+  saveLookbookOutfit: (look: AdminLookbookOutfit, isNew: boolean) => void;
+  toggleLookbookPublished: (id: string, published: boolean) => void;
   saveHomepageDraft: (schema: HomepageContentSchema) => void;
   publishHomepageSchema: (schema: HomepageContentSchema) => void;
   saveDiscount: (offer: DiscountOffer, isNew: boolean) => void;
@@ -173,8 +222,9 @@ const NEUTRAL_STORE_SETTINGS: StoreSettings = {
 };
 
 export function AdminStoreProvider({ children }: { children: ReactNode }) {
-  const { session, hasPermission } = useAdminAuth();
-  const usingDevFixtures = import.meta.env.DEV && isDevFixtureModeEnabled();
+  const { session, authStatus, hasPermission } = useAdminAuth();
+  const usingDevFixtures =
+    (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled();
 
   const [globalSearch, setGlobalSearch] = useState('');
   const [products, setProducts] = useState<AdminProduct[]>(() =>
@@ -186,6 +236,8 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<AdminOrder[]>(() =>
     usingDevFixtures ? INITIAL_ORDERS : []
   );
+  const [loadingLiveModules, setLoadingLiveModules] = useState(false);
+  const [liveSyncError, setLiveSyncError] = useState<string | null>(null);
   const [customers] = useState<AdminCustomer[]>(() =>
     usingDevFixtures ? INITIAL_CUSTOMERS : []
   );
@@ -201,13 +253,16 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const [drops, setDrops] = useState<DropScheduleItem[]>(() =>
     usingDevFixtures ? INITIAL_DROPS : []
   );
+  const [lookbookOutfits, setLookbookOutfits] = useState<AdminLookbookOutfit[]>(() =>
+    usingDevFixtures ? INITIAL_LOOKBOOK_OUTFITS : []
+  );
   const [homepageSchema, setHomepageSchema] = useState<HomepageContentSchema>(() =>
     usingDevFixtures ? INITIAL_HOMEPAGE_SCHEMA : EMPTY_HOMEPAGE_SCHEMA
   );
   const [discounts, setDiscounts] = useState<DiscountOffer[]>(() =>
     usingDevFixtures ? INITIAL_DISCOUNTS : []
   );
-  const [shipments] = useState<ShipmentRecord[]>(() =>
+  const [shipments, setShipments] = useState<ShipmentRecord[]>(() =>
     usingDevFixtures ? INITIAL_SHIPMENTS : []
   );
   const [returns, setReturns] = useState<ReturnExchangeRequest[]>(() =>
@@ -222,6 +277,104 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<StoreSettings>(() =>
     usingDevFixtures ? INITIAL_STORE_SETTINGS : NEUTRAL_STORE_SETTINGS
   );
+
+  const refreshLiveModules = useCallback(async () => {
+    if (usingDevFixtures || authStatus !== 'authenticated') return;
+    setLoadingLiveModules(true);
+    setLiveSyncError(null);
+    const errors: string[] = [];
+
+    const tasks: Array<Promise<void>> = [];
+    if (hasPermission('products:read')) {
+      tasks.push(
+        fetchAdminProducts()
+          .then(setProducts)
+          .catch((e) => {
+            errors.push(`Products: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+    }
+    if (hasPermission('inventory:read')) {
+      tasks.push(
+        fetchAdminInventoryMovements()
+          .then(setStockMovements)
+          .catch((e) => {
+            errors.push(`Inventory movements: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+    }
+    if (hasPermission('orders:read')) {
+      tasks.push(
+        fetchAdminOrders()
+          .then(setOrders)
+          .catch((e) => {
+            errors.push(`Orders: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+    }
+    if (hasPermission('preorders:read')) {
+      tasks.push(
+        fetchAdminPreOrders()
+          .then(setPreOrders)
+          .catch((e) => {
+            errors.push(`Pre-Orders: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+    }
+    if (hasPermission('collections:read')) {
+      tasks.push(
+        fetchAdminCollections()
+          .then(setCollections)
+          .catch((e) => {
+            errors.push(`Collections: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+      tasks.push(
+        fetchAdminDrops()
+          .then(setDrops)
+          .catch((e) => {
+            errors.push(`Drops: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+    }
+    if (hasPermission('shipping:read')) {
+      tasks.push(
+        fetchAdminShipments()
+          .then(setShipments)
+          .catch((e) => {
+            errors.push(`Shipments: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+    }
+    if (hasPermission('staff:read')) {
+      tasks.push(
+        fetchAdminStaffMembers()
+          .then(setStaff)
+          .catch((e) => {
+            errors.push(`Staff: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+    }
+    if (hasPermission('logs:read')) {
+      tasks.push(
+        fetchAdminActivityLogs()
+          .then(setActivityLogs)
+          .catch((e) => {
+            errors.push(`Activity logs: ${e instanceof Error ? e.message : 'failed'}`);
+          })
+      );
+    }
+
+    await Promise.allSettled(tasks);
+    if (errors.length > 0) {
+      setLiveSyncError(errors.join(' | '));
+    }
+    setLoadingLiveModules(false);
+  }, [authStatus, hasPermission, usingDevFixtures]);
+
+  useEffect(() => {
+    void refreshLiveModules();
+  }, [refreshLiveModules]);
 
   const requirePermission = useCallback(
     (perm: AdminPermission) => {
@@ -265,6 +418,18 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         if (isNew) return [updated, ...prev];
         return prev.map((p) => (p.id === product.id ? updated : p));
       });
+      if (!usingDevFixtures) {
+        const req = isNew ? createAdminProduct(updated) : updateAdminProduct(updated);
+        void req
+          .then((persisted) => {
+            setProducts((prev) =>
+              prev.map((p) => (p.id === updated.id || p.id === persisted.id ? persisted : p))
+            );
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Product save failed.');
+          });
+      }
       appendLog(
         isNew ? 'Product created' : 'Product updated',
         'product',
@@ -273,7 +438,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         `${product.status} · ₹${product.salePriceInr ?? product.regularPriceInr}`
       );
     },
-    [appendLog, requirePermission]
+    [appendLog, requirePermission, usingDevFixtures]
   );
 
   const setProductStatus = useCallback(
@@ -286,8 +451,17 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           return { ...p, status, updatedAt: new Date().toISOString() };
         })
       );
+      if (!usingDevFixtures) {
+        void updateAdminProductStatus(productId, status)
+          .then((persisted) => {
+            setProducts((prev) => prev.map((p) => (p.id === productId ? persisted : p)));
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Status update failed.');
+          });
+      }
     },
-    [appendLog, requirePermission]
+    [appendLog, requirePermission, usingDevFixtures]
   );
 
   const duplicateProduct = useCallback(
@@ -312,10 +486,19 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
       setProducts((prev) => [copy, ...prev]);
+      if (!usingDevFixtures) {
+        void duplicateAdminProduct(productId)
+          .then((persisted) => {
+            setProducts((prev) => prev.map((p) => (p.id === copy.id ? persisted : p)));
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Product duplicate failed.');
+          });
+      }
       appendLog('Product duplicated as draft', 'product', copy.name, source.name, copy.skuPrefix);
       return copy;
     },
-    [appendLog, products, requirePermission]
+    [appendLog, products, requirePermission, usingDevFixtures]
   );
 
   const adjustVariantStock = useCallback(
@@ -331,6 +514,36 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       const cleanReason = reason.trim();
       if (!cleanReason) {
         throw new Error('Adjustment reason is mandatory for audit attribution.');
+      }
+
+      if (!usingDevFixtures) {
+        void adjustAdminInventoryVariant(variantId, {
+          newQty: safeQty,
+          lowStockThreshold: Math.max(0, lowThreshold),
+          reason: cleanReason,
+        })
+          .then(({ variant, movement: apiMovement }) => {
+            setProducts((prev) =>
+              prev.map((prod) =>
+                prod.id === productId
+                  ? {
+                      ...prod,
+                      variants: prod.variants.map((v) => (v.id === variantId ? variant : v)),
+                      updatedAt: new Date().toISOString(),
+                    }
+                  : prod
+              )
+            );
+            if (apiMovement) {
+              setStockMovements((prev) => [apiMovement, ...prev]);
+            }
+          })
+          .catch((err) => {
+            setLiveSyncError(
+              err instanceof Error ? err.message : 'Inventory adjustment API request failed.'
+            );
+          });
+        return;
       }
 
       let movement: StockMovementRecord | null = null;
@@ -378,6 +591,19 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const updateOrderStatus = useCallback(
     (orderId: string, nextStatus: OrderStatus, note?: string) => {
       requirePermission('orders:write');
+      if (!usingDevFixtures) {
+        void updateAdminOrderStatus(orderId, nextStatus, note)
+          .then((updatedOrder) => {
+            setOrders((prev) => prev.map((ord) => (ord.id === orderId ? updatedOrder : ord)));
+          })
+          .catch((err) => {
+            setLiveSyncError(
+              err instanceof Error ? err.message : 'Order status update API failed.'
+            );
+          });
+        return;
+      }
+
       setOrders((prev) =>
         prev.map((ord) => {
           if (ord.id !== orderId) return ord;
@@ -390,32 +616,93 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
                 ? 'delivered'
                 : nextStatus === 'shipped'
                   ? 'in_transit'
-                  : nextStatus === 'ready_for_dispatch'
-                    ? 'manifested'
-                    : nextStatus === 'cancelled'
-                      ? 'cancelled'
-                      : ord.shippingStatus,
+                  : nextStatus === 'out_for_delivery'
+                    ? 'out_for_delivery'
+                    : nextStatus === 'packed'
+                      ? 'manifested'
+                      : nextStatus === 'cancelled'
+                        ? 'cancelled'
+                        : ord.shippingStatus,
             timeline: [
               ...ord.timeline,
               {
                 id: `ev-${Date.now()}`,
                 timestampIst: nowIstLabel(),
-                statusLabel: `Queued transition → ${nextStatus.replace(/_/g, ' ')}`,
+                statusLabel: `Transition -> ${nextStatus.replace(/_/g, ' ')}`,
                 actor: session.name,
-                note: note?.trim() || 'Recorded in dev adapter; awaits backend /api/v1/admin/orders/:id/status.',
+                note: note?.trim() || 'Recorded in Admin preview mode.',
               },
             ],
           };
         })
       );
     },
-    [appendLog, requirePermission, session.name]
+    [appendLog, requirePermission, session.name, usingDevFixtures]
+  );
+
+  const fulfillOrder = useCallback(
+    async (
+      orderId: string,
+      payload: { courierName?: string; trackingNumber?: string; note?: string } = {}
+    ) => {
+      requirePermission('orders:write');
+      if (usingDevFixtures) {
+        updateOrderStatus(orderId, 'shipped', payload.note || 'Dev fixture fulfillment');
+        return;
+      }
+      const updated = await fulfillAdminOrder(orderId, payload);
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+    },
+    [requirePermission, updateOrderStatus, usingDevFixtures]
+  );
+
+  const issueDeliveryOtp = useCallback(
+    async (orderId: string): Promise<{ expiresAt: string; sent: boolean }> => {
+      requirePermission('orders:write');
+      if (usingDevFixtures) {
+        return {
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          sent: true,
+        };
+      }
+      const res = await issueAdminOrderDeliveryOtp(orderId);
+      return { expiresAt: res.expiresAt, sent: res.sent };
+    },
+    [requirePermission, usingDevFixtures]
+  );
+
+  const manifestShipment = useCallback(
+    async (orderId: string, payload: { courierName?: string } = {}) => {
+      requirePermission('shipping:write');
+      if (usingDevFixtures) {
+        setShipments((prev) =>
+          prev.map((s) =>
+            s.orderId === orderId ? { ...s, dispatchStatus: 'manifested' } : s
+          )
+        );
+        return;
+      }
+      const updated = await manifestAdminOrderShipment(orderId, payload);
+      setShipments((prev) => prev.map((s) => (s.orderId === orderId || s.id === updated.id ? updated : s)));
+    },
+    [requirePermission, usingDevFixtures]
   );
 
   const savePreOrder = useCallback(
     (campaign: PreOrderCampaign, isNew: boolean) => {
       requirePermission('preorders:write');
       setPreOrders((prev) => (isNew ? [campaign, ...prev] : prev.map((c) => (c.id === campaign.id ? campaign : c))));
+      if (!usingDevFixtures) {
+        void saveAdminPreOrder(campaign, isNew)
+          .then((persisted) => {
+            setPreOrders((prev) =>
+              prev.map((c) => (c.id === campaign.id || c.id === persisted.id ? persisted : c))
+            );
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order save failed.');
+          });
+      }
       appendLog(
         isNew ? 'Pre-order campaign created' : 'Pre-order campaign updated',
         'preorder',
@@ -424,7 +711,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         `${campaign.status} · Limit ${campaign.maxQuantityLimit}`
       );
     },
-    [appendLog, requirePermission]
+    [appendLog, requirePermission, usingDevFixtures]
   );
 
   const setPreOrderStatus = useCallback(
@@ -437,8 +724,17 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           return { ...c, status };
         })
       );
+      if (!usingDevFixtures) {
+        void updateAdminPreOrderStatus(id, status)
+          .then((persisted) => {
+            setPreOrders((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order status failed.');
+          });
+      }
     },
-    [appendLog, requirePermission]
+    [appendLog, requirePermission, usingDevFixtures]
   );
 
   const togglePreOrderEnabled = useCallback(
@@ -451,17 +747,37 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           return { ...c, enabled };
         })
       );
+      if (!usingDevFixtures) {
+        void toggleAdminPreOrderEnabled(id, enabled)
+          .then((persisted) => {
+            setPreOrders((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order toggle failed.');
+          });
+      }
     },
-    [appendLog, requirePermission]
+    [appendLog, requirePermission, usingDevFixtures]
   );
 
   const saveCollection = useCallback(
     (col: AdminCollection, isNew: boolean) => {
       requirePermission('collections:write');
       setCollections((prev) => (isNew ? [col, ...prev] : prev.map((c) => (c.id === col.id ? col : c))));
+      if (!usingDevFixtures) {
+        void saveAdminCollection(col, isNew)
+          .then((persisted) => {
+            setCollections((prev) =>
+              prev.map((c) => (c.id === col.id || c.id === persisted.id ? persisted : c))
+            );
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Collection save failed.');
+          });
+      }
       appendLog(isNew ? 'Collection created' : 'Collection updated', 'collection', col.title);
     },
-    [appendLog, requirePermission]
+    [appendLog, requirePermission, usingDevFixtures]
   );
 
   const toggleCollectionPublished = useCallback(
@@ -474,15 +790,70 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           return { ...c, published };
         })
       );
+      if (!usingDevFixtures) {
+        void toggleAdminCollectionPublished(id, published)
+          .then((persisted) => {
+            setCollections((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Collection update failed.');
+          });
+      }
     },
-    [appendLog, requirePermission]
+    [appendLog, requirePermission, usingDevFixtures]
   );
 
   const saveDrop = useCallback(
     (drop: DropScheduleItem, isNew: boolean) => {
       requirePermission('collections:write');
       setDrops((prev) => (isNew ? [drop, ...prev] : prev.map((d) => (d.id === drop.id ? drop : d))));
+      if (!usingDevFixtures) {
+        void saveAdminDrop(drop, isNew)
+          .then((persisted) => {
+            setDrops((prev) =>
+              prev.map((d) => (d.id === drop.id || d.id === persisted.id ? persisted : d))
+            );
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Drop schedule save failed.');
+          });
+      }
       appendLog(isNew ? 'Drop scheduled' : 'Drop updated', 'collection', `${drop.code}: ${drop.title}`);
+    },
+    [appendLog, requirePermission, usingDevFixtures]
+  );
+
+  const saveLookbookOutfit = useCallback(
+    (look: AdminLookbookOutfit, isNew: boolean) => {
+      requirePermission('collections:write');
+      setLookbookOutfits((prev) =>
+        isNew ? [...prev, look] : prev.map((item) => (item.id === look.id ? look : item))
+      );
+      appendLog(
+        isNew ? 'Lookbook outfit created (session draft)' : 'Lookbook outfit updated (session draft)',
+        'collection',
+        `${look.lookCode}: ${look.title}`
+      );
+    },
+    [appendLog, requirePermission]
+  );
+
+  const toggleLookbookPublished = useCallback(
+    (id: string, published: boolean) => {
+      requirePermission('collections:write');
+      setLookbookOutfits((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          appendLog(
+            'Lookbook outfit visibility updated (session draft)',
+            'collection',
+            `${item.lookCode}: ${item.title}`,
+            String(item.published),
+            String(published)
+          );
+          return { ...item, published };
+        })
+      );
     },
     [appendLog, requirePermission]
   );
@@ -564,8 +935,17 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           return { ...s, role, active };
         })
       );
+      if (!usingDevFixtures) {
+        void updateAdminStaffMember(staffId, { role, active })
+          .then((persisted) => {
+            setStaff((prev) => prev.map((s) => (s.id === staffId ? persisted : s)));
+          })
+          .catch((err) => {
+            setLiveSyncError(err instanceof Error ? err.message : 'Staff update API failed.');
+          });
+      }
     },
-    [appendLog, requirePermission]
+    [appendLog, requirePermission, usingDevFixtures]
   );
 
   const saveSettings = useCallback(
@@ -588,6 +968,9 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AdminStoreContextValue>(
     () => ({
       usingDevFixtures,
+      loadingLiveModules,
+      liveSyncError,
+      refreshLiveModules,
       globalSearch,
       setGlobalSearch,
       products,
@@ -598,6 +981,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       preOrderCustomers,
       collections,
       drops,
+      lookbookOutfits,
       homepageSchema,
       discounts,
       shipments,
@@ -610,12 +994,17 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       duplicateProduct,
       adjustVariantStock,
       updateOrderStatus,
+      fulfillOrder,
+      issueDeliveryOtp,
+      manifestShipment,
       savePreOrder,
       setPreOrderStatus,
       togglePreOrderEnabled,
       saveCollection,
       toggleCollectionPublished,
       saveDrop,
+      saveLookbookOutfit,
+      toggleLookbookPublished,
       saveHomepageDraft,
       publishHomepageSchema,
       saveDiscount,
@@ -633,17 +1022,25 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       discounts,
       drops,
       duplicateProduct,
+      fulfillOrder,
       globalSearch,
       homepageSchema,
+      issueDeliveryOtp,
+      liveSyncError,
+      loadingLiveModules,
+      lookbookOutfits,
+      manifestShipment,
       orders,
       preOrderCustomers,
       preOrders,
       products,
       publishHomepageSchema,
+      refreshLiveModules,
       returns,
       saveCollection,
       saveDiscount,
       saveDrop,
+      saveLookbookOutfit,
       saveHomepageDraft,
       savePreOrder,
       saveProduct,
@@ -656,6 +1053,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       stockMovements,
       toggleCollectionPublished,
       toggleDiscountActive,
+      toggleLookbookPublished,
       togglePreOrderEnabled,
       updateOrderStatus,
       updateReturnStatus,

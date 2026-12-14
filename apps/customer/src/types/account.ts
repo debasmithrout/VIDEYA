@@ -31,6 +31,40 @@ export interface RecentPurchaseSummary {
   silhouette?: GarmentSilhouette;
 }
 
+export interface OverviewRecentOrderSummary {
+  id: string;
+  orderNumber: string;
+  orderStatus: string;
+  paymentStatus: string;
+  paymentMethod: string;
+  finalPayableInr: number;
+  itemsCount: number;
+  createdAt: string;
+}
+
+export interface DefaultAddressPreview {
+  id: string;
+  fullName: string;
+  city: string;
+  state: string;
+  pinCode: string;
+  addressType: AddressType | string;
+  isDefault: boolean;
+}
+
+export interface BackendCustomerOverviewResponse {
+  profile: CustomerProfile;
+  ordersSummary: {
+    totalOrders: number;
+    activeOrders: number;
+    deliveredOrders: number;
+    cancelledOrReturnedOrders: number;
+  };
+  recentOrders: OverviewRecentOrderSummary[];
+  savedAddressesCount: number;
+  defaultAddress: DefaultAddressPreview | null;
+}
+
 export interface CustomerAccountOverview {
   totalOrders: number;
   completedOrders: number;
@@ -39,6 +73,9 @@ export interface CustomerAccountOverview {
   vipTier: 'Regular' | 'Loyal' | 'Elite' | 'VIP' | 'Not Enrolled';
   qualifyingOrdersCount: number;
   recentPurchases: RecentPurchaseSummary[];
+  recentOrders?: OverviewRecentOrderSummary[];
+  savedAddressesCount?: number;
+  defaultAddress?: DefaultAddressPreview | null;
 }
 
 export interface MapCoordinates {
@@ -80,7 +117,7 @@ export type CustomerOrderStatus =
   | 'cancelled'
   | 'returned';
 
-export type PaymentStatus = 'paid' | 'pending' | 'failed' | 'refunded';
+export type PaymentStatus = 'paid' | 'pending' | 'failed' | 'refunded' | 'refund_required';
 
 export type DeliveryOtpStatus =
   | 'verification_pending'

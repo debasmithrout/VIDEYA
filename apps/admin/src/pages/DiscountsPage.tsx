@@ -16,7 +16,7 @@ export function DiscountsPage() {
 
 function DiscountsContent() {
   const { hasPermission } = useAdminAuth();
-  const { discounts, saveDiscount, toggleDiscountActive } = useAdminStore();
+  const { usingDevFixtures, discounts, saveDiscount, toggleDiscountActive } = useAdminStore();
   const canWrite = hasPermission('discounts:write');
 
   const [editing, setEditing] = useState<{ offer: DiscountOffer; isNew: boolean } | null>(null);
@@ -77,6 +77,15 @@ function DiscountsContent() {
           Validation Boundary: Preview shows eligibility rules locally. Final coupon redemption and order discount deductions execute strictly on backend checkout validation.
         </span>
       </div>
+
+      {!usingDevFixtures && (
+        <div
+          role="status"
+          className="p-3.5 bg-[#D8E2EB]/45 border-l-4 border-[#134371] text-xs text-[#134371]"
+        >
+          <strong>Backend Endpoint Pending:</strong> Dedicated coupon CRUD endpoints (<code>/api/v1/admin/discounts</code>) are not yet available in backend <code>e8e67f65</code>; live promo persistence awaits Dev backend delivery.
+        </div>
+      )}
 
       {feedback && (
         <div className="bg-white border-l-4 border-[#DB0D75] px-4 py-3 text-xs font-medium flex justify-between">

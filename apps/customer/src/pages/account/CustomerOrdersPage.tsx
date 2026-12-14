@@ -311,7 +311,7 @@ export function CustomerOrdersPage() {
                       View Details <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
 
-                    {firstItem && (
+                    {order.items.length === 1 && firstItem && (
                       <OrderItemReviewAction
                         orderStatus={order.orderStatus}
                         paymentStatus={order.paymentStatus}
@@ -344,6 +344,57 @@ export function CustomerOrdersPage() {
                     )}
                   </div>
                 </div>
+
+                {order.items.length > 1 && (
+                  <div className="px-4 sm:px-6 py-3 bg-[var(--color-ice-blue)]/20 border-t border-[var(--border-subtle)] space-y-2">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                      Per-Item Review Status ({order.items.length} garments)
+                    </p>
+                    <div className="space-y-2">
+                      {order.items.map((lineItem) => (
+                        <div
+                          key={lineItem.id}
+                          className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="font-medium text-[var(--color-deep-blue)] truncate">
+                            {lineItem.title} · Size {lineItem.size} ({lineItem.colorName})
+                          </span>
+                          <OrderItemReviewAction
+                            orderStatus={order.orderStatus}
+                            paymentStatus={order.paymentStatus}
+                            item={lineItem}
+                            compact
+                            onRate={(targetItem) =>
+                              setRatingTarget({
+                                orderId: order.id,
+                                orderNumber: order.orderNumber,
+                                item: targetItem,
+                              })
+                            }
+                            onViewReview={async (targetItem) => {
+                              const existing = await getReviewByOrderItem(
+                                targetItem.id,
+                                { isDevPreview }
+                              );
+                              if (existing) {
+                                setRatingTarget({
+                                  orderId: order.id,
+                                  orderNumber: order.orderNumber,
+                                  item: targetItem,
+                                  existingReview: existing,
+                                });
+                              } else {
+                                setErrorMsg(
+                                  'Unable to load submitted review details right now. Please try again later.'
+                                );
+                              }
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </article>
             );
           })}
@@ -356,6 +407,24 @@ export function CustomerOrdersPage() {
           orderNumber={ratingTarget.orderNumber}
           item={ratingTarget.item}
           existingReview={ratingTarget.existingReview}
+          onSubmitted={(result) => {
+            if (!result.submitted) return;
+            const createdReviewId = result.review?.id ?? `submitted-${ratingTarget.item.id}`;
+            const ratedOrderId = ratingTarget.orderId;
+            const ratedItemId = ratingTarget.item.id;
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === ratedOrderId
+                  ? {
+                      ...o,
+                      items: o.items.map((it) =>
+                        it.id === ratedItemId ? { ...it, existingReviewId: createdReviewId } : it
+                      ),
+                    }
+                  : o
+              )
+            );
+          }}
           onClose={() => setRatingTarget(null)}
         />
       )}

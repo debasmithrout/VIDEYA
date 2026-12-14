@@ -1,35 +1,28 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpDown, SlidersHorizontal, X } from 'lucide-react';
-import { FilterControls } from '@/components/catalog/FilterSidebar';
-import type {
-  CatalogFacets,
-  CatalogFilterState,
-  CatalogSortOption,
-  GarmentCategory,
-  GarmentSize,
-} from '@/types/catalog';
+import { FilterControls, type FilterControlsProps } from '@/components/catalog/FilterSidebar';
+import type { CatalogSortOption } from '@/types/catalog';
 
-interface MobileFilterDrawerProps {
-  facets: CatalogFacets;
-  filters: CatalogFilterState;
+interface MobileFilterDrawerProps extends FilterControlsProps {
   sortOptions: Array<{ value: CatalogSortOption; label: string }>;
   onChangeSort: (sort: CatalogSortOption) => void;
-  onToggleCategory: (category: GarmentCategory) => void;
-  onToggleSize: (size: GarmentSize) => void;
-  onToggleColor: (colorName: string) => void;
-  onSelectPriceRange: (rangeId: string | undefined) => void;
-  onClearAll: () => void;
+  totalResults: number;
 }
 
 export function MobileFilterDrawer({
   facets,
   filters,
   sortOptions,
+  totalResults,
   onChangeSort,
   onToggleCategory,
   onToggleSize,
   onToggleColor,
+  onToggleFit,
+  onToggleStyle,
+  onToggleInStockOnly,
   onSelectPriceRange,
+  onApplyCustomPrice,
   onClearAll,
 }: MobileFilterDrawerProps) {
   const [sheet, setSheet] = useState<'filter' | 'sort' | null>(null);
@@ -49,16 +42,20 @@ export function MobileFilterDrawer({
     filters.categories.length +
     filters.sizes.length +
     filters.colors.length +
-    (filters.priceRange ? 1 : 0);
+    (filters.fits?.length ?? 0) +
+    (filters.styles?.length ?? 0) +
+    (filters.inStockOnly ? 1 : 0) +
+    (filters.priceRange ? 1 : 0) +
+    (filters.minPrice !== undefined || filters.maxPrice !== undefined ? 1 : 0);
 
   return (
     <>
-      {/* Sticky Mobile Bottom SORT | FILTER Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--color-deep-blue)] text-white border-t border-white/20 grid grid-cols-2 divide-x divide-white/15">
+      {/* Sticky Mobile Bottom SORT | FILTER Bar (stacked above MobileBottomNav) */}
+      <div className="lg:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] inset-x-0 z-30 bg-[var(--color-deep-blue)] text-white border-t border-white/20 grid grid-cols-2 divide-x divide-white/15">
         <button
           type="button"
           onClick={() => setSheet('sort')}
-          className="py-3.5 px-4 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] active:bg-[var(--color-fuchsia)]"
+          className="min-h-[46px] py-3 px-4 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] active:bg-[var(--color-fuchsia)] cursor-pointer"
         >
           <ArrowUpDown className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
           SORT
@@ -67,14 +64,14 @@ export function MobileFilterDrawer({
         <button
           type="button"
           onClick={() => setSheet('filter')}
-          className="py-3.5 px-4 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] active:bg-[var(--color-fuchsia)]"
+          className="min-h-[46px] py-3 px-4 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] active:bg-[var(--color-fuchsia)] cursor-pointer"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
           FILTER {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
         </button>
       </div>
 
-      {/* Modal Sheet */}
+      {/* Modal Bottom Sheet */}
       {sheet && (
         <div
           className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end"
@@ -87,22 +84,29 @@ export function MobileFilterDrawer({
             onClick={() => setSheet(null)}
           />
 
-          <div className="relative z-10 bg-[var(--color-ice-blue)] max-h-[82vh] flex flex-col border-t border-[var(--border-strong)] rounded-t-arch">
-            <div className="px-5 py-4 bg-[var(--color-deep-blue)] text-white flex items-center justify-between">
-              <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em]">
-                {sheet === 'sort' ? 'SORT COLLECTION' : 'FILTER GARMENTS'}
-              </span>
+          <div className="relative z-10 bg-[var(--color-ice-blue)] max-h-[85vh] flex flex-col border-t border-[var(--border-strong)] rounded-t-2xl animate-sheet-up">
+            <div className="px-5 py-4 bg-[var(--color-deep-blue)] text-white flex items-center justify-between rounded-t-2xl">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em]">
+                  {sheet === 'sort' ? 'SORT COLLECTION' : 'FILTER GARMENTS'}
+                </span>
+                {sheet === 'filter' && (
+                  <span className="px-2 py-0.5 bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-bold rounded-full">
+                    {totalResults} {totalResults === 1 ? 'ITEM' : 'ITEMS'}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setSheet(null)}
                 aria-label="Close drawer"
-                className="p-1 text-white hover:text-[var(--color-ice-blue)]"
+                className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-full text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
               {sheet === 'sort' ? (
                 <div className="space-y-2">
                   {sortOptions.map((opt) => {
@@ -115,10 +119,11 @@ export function MobileFilterDrawer({
                           onChangeSort(opt.value);
                           setSheet(null);
                         }}
-                        className={`w-full text-left px-4 py-3 border font-mono text-xs uppercase tracking-[0.14em] rounded-arch ${active
-                          ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold'
-                          : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)]'
-                          }`}
+                        className={`w-full min-h-[48px] text-left px-4 py-3 border font-mono text-xs uppercase tracking-[0.14em] rounded-xl cursor-pointer ${
+                          active
+                            ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold'
+                            : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)]'
+                        }`}
                       >
                         {opt.label}
                       </button>
@@ -126,14 +131,18 @@ export function MobileFilterDrawer({
                   })}
                 </div>
               ) : (
-                <div className="bg-white p-4 rounded-arch border border-[var(--border-subtle)]">
+                <div className="bg-white p-4 rounded-2xl border border-[var(--border-subtle)]">
                   <FilterControls
                     facets={facets}
                     filters={filters}
                     onToggleCategory={onToggleCategory}
                     onToggleSize={onToggleSize}
                     onToggleColor={onToggleColor}
+                    onToggleFit={onToggleFit}
+                    onToggleStyle={onToggleStyle}
+                    onToggleInStockOnly={onToggleInStockOnly}
                     onSelectPriceRange={onSelectPriceRange}
+                    onApplyCustomPrice={onApplyCustomPrice}
                     onClearAll={onClearAll}
                   />
                 </div>
@@ -141,20 +150,20 @@ export function MobileFilterDrawer({
             </div>
 
             {sheet === 'filter' && (
-              <div className="p-4 bg-white border-t border-[var(--border-subtle)] flex gap-3">
+              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-white border-t border-[var(--border-subtle)] flex gap-3">
                 <button
                   type="button"
                   onClick={onClearAll}
-                  className="px-4 py-3 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch"
+                  className="min-h-[48px] px-4 py-3 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-full cursor-pointer"
                 >
                   Clear All
                 </button>
                 <button
                   type="button"
                   onClick={() => setSheet(null)}
-                  className="flex-1 py-3 bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch"
+                  className="flex-1 min-h-[48px] py-3 bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full cursor-pointer"
                 >
-                  Apply Filters
+                  Apply Filters ({totalResults})
                 </button>
               </div>
             )}

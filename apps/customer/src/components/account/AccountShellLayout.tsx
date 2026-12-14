@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Award,
+  Heart,
   LogOut,
   MapPin,
   Package,
@@ -23,6 +24,7 @@ export interface AccountNavItem {
 export const ACCOUNT_NAV_ITEMS: AccountNavItem[] = [
   { label: 'Overview', to: '/account', icon: User, end: true },
   { label: 'My Orders', to: '/account/orders', icon: Package },
+  { label: 'My Wishlist', to: '/account/wishlist', icon: Heart },
   { label: 'Saved Addresses', to: '/account/addresses', icon: MapPin },
   { label: 'My Reviews', to: '/account/reviews', icon: Star },
   { label: 'Returns & Refunds', to: '/account/returns', icon: RefreshCcw },
@@ -54,8 +56,8 @@ export function AccountShellLayout({
   return (
     <main className="min-h-screen bg-[var(--color-ice-blue)] py-8 sm:py-12">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 space-y-6">
-        {/* Development Preview Notice (Compiled cleanly only in DEV preview) */}
-        {isDevPreview && import.meta.env.DEV && (
+        {/* Development / Vercel-Preview Notice (Compiled cleanly only in DEV / Preview Demo) */}
+        {isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
           <div
             role="status"
             className="p-3.5 bg-[var(--color-deep-blue)] text-white border border-white/15 rounded-arch flex flex-wrap items-center justify-between gap-3 text-xs"
@@ -64,7 +66,7 @@ export function AccountShellLayout({
               <ShieldAlert className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5 sm:mt-0" />
               <span>
                 <strong className="font-mono uppercase tracking-[0.12em]">
-                  DEV PREVIEW MODE ACTIVE:
+                  {import.meta.env.DEV ? 'DEV PREVIEW' : 'DEMO / MOCK PREVIEW'} ACTIVE (MOCK DATA):
                 </strong>{' '}
                 Showing sample client fixtures while backend `/api/v1/customer/*` endpoints are offline. Never treated as real customer records.
               </span>

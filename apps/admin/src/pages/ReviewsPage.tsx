@@ -25,6 +25,7 @@ import {
 } from '@/components/common/AdminPrimitives';
 import { ProductRatingInsightsTab } from '@/components/reviews/ProductRatingInsightsTab';
 import { ReviewDetailsDrawer } from '@/components/reviews/ReviewDetailsDrawer';
+import { StyleGalleryModerationTab } from '@/components/reviews/StyleGalleryModerationTab';
 import { ReviewImageLightbox } from '@/components/reviews/ReviewImageLightbox';
 import {
   ModerationDialogState,
@@ -64,7 +65,7 @@ import type {
   ReviewRejectionReason,
 } from '@/types/reviews';
 
-type ReviewsTab = 'queue' | 'reported' | 'insights' | 'permissions';
+type ReviewsTab = 'queue' | 'reported' | 'insights' | 'gallery' | 'permissions';
 
 const CATEGORY_OPTIONS: Array<{ value: 'all' | GarmentCategory; label: string }> = [
   { value: 'all', label: 'All Categories' },
@@ -505,7 +506,7 @@ function ReviewsManagementContent() {
         description="Inspect verified purchase submissions, moderate reported feedback, audit review media, and post official atelier responses."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {import.meta.env.DEV && devFixturesActive && (
+            {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && devFixturesActive && (
               <div
                 className="inline-flex items-center gap-1 p-1 rounded-sharp bg-white border border-[var(--border-strong)]"
                 role="group"
@@ -549,8 +550,8 @@ function ReviewsManagementContent() {
         }
       />
 
-      {/* Explicit Dev Preview Banner */}
-      {import.meta.env.DEV && devFixturesActive && (
+      {/* Explicit Dev / Mock Preview Banner */}
+      {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && devFixturesActive && (
         <div
           data-testid="admin-reviews-dev-banner"
           className="px-4 py-2.5 rounded-arch bg-white border border-[#134371]/30 flex flex-wrap items-center justify-between gap-2 text-xs text-[#134371]"
@@ -558,7 +559,7 @@ function ReviewsManagementContent() {
           <div className="flex items-start gap-2 min-w-0 flex-1 font-mono text-[11px] uppercase tracking-wider">
             <Sparkles className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
             <span className="min-w-0 break-words">
-              <strong>DEVELOPMENT PREVIEW DATA</strong> — Displaying local review fixtures for scenario{' '}
+              <strong>DEMO / MOCK PREVIEW DATA</strong> — Displaying local review fixtures for scenario{' '}
               <code>{devScenario}</code>. Production requires live{' '}
               <code className="break-all">/api/v1/admin/reviews</code> endpoints.
             </span>
@@ -715,6 +716,21 @@ function ReviewsManagementContent() {
           </button>
         )}
 
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'gallery'}
+          onClick={() => setActiveTab('gallery')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-sharp border cursor-pointer ${
+            activeTab === 'gallery'
+              ? 'bg-[#134371] text-white border-[#134371]'
+              : 'bg-white text-[#134371] border-[var(--border-strong)] hover:border-[#DB0D75]'
+          }`}
+        >
+          <Camera className="w-3.5 h-3.5" />
+          Style Gallery
+        </button>
+
         {canManagePerms && (
           <button
             type="button"
@@ -734,7 +750,7 @@ function ReviewsManagementContent() {
       </div>
 
       {/* Filters Toolbar (Queue, Reported & Insights) */}
-      {activeTab !== 'permissions' && (
+      {activeTab !== 'permissions' && activeTab !== 'gallery' && (
         <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-4 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
             {activeTab !== 'insights' && (
@@ -968,6 +984,8 @@ function ReviewsManagementContent() {
             </table>
           </div>
         </div>
+      ) : activeTab === 'gallery' ? (
+        <StyleGalleryModerationTab canModerate={canModerate} />
       ) : activeTab === 'insights' && canViewAnalytics ? (
         insightsError ? (
           <div

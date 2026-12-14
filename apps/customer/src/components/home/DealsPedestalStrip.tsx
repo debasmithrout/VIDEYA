@@ -2,6 +2,7 @@ import { MouseEvent, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, Rotate3d } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { useRevealOnScroll } from '@/lib/useRevealOnScroll';
 import { formatInr } from '@/services/catalogService';
 import type { DealOffer } from '@/types/catalog';
 
@@ -84,7 +85,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
               ? `translateY(-10px) rotateX(${tilt.rotateX.toFixed(2)}deg) rotateY(${tilt.rotateY.toFixed(2)}deg)`
               : 'translateY(0px) rotateX(0deg) rotateY(0deg)',
         }}
-        className="relative w-full h-[500px] sm:h-[520px] preserve-3d transition-transform duration-300 ease-out"
+        className="relative w-full h-[460px] sm:h-[510px] preserve-3d transition-transform duration-300 ease-out"
       >
         {/* 180-Degree Flip Stage */}
         <div
@@ -97,7 +98,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
           <article
             aria-hidden={flipped}
             style={{ transform: 'rotateY(0deg)' }}
-            className={`absolute inset-0 backface-hidden flex flex-col bg-white text-[var(--color-deep-blue)] border border-[var(--border-subtle)] group-hover:border-[var(--color-fuchsia)] rounded-arch overflow-hidden pedestal-elevation ${
+            className={`absolute inset-0 backface-hidden flex flex-col bg-white text-[var(--color-deep-blue)] border border-[var(--border-subtle)] group-hover:border-[var(--color-fuchsia)] rounded-2xl overflow-hidden pedestal-elevation ${
               flipped ? 'pointer-events-none z-0' : 'pointer-events-auto z-20'
             }`}
           >
@@ -125,7 +126,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
                 onClick={handleFlipToggle}
                 tabIndex={flipped ? -1 : 0}
                 aria-label={`Flip ${deal.title} to inspect fabric GSM and pricing`}
-                className="relative z-20 inline-flex items-center gap-1 px-2 py-1 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-white transition-colors rounded-sharp shrink-0 cursor-pointer touch-manipulation"
+                className="relative z-20 inline-flex items-center gap-1 min-h-[34px] px-3 py-1 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-white active:scale-95 transition-all rounded-full shrink-0 cursor-pointer touch-manipulation"
               >
                 <Rotate3d className="w-3 h-3" /> SPEC
               </button>
@@ -186,7 +187,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
           <article
             aria-hidden={!flipped}
             style={{ transform: 'rotateY(180deg)' }}
-            className={`absolute inset-0 backface-hidden flex flex-col justify-between bg-[var(--color-deep-blue)] text-white border border-[var(--color-fuchsia)] rounded-arch overflow-hidden deck-elevation p-5 ${
+            className={`absolute inset-0 backface-hidden flex flex-col justify-between bg-[var(--color-deep-blue)] text-white border border-[var(--color-fuchsia)] rounded-2xl overflow-hidden deck-elevation p-5 ${
               flipped ? 'pointer-events-auto z-20' : 'pointer-events-none z-0'
             }`}
           >
@@ -200,7 +201,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
                   onClick={handleFlipToggle}
                   tabIndex={flipped ? 0 : -1}
                   aria-label={`Flip ${deal.title} back to product front view`}
-                  className="relative z-20 inline-flex items-center gap-1 px-2.5 py-1 bg-white/10 border border-white/30 hover:bg-white hover:text-[var(--color-deep-blue)] text-[10px] font-mono uppercase tracking-[0.14em] text-white rounded-sharp transition-colors cursor-pointer touch-manipulation"
+                  className="relative z-20 inline-flex items-center gap-1 min-h-[34px] px-3 py-1 bg-white/10 border border-white/30 hover:bg-white hover:text-[var(--color-deep-blue)] text-[10px] font-mono uppercase tracking-[0.14em] text-white rounded-full active:scale-95 transition-all cursor-pointer touch-manipulation"
                 >
                   <Rotate3d className="w-3 h-3" /> FRONT
                 </button>
@@ -263,7 +264,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
 
               <Link
                 to={deal.target_route}
-                className="w-full py-3 px-4 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors rounded-arch"
+                className="w-full min-h-[44px] py-3 px-4 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 active:scale-95 transition-all rounded-full"
               >
                 VIEW {deal.title} <ArrowRight className="w-3.5 h-3.5" />
               </Link>
@@ -286,17 +287,22 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
 }
 
 export function DealsPedestalStrip({ deals, loading = false }: DealsPedestalStripProps) {
+  const { ref, isVisible } = useRevealOnScroll<HTMLElement>();
+
   return (
     <section
+      ref={ref}
       aria-labelledby="deals-pedestal-heading"
-      className="py-16 sm:py-20 bg-white border-b border-[var(--border-subtle)]"
+      className={`py-12 sm:py-20 bg-white border-b border-[var(--border-subtle)] reveal-band ${
+        isVisible ? 'reveal-band-visible' : 'reveal-band-hidden'
+      }`}
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 sm:mb-12">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-7 sm:mb-12">
           <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[var(--color-deep-blue)] text-white rounded-sharp mb-3">
-              <span className="w-1.5 h-1.5 bg-[var(--color-fuchsia)]" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-[var(--color-deep-blue)] text-white rounded-full mb-3">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
               <span className="eyebrow-label text-white">
                 WINTERWEAR &amp; DEALS // SALE NOW LIVE
               </span>
@@ -305,32 +311,34 @@ export function DealsPedestalStrip({ deals, loading = false }: DealsPedestalStri
               id="deals-pedestal-heading"
               className="editorial-heading text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--color-deep-blue)] uppercase"
             >
-              3D Winterwear &amp; Live Drops
+              Winterwear &amp; Live Drops
             </h2>
             <p className="text-xs sm:text-sm text-[var(--ink-muted)] mt-2 max-w-2xl">
-              Hover to tilt in 3D space or click <span className="font-mono text-[var(--color-fuchsia)] font-semibold">SPEC</span> on any card to flip and inspect fabric GSM and drop pricing.
+              Swipe on mobile or tap <span className="font-mono text-[var(--color-fuchsia)] font-semibold">SPEC</span> on any card to flip and inspect fabric GSM and drop pricing.
             </p>
           </div>
 
           <Link
             to="/collections/winterwear"
-            className="inline-flex items-center gap-2 self-start md:self-auto px-5 py-3 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-xs font-mono font-semibold uppercase tracking-[0.16em] text-white transition-colors rounded-arch"
+            className="inline-flex items-center gap-2 self-start md:self-auto min-h-[44px] px-5 py-3 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-xs font-mono font-semibold uppercase tracking-[0.16em] text-white active:scale-95 transition-all rounded-full"
           >
             Shop All Winterwear <ArrowUpRight className="w-4 h-4" />
           </Link>
         </div>
 
-        {/* 4-Card 3D Tilt & Flip Showcase Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-7">
+        {/* Horizontal Touch-Snap Carousel on Mobile / 2-4 Column Grid on Tablet & Desktop */}
+        <div className="grid grid-flow-col auto-cols-[80%] sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-7 overflow-x-auto sm:overflow-visible no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 sm:pb-0">
           {loading
             ? Array.from({ length: 4 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="h-[500px] bg-[var(--color-ice-blue)]/45 border border-[var(--border-subtle)] animate-pulse rounded-arch"
+                  className="h-[460px] sm:h-[510px] snap-center bg-[var(--color-ice-blue)]/45 border border-[var(--border-subtle)] animate-pulse rounded-2xl"
                 />
               ))
             : deals.slice(0, 4).map((deal, idx) => (
-                <Winterwear3DCard key={deal.id} deal={deal} index={idx} />
+                <div key={deal.id} className="snap-center">
+                  <Winterwear3DCard deal={deal} index={idx} />
+                </div>
               ))}
         </div>
       </div>

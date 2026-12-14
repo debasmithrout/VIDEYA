@@ -100,7 +100,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     const lowStock = products
       .flatMap((p) => p.variants.map((v) => ({ product: p.name, v })))
       .filter((x) => x.v.stockQty <= x.v.lowStockThreshold);
-    const pendingOrders = orders.filter((o) => o.orderStatus === 'pending');
+    const pendingOrders = orders.filter(
+      (o) => o.orderStatus === 'placed' || o.orderStatus === 'payment_confirmed'
+    );
     const pendingReturns = returns.filter((r) => r.status === 'pending_review');
     return {
       total: lowStock.length + pendingOrders.length + pendingReturns.length,
@@ -235,11 +237,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Sticky Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-[var(--border-subtle)]">
-          {/* Development Boundary Status Bar */}
+          {/* Development / Preview Demo Boundary Status Bar */}
           {usingDevFixtures ? (
             <div className="bg-[#134371] text-[#D8E2EB] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.12em]">
               <span>
-                DEV FIXTURE ADAPTER ACTIVE · BACKEND / SUPABASE RLS NOT YET CONNECTED (FRONTEND RBAC SIMULATION)
+                DEMO / MOCK PREVIEW ACTIVE · MOCK FIXTURES (BACKEND / SUPABASE RLS NOT CONNECTED · FRONTEND RBAC SIMULATION)
               </span>
               <span className="text-[#DB0D75] font-bold">IST (UTC+05:30)</span>
             </div>

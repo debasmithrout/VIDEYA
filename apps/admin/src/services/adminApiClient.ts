@@ -21,11 +21,11 @@ export function getAdminApiBaseUrl(): string {
 }
 
 /**
- * Isolated development fixture adapter toggle.
- * Production mode expects live /api/v1/admin/* endpoints backed by JWT auth + Supabase RLS.
+ * Isolated development/preview fixture adapter toggle.
+ * Production builds always expect live /api/v1/admin/* endpoints backed by JWT auth + Supabase RLS.
  */
 export function isDevFixtureModeEnabled(): boolean {
-  if (!import.meta.env.DEV) return false;
+  if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) return false;
   const explicit = import.meta.env.VITE_ADMIN_USE_FIXTURES?.trim();
   if (explicit === 'false') return false;
   if (explicit === 'true') return true;
@@ -110,8 +110,59 @@ export const adminApiClient = {
     request<T>(path, { ...options, method: 'GET' }),
   post: <T>(path: string, body?: unknown, options?: Omit<AdminRequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'POST', body }),
+  put: <T>(path: string, body?: unknown, options?: Omit<AdminRequestOptions, 'method' | 'body'>) =>
+    request<T>(path, { ...options, method: 'PUT', body }),
   patch: <T>(path: string, body?: unknown, options?: Omit<AdminRequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'PATCH', body }),
   delete: <T>(path: string, options?: Omit<AdminRequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'DELETE' }),
+  /**
+   * Fetches raw text/CSV payloads (such as GET /admin/finance/reports/export) with cookies & 401 handling.
+   */
+  getText: async (path: string, options: Omit<AdminRequestOptions, 'method' | 'body'> = {}): Promise<string> => {
+    const { timeoutMs = 8000, headers, ...init } = options;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const url = `${getAdminApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+    try {
+      const response = await fetch(url, {
+        credentials: 'include',
+        ...init,
+        method: 'GET',
+        headers: {
+          Accept: 'text/csv, text/plain, application/json',
+          ...headers,
+        },
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        if (response.status === 401 && !path.startsWith('/admin/auth/login')) {
+          adminUnauthorizedHandler?.();
+        }
+        const ct = response.headers.get('content-type') ?? '';
+        if (ct.includes('application/json')) {
+          const payload = (await response.json()) as ApiEnvelope<unknown>;
+          throw new AdminApiError(
+            payload.error?.message ?? `Export failed (${response.status})`,
+            response.status,
+            payload.error?.code ?? 'API_ERROR'
+          );
+        }
+        throw new AdminApiError(`Export failed (${response.status})`, response.status, 'API_ERROR');
+      }
+      return await response.text();
+    } catch (err) {
+      if (err instanceof AdminApiError) throw err;
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new AdminApiError('Admin API export timed out', 408, 'REQUEST_TIMEOUT');
+      }
+      throw new AdminApiError(
+        err instanceof Error ? err.message : 'Admin API unreachable',
+        0,
+        'NETWORK_UNREACHABLE'
+      );
+    } finally {
+      window.clearTimeout(timer);
+    }
+  },
 };

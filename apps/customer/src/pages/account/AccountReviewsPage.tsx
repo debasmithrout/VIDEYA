@@ -64,7 +64,7 @@ export function AccountReviewsPage() {
       title="My Reviews"
       description="Track all submitted product reviews, uploaded fit photos, verified order references, and live moderation status."
     >
-      {import.meta.env.DEV &&
+      {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) &&
         isDevPreview &&
         response?.source === 'dev_preview' && (
           <div
@@ -72,7 +72,7 @@ export function AccountReviewsPage() {
             className="px-4 py-2.5 rounded-arch bg-[#EDF3F8] border border-[var(--color-deep-blue)]/25 flex items-center gap-2 text-xs font-mono text-[var(--color-deep-blue)] uppercase tracking-wider"
           >
             <Sparkles className="w-4 h-4 shrink-0" />
-            DEVELOPMENT PREVIEW DATA — Showing local client review history fixtures.
+            {import.meta.env.DEV ? 'DEV PREVIEW' : 'DEMO / MOCK PREVIEW'} (MOCK DATA) — Showing local client review history fixtures.
           </div>
         )}
 

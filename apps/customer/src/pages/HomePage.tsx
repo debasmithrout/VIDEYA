@@ -6,6 +6,7 @@ import { HeroBannerBand } from '@/components/home/HeroBannerBand';
 import { ProductListingBand } from '@/components/home/ProductListingBand';
 import { SizeMatrixBand } from '@/components/home/SizeMatrixBand';
 import { ValueStripBand } from '@/components/home/ValueStripBand';
+import { StyleGallerySection } from '@/components/gallery/StyleGallerySection';
 import { LookbookStudio } from '@/components/lookbook';
 import {
   fetchCatalogProducts,
@@ -78,16 +79,16 @@ export function HomePage() {
 
   return (
     <main>
-      {/* Band 1: Full-Width Campaign Hero Banner */}
+      {/* Band 1: THE STATE OF BEING READY — Full-Width Campaign Hero Banner */}
       <HeroBannerBand />
 
-      {/* Band 2: The Lookbook Studio — Discover The Complete Look (Interactive Editorial Fashion Lookbook) */}
+      {/* Band 2: TRY THE LOOK — Restored White 3D Runway Lookbook + Drag-and-Drop Shopping Bag */}
       <LookbookStudio />
 
-      {/* Band 3: 4-Card 3D Winterwear & Live Deals Showcase (Tilt + 180deg Spec Flip - Crisp Ivory) */}
+      {/* Band 3: WINTERWEAR & LIVE DROPS — 4-Card 3D Winterwear & Live Deals Showcase */}
       <DealsPedestalStrip deals={deals} loading={loadingDeals} />
 
-      {/* Band 4: Interactive 3D Sequential Flip Window Deck */}
+      {/* Band 4: SEQUENTIAL RELEASE WINDOWS — Interactive 3D Sequential Flip Window Deck */}
       <FlipWindowDeck windows={windows} loading={loadingWindows} />
 
       {/* Band 5: Multi-Row Category & Sub-Collection Grid */}
@@ -111,7 +112,10 @@ export function HomePage() {
         onChangeSort={setSort}
       />
 
-      {/* Band 8: Four Craftsmanship & Service Guarantees (Immediately before Footer) */}
+      {/* Band 8: Customer Style Gallery (#READYINVIDEYA — Approved UGC Only) */}
+      <StyleGallerySection />
+
+      {/* Band 9: Four Craftsmanship & Service Guarantees (Immediately before Footer) */}
       <ValueStripBand />
     </main>
   );

@@ -14,7 +14,11 @@ import {
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
-import { isValidMobile } from '@/services/authService';
+import {
+  formatAuthError,
+  isValidMobile,
+  verifyContactOtp,
+} from '@/services/authService';
 import { formatInr } from '@/services/catalogService';
 import {
   fetchCustomerAccountOverview,
@@ -25,7 +29,7 @@ import {
 import type { CustomerAccountOverview, CustomerProfile } from '@/types/account';
 
 export function CustomerAccountPage() {
-  const { isDevPreview, simulateEmpty, user } = useCustomerAuth();
+  const { isDevPreview, simulateEmpty, user, refreshSession } = useCustomerAuth();
 
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [overview, setOverview] = useState<CustomerAccountOverview | null>(null);
@@ -38,6 +42,11 @@ export function CustomerAccountPage() {
   const [editMobile, setEditMobile] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  const [verifyingChannel, setVerifyingChannel] = useState<'email' | 'mobile' | null>(null);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [verifyOtpError, setVerifyOtpError] = useState<string | null>(null);
 
   const loadAccountData = useCallback(async () => {
     setLoading(true);
@@ -244,16 +253,31 @@ export function CustomerAccountPage() {
                   <p className="font-semibold text-sm text-[var(--color-deep-blue)] break-all">
                     {profile.email}
                   </p>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[10px] uppercase rounded-sharp ${
-                      profile.emailVerified
-                        ? 'bg-[var(--color-deep-blue)] text-white'
-                        : 'bg-[var(--color-fuchsia)]/15 text-[var(--color-fuchsia)]'
-                    }`}
-                  >
-                    <ShieldCheck className="w-3 h-3" />
-                    {profile.emailVerified ? 'Verified Email' : 'Verification Pending'}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[10px] uppercase rounded-sharp ${
+                        profile.emailVerified
+                          ? 'bg-[var(--color-deep-blue)] text-white'
+                          : 'bg-[var(--color-fuchsia)]/15 text-[var(--color-fuchsia)]'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      {profile.emailVerified ? 'Verified Email' : 'Verification Pending'}
+                    </span>
+                    {!profile.emailVerified && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVerifyingChannel('email');
+                          setVerificationCode('');
+                          setVerifyOtpError(null);
+                        }}
+                        className="font-mono text-[10px] uppercase underline text-[var(--color-fuchsia)] cursor-pointer"
+                      >
+                        Verify with Code
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="p-3.5 bg-[var(--color-ice-blue)]/35 border border-[var(--border-subtle)] rounded-arch space-y-1">
@@ -263,16 +287,31 @@ export function CustomerAccountPage() {
                   <p className="font-semibold text-sm text-[var(--color-deep-blue)] font-mono">
                     {profile.mobile}
                   </p>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[10px] uppercase rounded-sharp ${
-                      profile.mobileVerified
-                        ? 'bg-[var(--color-deep-blue)] text-white'
-                        : 'bg-[var(--color-fuchsia)]/15 text-[var(--color-fuchsia)]'
-                    }`}
-                  >
-                    <ShieldCheck className="w-3 h-3" />
-                    {profile.mobileVerified ? 'Verified Mobile' : 'Verification Pending'}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[10px] uppercase rounded-sharp ${
+                        profile.mobileVerified
+                          ? 'bg-[var(--color-deep-blue)] text-white'
+                          : 'bg-[var(--color-fuchsia)]/15 text-[var(--color-fuchsia)]'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      {profile.mobileVerified ? 'Verified Mobile' : 'Verification Pending'}
+                    </span>
+                    {!profile.mobileVerified && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVerifyingChannel('mobile');
+                          setVerificationCode('');
+                          setVerifyOtpError(null);
+                        }}
+                        className="font-mono text-[10px] uppercase underline text-[var(--color-fuchsia)] cursor-pointer"
+                      >
+                        Verify with Code
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -325,6 +364,91 @@ export function CustomerAccountPage() {
                     className="px-4 py-2.5 border border-[var(--border-strong)] font-mono text-xs uppercase rounded-arch hover:border-[var(--color-fuchsia)] cursor-pointer"
                   >
                     Cancel Editing
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {verifyingChannel && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setVerifyOtpError(null);
+                  const identifier =
+                    verifyingChannel === 'email' ? profile.email : profile.mobile;
+                  if (!verificationCode.trim()) {
+                    setVerifyOtpError('Enter the verification code sent to your contact.');
+                    return;
+                  }
+                  if (isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+                    setVerifyOtpError(
+                      'Contact OTP verification requires the live backend API (POST /api/v1/auth/verify-contact).'
+                    );
+                    return;
+                  }
+                  setVerifyingOtp(true);
+                  try {
+                    const res = await verifyContactOtp({
+                      identifier,
+                      verificationCode,
+                    });
+                    setProfile((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            emailVerified: res.emailVerified,
+                            mobileVerified: res.mobileVerified,
+                          }
+                        : prev
+                    );
+                    setVerifyingChannel(null);
+                    setVerificationCode('');
+                    setSaveFeedback(res.message || 'Contact verified successfully.');
+                    void refreshSession();
+                  } catch (err) {
+                    setVerifyOtpError(
+                      formatAuthError(err, 'POST /api/v1/auth/verify-contact')
+                    );
+                  } finally {
+                    setVerifyingOtp(false);
+                  }
+                }}
+                className="mt-4 p-4 border border-[var(--color-deep-blue)] bg-[var(--color-ice-blue)]/25 rounded-arch space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-deep-blue)]">
+                    Verify {verifyingChannel === 'email' ? profile.email : profile.mobile}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifyingChannel(null);
+                      setVerifyOtpError(null);
+                    }}
+                    className="font-mono text-[10px] uppercase text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+                {verifyOtpError && (
+                  <p role="alert" className="text-xs text-[var(--color-fuchsia)]">
+                    {verifyOtpError}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={verificationCode}
+                    onChange={(e) => setVerificationCode(e.target.value)}
+                    placeholder="Enter verification code"
+                    className="flex-1 min-w-[180px] px-3 py-2 text-sm border border-[var(--border-strong)] rounded-arch bg-white focus:outline-none focus:border-[var(--color-fuchsia)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={verifyingOtp}
+                    className="px-4 py-2 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
+                  >
+                    {verifyingOtp ? 'Verifying...' : 'Confirm Code'}
                   </button>
                 </div>
               </form>
@@ -392,7 +516,41 @@ export function CustomerAccountPage() {
               </Link>
             </div>
 
-            {overview.recentPurchases.length === 0 ? (
+            {overview.recentOrders && overview.recentOrders.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {overview.recentOrders.map((order) => (
+                  <Link
+                    key={order.id}
+                    to={`/account/orders/${order.id}`}
+                    className="flex items-center justify-between gap-3 p-3.5 border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] rounded-arch transition-colors bg-white"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-mono text-xs font-bold text-[var(--color-deep-blue)] truncate">
+                        {order.orderNumber}
+                      </p>
+                      <p className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
+                        {order.itemsCount} {order.itemsCount === 1 ? 'item' : 'items'} • {order.orderStatus}
+                      </p>
+                      <p className="font-mono text-[10px] text-[var(--color-fuchsia)] uppercase">
+                        {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0 space-y-1">
+                      <p className="font-editorial text-sm font-bold text-[var(--color-deep-blue)]">
+                        {formatInr(order.finalPayableInr)}
+                      </p>
+                      <span className="inline-block px-2 py-0.5 bg-[var(--color-ice-blue)]/50 font-mono text-[10px] uppercase text-[var(--color-deep-blue)] rounded-sharp">
+                        {order.paymentStatus}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : overview.recentPurchases.length === 0 ? (
               <div className="p-8 border border-dashed border-[var(--border-strong)] bg-[var(--color-ice-blue)]/25 rounded-arch text-center space-y-3">
                 <Package className="w-6 h-6 text-[var(--color-deep-blue)] mx-auto" />
                 <p className="text-sm font-medium text-[var(--color-deep-blue)]">
@@ -443,6 +601,30 @@ export function CustomerAccountPage() {
                     </div>
                   </Link>
                 ))}
+              </div>
+            )}
+
+            {(typeof overview.savedAddressesCount === 'number' || overview.defaultAddress) && (
+              <div className="p-3.5 bg-[var(--color-ice-blue)]/30 border border-[var(--border-subtle)] rounded-arch flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                    Saved Addresses ({overview.savedAddressesCount ?? 0}):
+                  </span>{' '}
+                  {overview.defaultAddress ? (
+                    <span className="font-semibold text-[var(--color-deep-blue)]">
+                      {overview.defaultAddress.fullName} — {overview.defaultAddress.city},{' '}
+                      {overview.defaultAddress.state} {overview.defaultAddress.pinCode}
+                    </span>
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">No default address selected.</span>
+                  )}
+                </div>
+                <Link
+                  to="/account/addresses"
+                  className="font-mono text-[10px] uppercase text-[var(--color-fuchsia)] underline"
+                >
+                  Manage Addresses
+                </Link>
               </div>
             )}
 

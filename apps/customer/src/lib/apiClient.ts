@@ -91,6 +91,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<A
 
   try {
     const response = await fetch(buildUrl(path, params), {
+      credentials: 'include',
       ...fetchInit,
       headers: mergedHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,

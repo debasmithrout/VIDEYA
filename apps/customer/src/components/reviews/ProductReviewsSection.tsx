@@ -16,6 +16,7 @@ import { useCustomerAuth } from '../../context/CustomerAuthContext';
 import {
   getEligibleReviewItems,
   getProductReviews,
+  voteReviewHelpful,
 } from '../../services/reviewsService';
 import type {
   DevReviewScenario,
@@ -58,7 +59,32 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
     useState<EligibleReviewOrderItem | null>(null);
   const [lightboxImage, setLightboxImage] = useState<ReviewImage | null>(null);
   const [eligibilityNotice, setEligibilityNotice] = useState<string | null>(null);
+  const [votedReviewIds, setVotedReviewIds] = useState<Record<string, boolean>>({});
+  const [helpfulOverrides, setHelpfulOverrides] = useState<Record<string, number>>({});
+  const [helpfulBusyId, setHelpfulBusyId] = useState<string | null>(null);
+  const [helpfulNotice, setHelpfulNotice] = useState<string | null>(null);
   const loadRequestIdRef = useRef(0);
+
+  const handleVoteHelpful = async (review: ProductReview) => {
+    if (helpfulBusyId || votedReviewIds[review.id]) return;
+    setHelpfulBusyId(review.id);
+    setHelpfulNotice(null);
+    const current = helpfulOverrides[review.id] ?? review.helpfulCount ?? 0;
+    const res = await voteReviewHelpful(review.id, {
+      isDevPreview,
+      simulateEmpty,
+      devScenario,
+      currentCount: current,
+    });
+    setHelpfulBusyId(null);
+    if (res.ok && typeof res.helpfulCount === 'number') {
+      setVotedReviewIds((prev) => ({ ...prev, [review.id]: true }));
+      setHelpfulOverrides((prev) => ({ ...prev, [review.id]: res.helpfulCount! }));
+      if (res.message) setHelpfulNotice(res.message);
+    } else if (res.message) {
+      setHelpfulNotice(res.message);
+    }
+  };
 
   // Sync empty toggle when Auth context simulateEmpty changes
   useEffect(() => {
@@ -185,7 +211,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
   const hasPhotoReviews = (summary?.withPhotosCount ?? 0) > 0;
   const helpfulSupported = Boolean(summary?.helpfulVotesSupported);
   const isDevBannerVisible =
-    import.meta.env.DEV &&
+    (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) &&
     isDevPreview &&
     (payload?.source === 'dev_preview' || devScenario !== 'with_reviews');
 
@@ -210,7 +236,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {import.meta.env.DEV && isDevPreview && (
+          {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevPreview && (
             <div
               className="inline-flex items-center gap-1 p-1 rounded-sharp bg-[#EDF3F8] border border-[var(--border-subtle)]"
               role="group"
@@ -642,12 +668,28 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
                       </div>
                     )}
 
-                    {typeof review.helpfulCount === 'number' && (
-                      <div className="pt-1 flex items-center gap-2 text-[11px] font-mono text-[var(--text-muted)]">
+                    <div className="pt-1 flex flex-wrap items-center gap-3 text-[11px] font-mono text-[var(--text-muted)]">
+                      <button
+                        type="button"
+                        disabled={helpfulBusyId === review.id || Boolean(votedReviewIds[review.id])}
+                        onClick={() => void handleVoteHelpful(review)}
+                        aria-pressed={Boolean(votedReviewIds[review.id])}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sharp border transition-colors ${
+                          votedReviewIds[review.id]
+                            ? 'bg-[var(--color-deep-blue)] text-white border-[var(--color-deep-blue)]'
+                            : 'border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)] hover:text-[var(--color-fuchsia)] cursor-pointer'
+                        }`}
+                      >
                         <ThumbsUp size={12} />
-                        <span>{review.helpfulCount} shoppers found this helpful</span>
-                      </div>
-                    )}
+                        <span>{votedReviewIds[review.id] ? 'Helpful' : 'Helpful?'}</span>
+                        <span>
+                          ({helpfulOverrides[review.id] ?? review.helpfulCount ?? 0})
+                        </span>
+                      </button>
+                      {helpfulNotice && helpfulBusyId === null && (
+                        <span className="text-[10px] text-[var(--ink-muted)]">{helpfulNotice}</span>
+                      )}
+                    </div>
                   </article>
                 ))}
               </div>

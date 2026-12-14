@@ -183,6 +183,31 @@ export async function resetPasswordWithOtp(
   return res.data;
 }
 
+export interface VerifyContactOtpPayload {
+  identifier: string;
+  verificationCode: string;
+}
+
+export interface VerifyContactOtpResponse {
+  verified: boolean;
+  emailVerified: boolean;
+  mobileVerified: boolean;
+  message: string;
+}
+
+/**
+ * Verifies a customer's registered email or mobile OTP against backend POST /api/v1/auth/verify-contact.
+ */
+export async function verifyContactOtp(
+  payload: VerifyContactOtpPayload
+): Promise<VerifyContactOtpResponse> {
+  const res = await apiClient.post<VerifyContactOtpResponse>('/auth/verify-contact', {
+    identifier: payload.identifier.trim(),
+    verificationCode: payload.verificationCode.trim(),
+  });
+  return res.data;
+}
+
 /**
  * Calls backend Admin authentication strictly for server-side role verification.
  * Selecting the Admin mode in UI does NOT grant access without verified backend response.

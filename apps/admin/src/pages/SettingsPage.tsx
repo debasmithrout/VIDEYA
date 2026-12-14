@@ -15,7 +15,7 @@ export function SettingsPage() {
 
 function SettingsContent() {
   const { hasPermission } = useAdminAuth();
-  const { settings, saveSettings } = useAdminStore();
+  const { usingDevFixtures, settings, saveSettings } = useAdminStore();
   const canWrite = hasPermission('settings:write');
 
   const [form, setForm] = useState<StoreSettings>({ ...settings });
@@ -42,6 +42,15 @@ function SettingsContent() {
           Secret Safety Policy: Cashfree, Shiprocket, Cloudinary, and Supabase credentials belong strictly inside backend environment vaults (`docs/SECURITY.md`), never frontend settings.
         </span>
       </div>
+
+      {!usingDevFixtures && (
+        <div
+          role="status"
+          className="p-3.5 bg-[#D8E2EB]/45 border-l-4 border-[#134371] text-xs text-[#134371]"
+        >
+          <strong>Backend Endpoint Pending:</strong> Store settings API (<code>/api/v1/admin/settings</code>) is not implemented in backend release <code>e8e67f65</code>; updates stay local until Dev delivers persistent settings endpoints.
+        </div>
+      )}
 
       {savedMsg && (
         <div className="bg-white border-l-4 border-[#DB0D75] px-4 py-3 text-xs font-medium flex justify-between">

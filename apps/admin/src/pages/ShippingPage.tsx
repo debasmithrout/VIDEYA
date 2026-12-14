@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Truck } from 'lucide-react';
 import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 
 export function ShippingPage() {
@@ -11,7 +13,11 @@ export function ShippingPage() {
 }
 
 function ShippingContent() {
-  const { shipments } = useAdminStore();
+  const { hasPermission } = useAdminAuth();
+  const { shipments, manifestShipment } = useAdminStore();
+  const canWrite = hasPermission('shipping:write');
+  const [manifestingId, setManifestingId] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
 
   return (
     <div className="space-y-5">
@@ -24,9 +30,22 @@ function ShippingContent() {
       <div className="p-3.5 bg-white border border-[var(--border-subtle)] rounded-arch flex items-start gap-2.5 text-xs">
         <Truck className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
         <span>
-          Integration Boundary: This view never fabricates external Shiprocket AWB IDs or courier scans. Records await live backend connector (`integrations/shiprocket`).
+          Integration Boundary: Live courier AWB allocation executes via <code>POST /api/v1/admin/shipping/manifest</code> and webhook updates.
         </span>
       </div>
+
+      {actionMsg && (
+        <div className="bg-white border-l-4 border-[#DB0D75] px-4 py-3 text-xs font-medium flex justify-between">
+          <span>{actionMsg}</span>
+          <button
+            type="button"
+            onClick={() => setActionMsg(null)}
+            className="font-mono text-[10px] text-[#DB0D75] cursor-pointer"
+          >
+            DISMISS
+          </button>
+        </div>
+      )}
 
       <div className="bg-white border border-[var(--border-subtle)] rounded-arch overflow-hidden card-elevation">
         <div className="overflow-x-auto">
@@ -39,7 +58,7 @@ function ShippingContent() {
                 <th className="py-3 px-3">Tracking Ref</th>
                 <th className="py-3 px-3">Dispatch Status</th>
                 <th className="py-3 px-3">Delivery Status</th>
-                <th className="py-3 px-4">Backend Note</th>
+                <th className="py-3 px-4">Backend Note &amp; Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -66,7 +85,34 @@ function ShippingContent() {
                       tone={s.deliveryStatus === 'delivered' ? 'navy' : 'neutral'}
                     />
                   </td>
-                  <td className="py-3 px-4 text-[11px] text-[var(--ink-secondary)]">{s.syncNote}</td>
+                  <td className="py-3 px-4 text-[11px] text-[var(--ink-secondary)] space-y-1.5">
+                    <p>{s.syncNote}</p>
+                    {canWrite && s.dispatchStatus === 'pending_manifest' && (
+                      <button
+                        type="button"
+                        disabled={manifestingId === s.orderId}
+                        onClick={async () => {
+                          setManifestingId(s.orderId);
+                          setActionMsg(null);
+                          try {
+                            await manifestShipment(s.orderId, { courierName: s.courierName });
+                            setActionMsg(`Manifest queued/created for #${s.orderNumber}.`);
+                          } catch (err) {
+                            setActionMsg(
+                              err instanceof Error
+                                ? err.message
+                                : 'Shiprocket manifest request failed.'
+                            );
+                          } finally {
+                            setManifestingId(null);
+                          }
+                        }}
+                        className="px-3 py-1 bg-[#134371] hover:bg-[#DB0D75] disabled:opacity-60 text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                      >
+                        {manifestingId === s.orderId ? 'Manifesting...' : 'Create Manifest'}
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

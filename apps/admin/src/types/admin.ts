@@ -7,7 +7,71 @@ export type GarmentCategory =
   | 'dresses'
   | 'accessories';
 
-export type GarmentSize = 'XXS' | 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | 'XXXL';
+export type GarmentSize =
+  | 'XXS'
+  | 'XS'
+  | 'S'
+  | 'M'
+  | 'L'
+  | 'XL'
+  | 'XXL'
+  | 'XXXL'
+  | '28'
+  | '30'
+  | '32'
+  | '34'
+  | '36'
+  | '38'
+  | '40'
+  | '42'
+  | '6'
+  | '7'
+  | '8'
+  | '9'
+  | '10'
+  | '11'
+  | '12';
+
+export type AdminSizingCategory =
+  | 'tops_outerwear'
+  | 'trousers'
+  | 'footwear'
+  | 'non_sized';
+
+export type AdminFitType =
+  | 'slim'
+  | 'regular'
+  | 'relaxed'
+  | 'oversized'
+  | 'tailored'
+  | 'true_to_size'
+  | 'runs_small'
+  | 'runs_large';
+
+export interface AdminSizeChartRow {
+  size: string;
+  chestMinCm?: number;
+  chestMaxCm?: number;
+  garmentChestCm?: number;
+  shoulderCm?: number;
+  lengthCm?: number;
+  waistMinCm?: number;
+  waistMaxCm?: number;
+  hipMinCm?: number;
+  hipMaxCm?: number;
+  inseamCm?: number;
+  footLengthCm?: number;
+  euEquivalent?: string;
+}
+
+export interface AdminProductSizeChart {
+  sizingCategory: AdminSizingCategory;
+  fitType?: AdminFitType;
+  fitLabel?: string;
+  fitGuidance?: string;
+  defaultUnit: 'cm' | 'in';
+  sizeChart: AdminSizeChartRow[];
+}
 
 export type AdminRole =
   | 'OWNER'
@@ -102,6 +166,7 @@ export interface AdminProduct {
   description: string;
   brand: string;
   category: GarmentCategory;
+  styleTag?: string;
   collection: string;
   regularPriceInr: number;
   salePriceInr: number | null;
@@ -112,6 +177,7 @@ export interface AdminProduct {
   media: AdminProductMedia;
   specs: AdminProductSpecs;
   variants: AdminProductVariant[];
+  fitProfile?: AdminProductSizeChart;
   updatedAt: string;
 }
 
@@ -186,6 +252,20 @@ export interface AdminCollection {
   closingDateIst: string | null;
 }
 
+export interface AdminLookbookOutfit {
+  id: string;
+  lookCode: string;
+  title: string;
+  subtitle: string;
+  editorialDescription: string;
+  modelImage: string;
+  modelCutoutImage?: string;
+  productIds: string[];
+  displayOrder: number;
+  published: boolean;
+  campaignLabel?: string;
+}
+
 export type DropPhase = 'upcoming' | 'live' | 'past';
 
 export interface DropScheduleItem {
@@ -216,11 +296,32 @@ export interface HomepageSectionConfig {
   order: number;
 }
 
+export type HeroCampaignStatus = 'draft' | 'scheduled' | 'published' | 'paused' | 'expired';
+
+export interface HeroCampaignRecord {
+  id: string;
+  name: string;
+  internalDescription: string;
+  desktopBannerUrl: string;
+  mobileBannerUrl: string;
+  headline: string;
+  supportingText: string;
+  ctaLabel: string;
+  ctaDestination: string;
+  startDateIst: string;
+  endDateIst: string;
+  priority: number;
+  linkedCollectionSlug?: string;
+  linkedDiscountCode?: string;
+  status: HeroCampaignStatus;
+}
+
 export interface HomepageContentSchema {
   schemaVersion: string;
   status: 'draft' | 'published';
   lastSavedAtIst: string;
   lastPublishedAtIst: string;
+  campaigns?: HeroCampaignRecord[];
   saleBanner: {
     enabled: boolean;
     badgeText: string;
@@ -253,15 +354,19 @@ export interface HomepageContentSchema {
 }
 
 export type OrderStatus =
-  | 'pending'
-  | 'confirmed'
+  | 'pending_payment'
+  | 'placed'
+  | 'payment_confirmed'
   | 'processing'
-  | 'ready_for_dispatch'
+  | 'packed'
   | 'shipped'
+  | 'out_for_delivery'
   | 'delivered'
-  | 'cancelled';
+  | 'cancelled'
+  | 'returned'
+  | 'refunded';
 
-export type PaymentStatus = 'pending' | 'authorized' | 'paid' | 'refunded' | 'failed';
+export type PaymentStatus = 'pending' | 'authorized' | 'paid' | 'refunded' | 'refund_required' | 'failed';
 
 export interface OrderItemLine {
   id: string;
@@ -296,7 +401,15 @@ export interface AdminOrder {
   paymentStatus: PaymentStatus;
   paymentRefId: string;
   orderStatus: OrderStatus;
-  shippingStatus: 'awaiting_manifest' | 'manifested' | 'in_transit' | 'delivered' | 'cancelled';
+  shippingStatus:
+    | 'pending_manifest'
+    | 'manifested'
+    | 'dispatched'
+    | 'in_transit'
+    | 'out_for_delivery'
+    | 'delivered'
+    | 'cancelled'
+    | 'rto';
   trackingNumber: string | null;
   courierName: string | null;
   totalAmountInr: number;
@@ -347,8 +460,8 @@ export interface ShipmentRecord {
   destinationCity: string;
   courierName: string;
   trackingNumber: string | null;
-  dispatchStatus: 'pending_pickup' | 'ready_to_manifest' | 'dispatched';
-  deliveryStatus: 'not_shipped' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'rto';
+  dispatchStatus: 'pending_manifest' | 'manifested' | 'dispatched' | 'pickup_scheduled';
+  deliveryStatus: 'awaiting_pickup' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'rto' | 'cancelled';
   updatedAtIst: string;
   syncNote: string;
 }

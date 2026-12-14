@@ -157,43 +157,47 @@ interface AdminAuthContextValue {
   enterDevFixturePreview: () => void;
 }
 
-const DEV_ACCOUNTS_BY_ROLE: Record<AdminRole, ActiveAdminSession> = {
-  OWNER: {
-    adminId: 'adm-owner-01',
-    name: 'Aarav Mehta (Owner — Dev Fixture)',
-    email: 'owner@videya.in',
-    role: 'OWNER',
-    isDevSimulatedSession: true,
-  },
-  MANAGER: {
-    adminId: 'adm-mgr-02',
-    name: 'Riya Kapoor (Manager — Dev Fixture)',
-    email: 'manager@videya.in',
-    role: 'MANAGER',
-    isDevSimulatedSession: true,
-  },
-  INVENTORY_STAFF: {
-    adminId: 'adm-inv-03',
-    name: 'Kabir Nair (Inventory — Dev Fixture)',
-    email: 'inventory@videya.in',
-    role: 'INVENTORY_STAFF',
-    isDevSimulatedSession: true,
-  },
-  ORDER_STAFF: {
-    adminId: 'adm-ord-04',
-    name: 'Diya Kulkarni (Orders — Dev Fixture)',
-    email: 'orders@videya.in',
-    role: 'ORDER_STAFF',
-    isDevSimulatedSession: true,
-  },
-  CONTENT_STAFF: {
-    adminId: 'adm-cnt-05',
-    name: 'Vikram Rao (Content — Dev Fixture)',
-    email: 'content@videya.in',
-    role: 'CONTENT_STAFF',
-    isDevSimulatedSession: true,
-  },
-};
+const DEV_ACCOUNTS_BY_ROLE: Record<AdminRole, ActiveAdminSession> | null = (
+  import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__
+)
+  ? {
+      OWNER: {
+        adminId: 'adm-owner-01',
+        name: 'Aarav Mehta (Owner — Dev Fixture)',
+        email: 'owner@videya.in',
+        role: 'OWNER',
+        isDevSimulatedSession: true,
+      },
+      MANAGER: {
+        adminId: 'adm-mgr-02',
+        name: 'Riya Kapoor (Manager — Dev Fixture)',
+        email: 'manager@videya.in',
+        role: 'MANAGER',
+        isDevSimulatedSession: true,
+      },
+      INVENTORY_STAFF: {
+        adminId: 'adm-inv-03',
+        name: 'Kabir Nair (Inventory — Dev Fixture)',
+        email: 'inventory@videya.in',
+        role: 'INVENTORY_STAFF',
+        isDevSimulatedSession: true,
+      },
+      ORDER_STAFF: {
+        adminId: 'adm-ord-04',
+        name: 'Diya Kulkarni (Orders — Dev Fixture)',
+        email: 'orders@videya.in',
+        role: 'ORDER_STAFF',
+        isDevSimulatedSession: true,
+      },
+      CONTENT_STAFF: {
+        adminId: 'adm-cnt-05',
+        name: 'Vikram Rao (Content — Dev Fixture)',
+        email: 'content@videya.in',
+        role: 'CONTENT_STAFF',
+        isDevSimulatedSession: true,
+      },
+    }
+  : null;
 
 const UNAUTHENTICATED_FALLBACK_SESSION: ActiveAdminSession = {
   adminId: '',
@@ -206,7 +210,8 @@ const UNAUTHENTICATED_FALLBACK_SESSION: ActiveAdminSession = {
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
-  const canUseDevPreview = import.meta.env.DEV && isDevFixtureModeEnabled();
+  const canUseDevPreview =
+    (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled();
 
   const [devRole, setDevRole] = useState<AdminRole>('OWNER');
   const [backendSession, setBackendSession] = useState<AdminSessionPayload | null>(null);
@@ -286,7 +291,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         isDevSimulatedSession: false,
       };
       permissions = ROLE_PERMISSIONS[backendSession.role] ?? [];
-    } else if (authStatus === 'dev_fixture_preview') {
+    } else if (authStatus === 'dev_fixture_preview' && DEV_ACCOUNTS_BY_ROLE) {
       session = DEV_ACCOUNTS_BY_ROLE[devRole];
       permissions = ROLE_PERMISSIONS[devRole];
     }

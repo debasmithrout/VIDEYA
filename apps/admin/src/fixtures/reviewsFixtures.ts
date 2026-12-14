@@ -18,7 +18,7 @@ export const PRODUCT_THUMBNAILS_SVG: Record<string, string> = {
   'prod-vdy-07': makeGarmentSvg('VDY-SW-07', '#1B2533'),
 };
 
-export const DEV_ADMIN_REVIEWS_FIXTURES: AdminProductReview[] = import.meta.env.DEV
+export const DEV_ADMIN_REVIEWS_FIXTURES: AdminProductReview[] = (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)
   ? [
       {
         id: 'REV-501',
@@ -432,7 +432,7 @@ export const DEV_ADMIN_REVIEWS_FIXTURES: AdminProductReview[] = import.meta.env.
   : [];
 
 export const DEV_PRODUCT_TRENDS_BY_PRODUCT: Record<string, ProductRatingTrendPoint[]> =
-  import.meta.env.DEV
+  (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)
     ? {
         'prod-vdy-01': [
           { periodLabel: 'Oct', averageRating: 4.5, reviewCount: 2 },

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { ProductCard } from '@/components/catalog/ProductCard';
+import { useRevealOnScroll } from '@/lib/useRevealOnScroll';
 import type {
   CatalogSortOption,
   GarmentCategory,
@@ -46,49 +47,62 @@ export function ProductListingBand({
   sort,
   onChangeSort,
 }: ProductListingBandProps) {
+  const { ref, isVisible } = useRevealOnScroll<HTMLElement>();
+
   const viewAllParams = new URLSearchParams();
   if (selectedCategory !== 'all') viewAllParams.set('category', selectedCategory);
   if (selectedSize) viewAllParams.set('size', selectedSize);
   const viewAllQuery = viewAllParams.toString();
   const viewAllUrl = viewAllQuery ? `/collections/all?${viewAllQuery}` : '/collections/all';
 
+  const newDropHighlights = products.filter((p) => p.is_new_drop).slice(0, 6);
+
   return (
     <section
+      ref={ref}
       id="ready-catalog"
       aria-labelledby="product-listing-heading"
-      className="bg-[var(--color-ice-blue)]"
+      className={`bg-[var(--color-ice-blue)] reveal-band ${
+        isVisible ? 'reveal-band-visible' : 'reveal-band-hidden'
+      }`}
     >
-      {/* Secondary Feature Offer Strip (Fuchsia Energy Accent) */}
-      <div className="bg-[var(--color-fuchsia)] text-white border-b border-[var(--color-deep-blue)]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span className="font-mono text-xs font-semibold tracking-[0.16em] uppercase">
-              ARCHIVE RELEASE // UP TO 20% MEMBER PRIVILEGE ON OUTERWEAR &amp; TAILORING
-            </span>
+      {/* Editorial Winter Sale Feature Banner */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-10 sm:pt-14">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#134371] via-[#134371] to-[#DB0D75] text-white p-5 sm:p-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md border border-white/15">
+          <div className="space-y-1.5 min-w-0">
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-bold uppercase tracking-[0.16em] rounded-full">
+              <Sparkles className="w-3 h-3 shrink-0" />
+              WINTER SALE PRIVILEGE
+            </div>
+            <p className="font-editorial text-lg sm:text-2xl font-bold uppercase tracking-tight text-white">
+              Up to 20% Off Outerwear &amp; Architectural Tailoring
+            </p>
+            <p className="text-xs text-[var(--color-ice-blue)]">
+              Seasonal wool coats, sealed trenches &amp; numbered winter drops ready for 24H dispatch.
+            </p>
           </div>
           <Link
             to="/collections/deals"
-            className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] underline underline-offset-4 hover:text-[var(--color-ice-blue)] transition-colors shrink-0"
+            className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 bg-white hover:bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] font-mono text-xs font-bold uppercase tracking-[0.14em] rounded-full active:scale-95 transition-all shrink-0 shadow-sm"
           >
-            EXPLORE ACTIVE DEALS →
+            Explore Deals <ArrowRight className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
           </Link>
         </div>
       </div>
 
-      {/* Product Listing Grid Container */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
+      {/* Product Listing Container */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-16">
         {/* Heading + Sort Control */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
             <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
-              ENGINEERED GARMENTS // READY STATE
+              NEW DROP // ENGINEERED GARMENTS
             </p>
             <h2
               id="product-listing-heading"
               className="editorial-heading text-3xl sm:text-4xl font-bold text-[var(--color-deep-blue)] uppercase mt-1"
             >
-              Curated Collection Grid
+              New Drop &amp; Ready Catalog
             </h2>
           </div>
 
@@ -97,7 +111,7 @@ export function ProductListingBand({
               <button
                 type="button"
                 onClick={onClearSize}
-                className="px-3 py-2 bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch hover:bg-[var(--color-deep-blue)] transition-colors"
+                className="min-h-[40px] px-4 py-2 bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-full hover:bg-[var(--color-deep-blue)] active:scale-95 transition-all cursor-pointer"
               >
                 Size: {selectedSize} ×
               </button>
@@ -114,7 +128,7 @@ export function ProductListingBand({
                 id="home-grid-sort"
                 value={sort}
                 onChange={(e) => onChangeSort(e.target.value as CatalogSortOption)}
-                className="px-3 py-2 bg-white border border-[var(--border-strong)] text-xs font-mono uppercase tracking-[0.1em] text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)] rounded-arch cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 bg-white border border-[var(--border-strong)] text-xs font-mono uppercase tracking-[0.1em] text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)] rounded-full cursor-pointer"
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -126,9 +140,9 @@ export function ProductListingBand({
           </div>
         </div>
 
-        {/* Category Filter Tabs (Fuchsia active state) */}
+        {/* Category Filter Tabs (Touch-First Pill Tabs) */}
         <div
-          className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 border-b border-[var(--border-subtle)]"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 mb-6 sm:mb-8 border-b border-[var(--border-subtle)] -mx-4 px-4 sm:mx-0 sm:px-0"
           role="tablist"
           aria-label="Filter collection grid by category"
         >
@@ -141,10 +155,11 @@ export function ProductListingBand({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectCategory(tab.value)}
-                className={`px-3.5 py-2 font-mono text-xs uppercase tracking-[0.14em] whitespace-nowrap border transition-colors rounded-arch ${active
-                  ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold shadow-xs'
-                  : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)]'
-                  }`}
+                className={`min-h-[40px] px-4 py-2 font-mono text-xs uppercase tracking-[0.14em] whitespace-nowrap border active:scale-95 transition-all rounded-full cursor-pointer ${
+                  active
+                    ? 'bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)] text-white font-semibold shadow-xs'
+                    : 'bg-white border-[var(--border-subtle)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)]'
+                }`}
               >
                 {tab.label}
               </button>
@@ -152,18 +167,45 @@ export function ProductListingBand({
           })}
         </div>
 
+        {/* Mobile Horizontal Snap Carousel for Highlighted New Drops */}
+        {!loading &&
+          selectedCategory === 'all' &&
+          !selectedSize &&
+          newDropHighlights.length > 0 && (
+            <div className="sm:hidden mb-8">
+              <div className="flex items-center justify-between mb-3">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--color-fuchsia)]">
+                  SWIPE NEW DROPS ({newDropHighlights.length})
+                </span>
+                <Link
+                  to="/collections/new-drops"
+                  className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--color-deep-blue)] underline underline-offset-4"
+                >
+                  All New Drops →
+                </Link>
+              </div>
+              <div className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 pb-2">
+                {newDropHighlights.map((product) => (
+                  <div key={`drop-${product.id}`} className="w-[74vw] max-w-[275px] shrink-0 snap-center">
+                    <ProductCard product={product} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
         {/* 2-Column Mobile / 4-Column Desktop Product Grid */}
         {loading ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {Array.from({ length: 8 }).map((_, idx) => (
               <div
                 key={idx}
-                className="aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-arch"
+                className="aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl"
               />
             ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="py-16 px-6 text-center bg-white border border-[var(--border-subtle)] rounded-arch">
+          <div className="py-16 px-6 text-center bg-white border border-[var(--border-subtle)] rounded-2xl">
             <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
               NO SILHOUETTES MATCH
             </p>
@@ -176,13 +218,13 @@ export function ProductListingBand({
                 onSelectCategory('all');
                 onClearSize();
               }}
-              className="mt-5 px-5 py-2.5 bg-[var(--color-deep-blue)] text-white font-mono text-xs uppercase tracking-[0.14em] hover:bg-[var(--color-fuchsia)] transition-colors rounded-arch"
+              className="mt-5 min-h-[44px] px-6 py-2.5 bg-[var(--color-deep-blue)] text-white font-mono text-xs uppercase tracking-[0.14em] hover:bg-[var(--color-fuchsia)] active:scale-95 transition-all rounded-full cursor-pointer"
             >
               Reset Grid Filters
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
@@ -190,10 +232,10 @@ export function ProductListingBand({
         )}
 
         {/* View All CTA */}
-        <div className="mt-10 flex justify-center">
+        <div className="mt-8 sm:mt-10 flex justify-center">
           <Link
             to={viewAllUrl}
-            className="inline-flex items-center gap-2.5 px-8 py-4 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.18em] transition-colors rounded-arch shadow-sm"
+            className="inline-flex items-center gap-2.5 min-h-[48px] px-8 py-3.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.18em] active:scale-95 transition-all rounded-full shadow-sm"
           >
             View All Products ({products.length}) <ArrowRight className="w-4 h-4" />
           </Link>

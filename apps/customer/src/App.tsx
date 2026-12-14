@@ -1,12 +1,13 @@
-import { Component, ErrorInfo, ReactNode, useEffect } from 'react';
+import { Component, ErrorInfo, ReactNode, useEffect, useRef } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Footer } from '@/components/layout/Footer';
+import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { Navbar } from '@/components/layout/Navbar';
 import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
 import { CustomerAuthProvider, useCustomerAuth } from '@/context/CustomerAuthContext';
-import { StorefrontProvider } from '@/context/StorefrontContext';
+import { StorefrontProvider, useStorefront } from '@/context/StorefrontContext';
+import { syncGuestCartOnLogin } from '@/services/cartSyncService';
 import {
-  CustomerReturnsPlaceholderPage,
   CustomerSettingsPage,
   CustomerVipPlaceholderPage,
 } from '@/pages/account/AccountSubSectionPage';
@@ -15,6 +16,13 @@ import { CustomerAccountPage } from '@/pages/account/CustomerAccountPage';
 import { CustomerAddressesPage } from '@/pages/account/CustomerAddressesPage';
 import { CustomerOrderDetailPage } from '@/pages/account/CustomerOrderDetailPage';
 import { CustomerOrdersPage } from '@/pages/account/CustomerOrdersPage';
+import { CustomerReturnsPage } from '@/pages/account/CustomerReturnsPage';
+import { CustomerWishlistPage } from '@/pages/account/CustomerWishlistPage';
+import {
+  addCustomerWishlistItem,
+  mergeGuestWishlist,
+  removeCustomerWishlistItem,
+} from '@/services/wishlistService';
 import { AuthPage } from '@/pages/AuthPage';
 import { CheckoutPage } from '@/pages/CheckoutPage';
 import { CollectionPage } from '@/pages/CollectionPage';
@@ -22,6 +30,75 @@ import { HomePage } from '@/pages/HomePage';
 import { LookbookPage } from '@/pages/LookbookPage';
 import { PoliciesPage } from '@/pages/PoliciesPage';
 import { ProductDetailPage } from '@/pages/ProductDetailPage';
+
+function AuthSessionSyncBridge() {
+  const { user, isAuthenticated, isDevPreview } = useCustomerAuth();
+  const { cart, wishlistIds, replaceCartItems, setWishlistFromServer } = useStorefront();
+  const syncedUserIdRef = useRef<string | null>(null);
+  const wishlistMergedRef = useRef<boolean>(false);
+  const prevWishlistRef = useRef<Set<string>>(new Set(wishlistIds));
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+  const wishlistRef = useRef(wishlistIds);
+  wishlistRef.current = wishlistIds;
+
+  useEffect(() => {
+    if (!isAuthenticated || isDevPreview || !user?.id) {
+      if (!isAuthenticated) {
+        syncedUserIdRef.current = null;
+        wishlistMergedRef.current = false;
+      }
+      return;
+    }
+    if (syncedUserIdRef.current === user.id) return;
+    syncedUserIdRef.current = user.id;
+    wishlistMergedRef.current = false;
+
+    let active = true;
+    void syncGuestCartOnLogin(cartRef.current).then((res) => {
+      if (active && res.merged && res.items) {
+        replaceCartItems(res.items);
+      }
+    });
+    void mergeGuestWishlist(wishlistRef.current).then((res) => {
+      if (!active) return;
+      if (res.synced) {
+        prevWishlistRef.current = new Set(res.productIds);
+        setWishlistFromServer(res.productIds, res.products);
+      } else {
+        prevWishlistRef.current = new Set(wishlistRef.current);
+      }
+      wishlistMergedRef.current = true;
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isDevPreview, user?.id, replaceCartItems, setWishlistFromServer]);
+
+  useEffect(() => {
+    if (!isAuthenticated || isDevPreview || !user?.id || !wishlistMergedRef.current) {
+      prevWishlistRef.current = new Set(wishlistIds);
+      return;
+    }
+
+    const prevSet = prevWishlistRef.current;
+    const nextSet = new Set(wishlistIds);
+    prevWishlistRef.current = nextSet;
+
+    wishlistIds.forEach((id) => {
+      if (!prevSet.has(id)) {
+        void addCustomerWishlistItem(id);
+      }
+    });
+    prevSet.forEach((id) => {
+      if (!nextSet.has(id)) {
+        void removeCustomerWishlistItem(id);
+      }
+    });
+  }, [wishlistIds, isAuthenticated, isDevPreview, user?.id]);
+
+  return null;
+}
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -152,6 +229,7 @@ export function App() {
                 <Route path="/forgot-password" element={<AuthPage initialMode="customer-forgot" />} />
                 <Route path="/admin-access" element={<AuthPage initialMode="admin-gateway" />} />
                 <Route path="/checkout" element={<CheckoutPage />} />
+                <Route path="/checkout/payment-return" element={<CheckoutPage />} />
                 <Route
                   path="/account"
                   element={
@@ -177,6 +255,14 @@ export function App() {
                   }
                 />
                 <Route
+                  path="/account/wishlist"
+                  element={
+                    <RequireCustomerAuth>
+                      <CustomerWishlistPage />
+                    </RequireCustomerAuth>
+                  }
+                />
+                <Route
                   path="/account/addresses"
                   element={
                     <RequireCustomerAuth>
@@ -196,7 +282,7 @@ export function App() {
                   path="/account/returns"
                   element={
                     <RequireCustomerAuth>
-                      <CustomerReturnsPlaceholderPage />
+                      <CustomerReturnsPage />
                     </RequireCustomerAuth>
                   }
                 />
@@ -252,7 +338,9 @@ export function App() {
               </CustomerErrorBoundary>
           </div>
             <Footer />
+            <MobileBottomNav />
             <StorefrontDrawers />
+            <AuthSessionSyncBridge />
           </div>
         </StorefrontProvider>
       </CustomerAuthProvider>

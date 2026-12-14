@@ -143,6 +143,8 @@ export interface ReviewSubmissionResult {
   statusMessage: string;
   moderationNote?: string;
   pendingBackendConnection?: boolean;
+  uploadedMediaCount?: number;
+  failedUploadFiles?: string[];
 }
 
 export interface CustomerReviewHistoryItem extends ProductReview {

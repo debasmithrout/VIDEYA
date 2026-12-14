@@ -5,16 +5,50 @@ import {
 import { ApiClientError, apiClient } from '@/lib/apiClient';
 import type {
   AccountDataResult,
+  BackendCustomerOverviewResponse,
   CustomerAccountOverview,
   CustomerProfile,
   UpdateCustomerProfilePayload,
 } from '@/types/account';
 
+function isBackendOverviewShape(
+  payload: unknown
+): payload is BackendCustomerOverviewResponse {
+  return (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'ordersSummary' in payload &&
+    typeof (payload as BackendCustomerOverviewResponse).ordersSummary === 'object'
+  );
+}
+
+export function normalizeCustomerOverview(
+  payload: BackendCustomerOverviewResponse | CustomerAccountOverview
+): CustomerAccountOverview {
+  if (!isBackendOverviewShape(payload)) {
+    return payload;
+  }
+
+  const completed = payload.ordersSummary.deliveredOrders ?? 0;
+  return {
+    totalOrders: payload.ordersSummary.totalOrders ?? 0,
+    completedOrders: completed,
+    activeOrders: payload.ordersSummary.activeOrders ?? 0,
+    pendingReturns: payload.ordersSummary.cancelledOrReturnedOrders ?? 0,
+    vipTier: completed >= 10 ? 'VIP' : completed >= 5 ? 'Elite' : completed >= 2 ? 'Loyal' : 'Regular',
+    qualifyingOrdersCount: completed,
+    recentPurchases: [],
+    recentOrders: Array.isArray(payload.recentOrders) ? payload.recentOrders : [],
+    savedAddressesCount: payload.savedAddressesCount ?? 0,
+    defaultAddress: payload.defaultAddress ?? null,
+  };
+}
+
 export async function fetchCustomerProfile(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<CustomerProfile>> {
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     return {
       data: { ...DEV_CUSTOMER_PROFILE_FIXTURE },
       source: 'dev_fixture',
@@ -31,7 +65,7 @@ export async function updateCustomerProfile(
   payload: UpdateCustomerProfilePayload,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<CustomerProfile>> {
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     return {
       data: {
         ...DEV_CUSTOMER_PROFILE_FIXTURE,
@@ -59,7 +93,7 @@ export async function fetchCustomerAccountOverview(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<CustomerAccountOverview>> {
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     if (options.simulateEmpty) {
       return {
         data: {
@@ -80,10 +114,13 @@ export async function fetchCustomerAccountOverview(options: {
     };
   }
 
-  const res = await apiClient.get<CustomerAccountOverview>('/customer/overview', {
-    credentials: 'include',
-  });
-  return { data: res.data, source: 'api' };
+  const res = await apiClient.get<BackendCustomerOverviewResponse | CustomerAccountOverview>(
+    '/customer/overview',
+    {
+      credentials: 'include',
+    }
+  );
+  return { data: normalizeCustomerOverview(res.data), source: 'api' };
 }
 
 export function formatAccountServiceError(error: unknown, endpoint: string): string {

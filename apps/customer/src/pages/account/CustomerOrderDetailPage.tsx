@@ -13,17 +13,35 @@ import {
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { OrderTrackingTimeline } from '@/components/account/OrderTrackingTimeline';
 import { RateProductModal } from '@/components/account/RateProductModal';
+import { ReturnInitiationModal } from '@/components/account/ReturnInitiationModal';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { OrderItemReviewAction } from '@/components/reviews/OrderItemReviewAction';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import { launchCashfreeCheckout } from '@/lib/cashfreeSdk';
 import { formatInr } from '@/services/catalogService';
+import {
+  formatCheckoutApiError,
+  retryCustomerOrderPayment,
+  verifyCheckoutPayment,
+} from '@/services/checkoutService';
 import {
   buildTrackingTimeline,
   fetchCustomerOrderDetail,
 } from '@/services/customerOrdersService';
 import { formatAccountServiceError } from '@/services/customerProfileService';
+import {
+  type CustomerDeliveryOtpStatusDto,
+  formatDeliveryOtpError,
+  getCustomerDeliveryOtpStatus,
+  resendCustomerDeliveryOtp,
+} from '@/services/deliveryOtpService';
+import {
+  formatCustomerReturnError,
+  getOrderReturnEligibility,
+} from '@/services/returnsService';
 import { getReviewByOrderItem } from '@/services/reviewsService';
 import type { CustomerOrder, OrderLineItem } from '@/types/account';
+import type { OrderReturnEligibilityDto } from '@/types/returns';
 import type { CustomerReviewHistoryItem } from '@/types/reviews';
 
 export function CustomerOrderDetailPage() {
@@ -39,22 +57,113 @@ export function CustomerOrderDetailPage() {
     existingReview?: CustomerReviewHistoryItem | null;
   } | null>(null);
 
+  const [otpDetail, setOtpDetail] = useState<CustomerDeliveryOtpStatusDto | null>(null);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [resendingOtp, setResendingOtp] = useState(false);
+  const [otpActionNotice, setOtpActionNotice] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [otpCooldownSec, setOtpCooldownSec] = useState<number | null>(null);
+  const [retryingPayment, setRetryingPayment] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+
+  const [eligibility, setEligibility] = useState<OrderReturnEligibilityDto | null>(null);
+  const [eligibilityLoading, setEligibilityLoading] = useState(false);
+  const [eligibilityError, setEligibilityError] = useState<string | null>(null);
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
+  const [returnSubmittedBanner, setReturnSubmittedBanner] = useState<string | null>(null);
+
+  const loadOtpStatus = useCallback(
+    async (targetId: string) => {
+      setOtpLoading(true);
+      setOtpError(null);
+      try {
+        const dto = await getCustomerDeliveryOtpStatus(targetId, { isDevPreview });
+        setOtpDetail(dto);
+        setOtpCooldownSec(null);
+      } catch (err) {
+        const parsed = formatDeliveryOtpError(err);
+        setOtpError(parsed.message);
+      } finally {
+        setOtpLoading(false);
+      }
+    },
+    [isDevPreview]
+  );
+
+  const loadReturnEligibility = useCallback(
+    async (targetId: string) => {
+      setEligibilityLoading(true);
+      setEligibilityError(null);
+      try {
+        const res = await getOrderReturnEligibility(targetId, { isDevPreview });
+        setEligibility(res.data);
+      } catch (err) {
+        setEligibility(null);
+        setEligibilityError(
+          formatCustomerReturnError(
+            err,
+            `GET /api/v1/customer/orders/${targetId}/return-eligibility`
+          )
+        );
+      } finally {
+        setEligibilityLoading(false);
+      }
+    },
+    [isDevPreview]
+  );
+
   const loadOrder = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
+    setOtpDetail(null);
+    setOtpError(null);
+    setEligibility(null);
+    setEligibilityError(null);
     try {
       const res = await fetchCustomerOrderDetail(orderId, { isDevPreview, simulateEmpty });
       setOrder(res.data);
+      if (res.data) {
+        void loadOtpStatus(res.data.id);
+        if (res.data.orderStatus === 'delivered') {
+          void loadReturnEligibility(res.data.id);
+        }
+      }
     } catch (err) {
       setErrorMsg(formatAccountServiceError(err, `GET /api/v1/customer/orders/${orderId}`));
     } finally {
       setLoading(false);
     }
-  }, [isDevPreview, orderId, simulateEmpty]);
+  }, [isDevPreview, loadOtpStatus, loadReturnEligibility, orderId, simulateEmpty]);
 
   useEffect(() => {
     void loadOrder();
   }, [loadOrder]);
+
+  const handleResendOtp = async () => {
+    if (!order || resendingOtp) return;
+    setResendingOtp(true);
+    setOtpActionNotice(null);
+    try {
+      const resendRes = await resendCustomerDeliveryOtp(order.id, { isDevPreview });
+      setOtpActionNotice({
+        type: 'success',
+        message: `Delivery OTP dispatched for #${resendRes.orderNumber}.`,
+      });
+      await loadOtpStatus(order.id);
+    } catch (err) {
+      const parsed = formatDeliveryOtpError(err);
+      if (parsed.retryAfterSeconds) {
+        setOtpCooldownSec(parsed.retryAfterSeconds);
+      }
+      setOtpActionNotice({ type: 'error', message: parsed.message });
+    } finally {
+      setResendingOtp(false);
+    }
+  };
 
   return (
     <AccountShellLayout
@@ -198,10 +307,19 @@ export function CustomerOrderDetailPage() {
           {/* 7-Stage Order Tracking Timeline + Delivery OTP Verification */}
           <OrderTrackingTimeline
             stages={buildTrackingTimeline(order.timeline)}
+            orderStatus={order.orderStatus}
             deliveryOtpStatus={order.deliveryOtpStatus}
             deliveryOtpVerifiedAt={order.deliveryOtpVerifiedAt}
             courierName={order.courierName}
             trackingNumber={order.trackingNumber}
+            deliveryOtpDetail={otpDetail}
+            otpLoading={otpLoading}
+            otpError={otpError}
+            resendingOtp={resendingOtp}
+            otpActionNotice={otpActionNotice}
+            otpCooldownRetryAfterSeconds={otpCooldownSec}
+            onResendOtp={() => void handleResendOtp()}
+            onRefreshOtp={() => void loadOtpStatus(order.id)}
           />
 
           {/* Address, Billing Breakdown, Payment & Invoice Grid */}
@@ -249,6 +367,87 @@ export function CustomerOrderDetailPage() {
                     {order.paymentStatus}
                   </strong>
                 </p>
+                {order.paymentMethod !== 'cod' &&
+                  (order.paymentStatus === 'pending' || order.paymentStatus === 'failed') &&
+                  !(isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) && (
+                    <div className="pt-2 space-y-2">
+                      {paymentNotice && (
+                        <p className="text-[11px] text-[var(--color-deep-blue)] font-semibold">
+                          {paymentNotice}
+                        </p>
+                      )}
+                      {paymentError && (
+                        <p role="alert" className="text-[11px] text-[var(--color-fuchsia)]">
+                          {paymentError}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={retryingPayment}
+                          onClick={async () => {
+                            setPaymentError(null);
+                            setPaymentNotice(null);
+                            setRetryingPayment(true);
+                            try {
+                              const session = await retryCustomerOrderPayment(order.id);
+                              await launchCashfreeCheckout({
+                                paymentSessionId: session.paymentSessionId,
+                                returnUrl: `${window.location.origin}/checkout/payment-return?orderId=${encodeURIComponent(order.id)}`,
+                                redirectTarget: '_modal',
+                              });
+                              const verified = await verifyCheckoutPayment(order.id);
+                              setPaymentNotice(
+                                verified.verified
+                                  ? 'Payment verified successfully.'
+                                  : `Current status: ${verified.paymentStatus}`
+                              );
+                              await loadOrder();
+                            } catch (err) {
+                              setPaymentError(
+                                formatCheckoutApiError(
+                                  err,
+                                  'POST /api/v1/customer/orders/:orderId/retry-payment'
+                                )
+                              );
+                            } finally {
+                              setRetryingPayment(false);
+                            }
+                          }}
+                          className="px-3.5 py-2 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] disabled:opacity-60 text-white font-mono text-[10px] font-semibold uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
+                        >
+                          {retryingPayment ? 'Processing...' : 'Retry Cashfree Payment'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={retryingPayment}
+                          onClick={async () => {
+                            setPaymentError(null);
+                            setPaymentNotice(null);
+                            setRetryingPayment(true);
+                            try {
+                              const verified = await verifyCheckoutPayment(order.id);
+                              setPaymentNotice(
+                                verified.verified
+                                  ? 'Payment verified successfully.'
+                                  : `Server payment status: ${verified.paymentStatus}`
+                              );
+                              await loadOrder();
+                            } catch (err) {
+                              setPaymentError(
+                                formatCheckoutApiError(err, 'POST /api/v1/checkout/payments/verify')
+                              );
+                            } finally {
+                              setRetryingPayment(false);
+                            }
+                          }}
+                          className="px-3 py-2 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] disabled:opacity-60 text-[var(--color-deep-blue)] font-mono text-[10px] font-semibold uppercase rounded-arch cursor-pointer"
+                        >
+                          Verify Payment
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--color-deep-blue)]">
                     <FileText className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
@@ -348,24 +547,81 @@ export function CustomerOrderDetailPage() {
                 </div>
               )}
 
-              {/* Policy-Gated Order Actions */}
-              <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap gap-2">
-                {order.orderStatus === 'delivered' ? (
-                  <Link
-                    to="/account/returns"
-                    className="px-4 py-2 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] font-mono text-[11px] uppercase tracking-[0.12em] rounded-arch text-[var(--color-deep-blue)]"
-                  >
-                    Return / Replacement (Phase 6)
-                  </Link>
-                ) : (
-                  <span className="px-3 py-2 bg-[var(--color-ice-blue)]/40 font-mono text-[10px] uppercase text-[var(--ink-muted)] rounded-sharp">
+              {/* Backend Eligibility-Gated Return / Exchange Actions */}
+              <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5 text-xs">
+                {returnSubmittedBanner && (
+                  <p className="p-2.5 bg-[var(--color-ice-blue)]/45 border-l-2 border-[var(--color-deep-blue)] text-[var(--color-deep-blue)]">
+                    {returnSubmittedBanner}
+                  </p>
+                )}
+
+                {order.orderStatus !== 'delivered' ? (
+                  <span className="inline-block px-3 py-2 bg-[var(--color-ice-blue)]/40 font-mono text-[10px] uppercase text-[var(--ink-muted)] rounded-sharp">
                     Return &amp; Replacement unlock after backend delivery confirmation
                   </span>
+                ) : eligibilityLoading ? (
+                  <span className="inline-block font-mono text-[10px] uppercase text-[var(--ink-muted)]">
+                    Checking backend return eligibility...
+                  </span>
+                ) : eligibilityError ? (
+                  <div className="p-3 bg-[var(--color-fuchsia)]/10 border-l-2 border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] space-y-1.5">
+                    <p>{eligibilityError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void loadReturnEligibility(order.id)}
+                      className="font-mono text-[10px] uppercase underline text-[var(--color-fuchsia)] cursor-pointer"
+                    >
+                      Retry Eligibility Check
+                    </button>
+                  </div>
+                ) : eligibility?.eligible ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setReturnModalOpen(true)}
+                      className="px-4 py-2 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
+                    >
+                      Request Return / Exchange
+                    </button>
+                    <Link
+                      to="/account/returns"
+                      className="px-4 py-2 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] font-mono text-[11px] uppercase tracking-[0.12em] rounded-arch text-[var(--color-deep-blue)]"
+                    >
+                      View Returns &amp; Refunds
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="px-3 py-2 bg-[var(--color-ice-blue)]/40 font-mono text-[10px] text-[var(--ink-secondary)] rounded-sharp">
+                      {eligibility?.ineligibleReason ||
+                        'This order is currently ineligible for return initiation.'}
+                    </span>
+                    <Link
+                      to="/account/returns"
+                      className="font-mono text-[10px] uppercase text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] underline"
+                    >
+                      My Returns
+                    </Link>
+                  </div>
                 )}
               </div>
             </section>
           </div>
         </div>
+      )}
+
+      {order && eligibility && returnModalOpen && (
+        <ReturnInitiationModal
+          eligibility={eligibility}
+          isDevPreview={isDevPreview}
+          onClose={() => setReturnModalOpen(false)}
+          onSubmitted={(res) => {
+            setReturnSubmittedBanner(
+              `Return ${res.returnRequest.returnNumber} (${res.returnRequest.status})${res.replayed ? ' confirmed via idempotent replay' : ' submitted'}.`
+            );
+            void loadReturnEligibility(order.id);
+          }}
+        />
       )}
 
       {order && ratingModalState && (
@@ -374,6 +630,21 @@ export function CustomerOrderDetailPage() {
           orderNumber={order.orderNumber}
           item={ratingModalState.item}
           existingReview={ratingModalState.existingReview}
+          onSubmitted={(result) => {
+            if (!result.submitted) return;
+            const createdReviewId = result.review?.id ?? `submitted-${ratingModalState.item.id}`;
+            const ratedItemId = ratingModalState.item.id;
+            setOrder((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    items: prev.items.map((it) =>
+                      it.id === ratedItemId ? { ...it, existingReviewId: createdReviewId } : it
+                    ),
+                  }
+                : prev
+            );
+          }}
           onClose={() => setRatingModalState(null)}
         />
       )}

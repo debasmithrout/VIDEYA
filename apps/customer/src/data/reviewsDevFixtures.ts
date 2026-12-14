@@ -9,7 +9,7 @@ import type {
  * Every record is tagged `isDevFixture: true` so the UI always displays a visible
  * "DEVELOPMENT PREVIEW DATA" banner and never mistakes fixtures for live verified backend records.
  */
-export const DEV_PRODUCT_REVIEWS_BY_PRODUCT: Record<string, ProductReview[]> = import.meta.env.DEV
+export const DEV_PRODUCT_REVIEWS_BY_PRODUCT: Record<string, ProductReview[]> = (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)
   ? {
       'prod-vdy-01': [
         {
@@ -224,7 +224,7 @@ export const DEV_PRODUCT_REVIEWS_BY_PRODUCT: Record<string, ProductReview[]> = i
     }
   : {};
 
-export const DEV_ELIGIBLE_REVIEW_ITEMS: EligibleReviewOrderItem[] = import.meta.env.DEV
+export const DEV_ELIGIBLE_REVIEW_ITEMS: EligibleReviewOrderItem[] = (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)
   ? [
       {
         orderId: 'ord-vdy-2601',
@@ -259,7 +259,7 @@ export const DEV_ELIGIBLE_REVIEW_ITEMS: EligibleReviewOrderItem[] = import.meta.
     ]
   : [];
 
-export const DEV_CUSTOMER_REVIEW_HISTORY: CustomerReviewHistoryItem[] = import.meta.env.DEV
+export const DEV_CUSTOMER_REVIEW_HISTORY: CustomerReviewHistoryItem[] = (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)
   ? [
       {
         id: 'rev-dev-01',

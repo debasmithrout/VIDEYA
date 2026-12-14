@@ -6,3 +6,5 @@ dist/
 !.env.example
 !src/lib/
 !src/lib/**
+.vercel
+.env*

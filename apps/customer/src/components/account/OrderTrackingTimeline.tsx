@@ -1,12 +1,26 @@
-import { Check, Clock, KeyRound, MapPin, ShieldCheck, Truck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, Check, Clock, KeyRound, MapPin, RefreshCcw, ShieldCheck, Truck } from 'lucide-react';
+import {
+  type CustomerDeliveryOtpStatusDto,
+  canRenderResendDeliveryOtp,
+} from '@/services/deliveryOtpService';
 import type { DeliveryOtpStatus, OrderTrackingStage } from '@/types/account';
 
 interface OrderTrackingTimelineProps {
   stages: OrderTrackingStage[];
-  deliveryOtpStatus: DeliveryOtpStatus;
+  orderStatus?: string;
+  deliveryOtpStatus: DeliveryOtpStatus | string;
   deliveryOtpVerifiedAt?: string | null;
   courierName?: string | null;
   trackingNumber?: string | null;
+  deliveryOtpDetail?: CustomerDeliveryOtpStatusDto | null;
+  otpLoading?: boolean;
+  otpError?: string | null;
+  resendingOtp?: boolean;
+  otpActionNotice?: { type: 'success' | 'error'; message: string } | null;
+  otpCooldownRetryAfterSeconds?: number | null;
+  onResendOtp?: () => void;
+  onRefreshOtp?: () => void;
 }
 
 const OTP_STATUS_META: Record<
@@ -39,14 +53,16 @@ const OTP_STATUS_META: Record<
 function formatTimelineDate(iso: string | null): string {
   if (!iso) return 'Pending event';
   try {
-    return new Intl.DateTimeFormat('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'Asia/Kolkata',
-    }).format(new Date(iso)) + ' IST';
+    return (
+      new Intl.DateTimeFormat('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      }).format(new Date(iso)) + ' IST'
+    );
   } catch {
     return iso;
   }
@@ -54,12 +70,71 @@ function formatTimelineDate(iso: string | null): string {
 
 export function OrderTrackingTimeline({
   stages,
+  orderStatus,
   deliveryOtpStatus,
   deliveryOtpVerifiedAt,
   courierName,
   trackingNumber,
+  deliveryOtpDetail = null,
+  otpLoading = false,
+  otpError = null,
+  resendingOtp = false,
+  otpActionNotice = null,
+  otpCooldownRetryAfterSeconds = null,
+  onResendOtp,
+  onRefreshOtp,
 }: OrderTrackingTimelineProps) {
-  const otpMeta = OTP_STATUS_META[deliveryOtpStatus];
+  const effectiveStatus = (deliveryOtpDetail?.deliveryOtpStatus ?? deliveryOtpStatus) as DeliveryOtpStatus;
+  const effectiveVerifiedAt = deliveryOtpDetail?.deliveryOtpVerifiedAt ?? deliveryOtpVerifiedAt;
+  const effectiveOrderStatus = deliveryOtpDetail?.orderStatus ?? orderStatus ?? '';
+
+  const otpMeta = OTP_STATUS_META[effectiveStatus] ?? OTP_STATUS_META.unavailable;
+
+  // Derived cooldown seconds strictly anchored to backend resendAvailableAt or 429 retryAfterSeconds
+  const [remainingCooldownSec, setRemainingCooldownSec] = useState<number>(0);
+
+  useEffect(() => {
+    const computeSeconds = (): number => {
+      if (typeof otpCooldownRetryAfterSeconds === 'number' && otpCooldownRetryAfterSeconds > 0) {
+        return Math.ceil(otpCooldownRetryAfterSeconds);
+      }
+      if (deliveryOtpDetail?.resendAvailableAt) {
+        const ms = Date.parse(deliveryOtpDetail.resendAvailableAt) - Date.now();
+        return ms > 0 ? Math.ceil(ms / 1000) : 0;
+      }
+      return 0;
+    };
+
+    const initial = computeSeconds();
+    setRemainingCooldownSec(initial);
+    if (initial <= 0) return;
+
+    const timer = window.setInterval(() => {
+      setRemainingCooldownSec((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [deliveryOtpDetail?.resendAvailableAt, otpCooldownRetryAfterSeconds]);
+
+  const showResendButton = Boolean(
+    onResendOtp &&
+      deliveryOtpDetail &&
+      canRenderResendDeliveryOtp(deliveryOtpDetail)
+  );
+
+  const inCooldownWindow = Boolean(
+    effectiveStatus === 'verification_pending' &&
+      (effectiveOrderStatus === 'shipped' || effectiveOrderStatus === 'out_for_delivery') &&
+      deliveryOtpDetail &&
+      !deliveryOtpDetail.canResend &&
+      (remainingCooldownSec > 0 || Boolean(deliveryOtpDetail.resendAvailableAt))
+  );
 
   return (
     <section
@@ -85,7 +160,7 @@ export function OrderTrackingTimeline({
         )}
       </div>
 
-      {/* 7-Stage Vertical Responsive Stepper (Guaranteed zero overflow across mobile/desktop) */}
+      {/* 7-Stage Vertical Responsive Stepper */}
       <ol className="relative space-y-4">
         {stages.map((stage, idx) => {
           const isCompleted = stage.status === 'completed';
@@ -171,8 +246,11 @@ export function OrderTrackingTimeline({
         })}
       </ol>
 
-      {/* Delivery Verification PIN / OTP Block */}
-      <div className="p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-strong)] rounded-arch space-y-2">
+      {/* Delivery Verification PIN / OTP Block (Customer Read & Resend Only — NEVER self-verify) */}
+      <div
+        data-testid="delivery-otp-panel"
+        className="p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-strong)] rounded-arch space-y-2.5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-[var(--color-deep-blue)]" />
@@ -180,20 +258,114 @@ export function OrderTrackingTimeline({
               Delivery Verification PIN / OTP
             </span>
           </div>
-          <span
-            className={`px-2.5 py-0.5 border font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp ${otpMeta.badgeClass}`}
-          >
-            {otpMeta.label}
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              className={`px-2.5 py-0.5 border font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp ${otpMeta.badgeClass}`}
+            >
+              {otpMeta.label}
+            </span>
+            {onRefreshOtp && (
+              <button
+                type="button"
+                onClick={onRefreshOtp}
+                disabled={otpLoading}
+                aria-label="Refresh Delivery OTP status"
+                className="p-1 text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] cursor-pointer disabled:opacity-40"
+              >
+                <RefreshCcw className={`w-3.5 h-3.5 ${otpLoading ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+          </div>
         </div>
 
-        <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">{otpMeta.helper}</p>
+        <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+          {deliveryOtpDetail?.instructions ?? otpMeta.helper}
+        </p>
 
-        {deliveryOtpVerifiedAt && (
+        {deliveryOtpDetail && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-[var(--color-deep-blue)]">
+            {deliveryOtpDetail.activeChallengeStatus && (
+              <span>
+                Challenge:{' '}
+                <strong className="uppercase">
+                  {deliveryOtpDetail.activeChallengeStatus.replace(/_/g, ' ')}
+                </strong>
+              </span>
+            )}
+            {deliveryOtpDetail.expiresAt && (
+              <span>Expires: {formatTimelineDate(deliveryOtpDetail.expiresAt)}</span>
+            )}
+          </div>
+        )}
+
+        {deliveryOtpDetail?.activeChallengeStatus === 'verification_failed' && (
+          <p className="text-xs font-medium text-[var(--color-fuchsia)]">
+            Maximum OTP verification attempts exceeded. Request a fresh Delivery OTP if eligible or contact VIDEYA Support.
+          </p>
+        )}
+
+        {deliveryOtpDetail?.activeChallengeStatus === 'expired' && (
+          <p className="text-xs font-medium text-[var(--color-fuchsia)]">
+            Current Delivery OTP has expired. Use Resend Delivery OTP while shipment is out for delivery.
+          </p>
+        )}
+
+        {effectiveVerifiedAt && (
           <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--color-deep-blue)] font-semibold">
             <ShieldCheck className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
-            Verified at {formatTimelineDate(deliveryOtpVerifiedAt)}
+            Verified at {formatTimelineDate(effectiveVerifiedAt)}
           </p>
+        )}
+
+        {otpError && (
+          <div className="flex items-start gap-2 text-xs text-[var(--color-fuchsia)]">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>{otpError}</span>
+          </div>
+        )}
+
+        {otpActionNotice && (
+          <div
+            role={otpActionNotice.type === 'error' ? 'alert' : 'status'}
+            className={`text-xs font-medium ${
+              otpActionNotice.type === 'error'
+                ? 'text-[var(--color-fuchsia)]'
+                : 'text-[var(--color-deep-blue)]'
+            }`}
+          >
+            {otpActionNotice.message}
+          </div>
+        )}
+
+        {(showResendButton || inCooldownWindow) && (
+          <div className="pt-1 flex flex-wrap items-center gap-3">
+            {showResendButton && (
+              <button
+                type="button"
+                disabled={resendingOtp || remainingCooldownSec > 0}
+                onClick={onResendOtp}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold uppercase tracking-[0.12em] rounded-sharp cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                <RefreshCcw className="w-3 h-3" />
+                {resendingOtp
+                  ? 'Sending Delivery OTP...'
+                  : remainingCooldownSec > 0
+                    ? `Resend Available in ${remainingCooldownSec}s`
+                    : 'Resend Delivery OTP'}
+              </button>
+            )}
+
+            {inCooldownWindow && !showResendButton && (
+              <span className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
+                Resend cooldown active
+                {remainingCooldownSec > 0
+                  ? ` (${remainingCooldownSec}s remaining)`
+                  : deliveryOtpDetail?.resendAvailableAt
+                    ? ` until ${formatTimelineDate(deliveryOtpDetail.resendAvailableAt)}`
+                    : ''}
+              </span>
+            )}
+          </div>
         )}
       </div>
     </section>

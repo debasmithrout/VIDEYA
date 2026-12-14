@@ -13,19 +13,23 @@ import type { AdminOrder, OrderStatus } from '@/types/admin';
 import { formatInr } from '@/utils/format';
 
 const NEXT_ALLOWED_ACTIONS: Record<OrderStatus, Array<{ next: OrderStatus; label: string }>> = {
-  pending: [
-    { next: 'confirmed', label: 'Confirm Order' },
+  pending_payment: [{ next: 'cancelled', label: 'Cancel Unpaid Order' }],
+  placed: [
+    { next: 'payment_confirmed', label: 'Confirm Payment' },
     { next: 'cancelled', label: 'Cancel Order' },
   ],
-  confirmed: [
-    { next: 'processing', label: 'Process Order' },
+  payment_confirmed: [
+    { next: 'processing', label: 'Start Processing' },
     { next: 'cancelled', label: 'Cancel Order' },
   ],
-  processing: [{ next: 'ready_for_dispatch', label: 'Mark Ready for Dispatch' }],
-  ready_for_dispatch: [{ next: 'shipped', label: 'Mark Shipped (Queue AWB)' }],
-  shipped: [{ next: 'delivered', label: 'Mark Delivered' }],
+  processing: [{ next: 'packed', label: 'Mark Packed' }],
+  packed: [{ next: 'shipped', label: 'Mark Shipped' }],
+  shipped: [{ next: 'out_for_delivery', label: 'Out for Delivery' }],
+  out_for_delivery: [{ next: 'delivered', label: 'Mark Delivered' }],
   delivered: [],
   cancelled: [],
+  returned: [],
+  refunded: [],
 };
 
 export function OrdersPage() {
@@ -38,8 +42,17 @@ export function OrdersPage() {
 
 function OrdersContent() {
   const { hasPermission } = useAdminAuth();
-  const { orders, globalSearch, updateOrderStatus } = useAdminStore();
+  const {
+    orders,
+    globalSearch,
+    updateOrderStatus,
+    fulfillOrder,
+    issueDeliveryOtp,
+    liveSyncError,
+  } = useAdminStore();
   const canEdit = hasPermission('orders:write');
+  const [issuingOtp, setIssuingOtp] = useState(false);
+  const [fulfilling, setFulfilling] = useState(false);
 
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
@@ -122,13 +135,17 @@ function OrdersContent() {
           className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono uppercase rounded-sharp"
         >
           <option value="all">All Order Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="confirmed">Confirmed</option>
+          <option value="pending_payment">Pending Payment</option>
+          <option value="placed">Placed</option>
+          <option value="payment_confirmed">Payment Confirmed</option>
           <option value="processing">Processing</option>
-          <option value="ready_for_dispatch">Ready for Dispatch</option>
+          <option value="packed">Packed</option>
           <option value="shipped">Shipped</option>
+          <option value="out_for_delivery">Out for Delivery</option>
           <option value="delivered">Delivered</option>
           <option value="cancelled">Cancelled</option>
+          <option value="returned">Returned</option>
+          <option value="refunded">Refunded</option>
         </select>
       </div>
 
@@ -177,7 +194,12 @@ function OrdersContent() {
                     <td className="py-3 px-3">
                       <StatusBadge
                         label={ord.orderStatus.replace(/_/g, ' ')}
-                        tone={ord.orderStatus === 'pending' ? 'fuchsia' : 'navy'}
+                        tone={
+                          ord.orderStatus === 'placed' ||
+                          ord.orderStatus === 'payment_confirmed'
+                            ? 'fuchsia'
+                            : 'navy'
+                        }
                       />
                     </td>
                     <td className="py-3 px-3 font-mono text-[10px] uppercase">
@@ -307,11 +329,16 @@ function OrdersContent() {
             </div>
 
             {/* Actions */}
-            {canEdit && NEXT_ALLOWED_ACTIONS[activeOrder.orderStatus].length > 0 && (
+            {canEdit && (
               <div className="p-4 border border-[var(--border-strong)] rounded-arch space-y-3">
                 <h3 className="font-mono text-xs font-bold uppercase text-[#134371]">
-                  Operational Transitions
+                  Operational Transitions &amp; Dispatch
                 </h3>
+                {liveSyncError && (
+                  <p role="alert" className="text-xs text-[#DB0D75] font-medium">
+                    {liveSyncError}
+                  </p>
+                )}
                 <input
                   value={actionNote}
                   onChange={(e) => setActionNote(e.target.value)}
@@ -319,7 +346,7 @@ function OrdersContent() {
                   className="w-full px-3 py-2 border border-[var(--border-subtle)] rounded-sharp text-xs"
                 />
                 <div className="flex flex-wrap gap-2">
-                  {NEXT_ALLOWED_ACTIONS[activeOrder.orderStatus].map((act) => (
+                  {(NEXT_ALLOWED_ACTIONS[activeOrder.orderStatus] ?? []).map((act) => (
                     <button
                       key={act.next}
                       type="button"
@@ -343,6 +370,59 @@ function OrdersContent() {
                       {act.label}
                     </button>
                   ))}
+
+                  {(activeOrder.orderStatus === 'processing' ||
+                    activeOrder.orderStatus === 'packed') && (
+                    <button
+                      type="button"
+                      disabled={fulfilling}
+                      onClick={async () => {
+                        setFulfilling(true);
+                        try {
+                          await fulfillOrder(activeOrder.id, { note: actionNote });
+                          setFeedback(`Order #${activeOrder.orderNumber} fulfilled.`);
+                          setActionNote('');
+                        } catch (err) {
+                          setFeedback(
+                            err instanceof Error ? err.message : 'Order fulfillment failed.'
+                          );
+                        } finally {
+                          setFulfilling(false);
+                        }
+                      }}
+                      className="px-3.5 py-2 bg-[#134371] hover:bg-[#DB0D75] disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase rounded-sharp cursor-pointer"
+                    >
+                      {fulfilling ? 'Fulfilling...' : 'Fulfill Order'}
+                    </button>
+                  )}
+
+                  {(activeOrder.orderStatus === 'shipped' ||
+                    activeOrder.orderStatus === 'out_for_delivery') && (
+                    <button
+                      type="button"
+                      disabled={issuingOtp}
+                      onClick={async () => {
+                        setIssuingOtp(true);
+                        try {
+                          const otpRes = await issueDeliveryOtp(activeOrder.id);
+                          setFeedback(
+                            `Delivery OTP issued for #${activeOrder.orderNumber} (expires ${new Date(otpRes.expiresAt).toLocaleTimeString('en-IN')}).`
+                          );
+                        } catch (err) {
+                          setFeedback(
+                            err instanceof Error
+                              ? err.message
+                              : 'Unable to issue Delivery OTP.'
+                          );
+                        } finally {
+                          setIssuingOtp(false);
+                        }
+                      }}
+                      className="px-3.5 py-2 border border-[#134371] text-[#134371] hover:bg-[#134371] hover:text-white disabled:opacity-60 font-mono text-xs font-semibold uppercase rounded-sharp cursor-pointer"
+                    >
+                      {issuingOtp ? 'Issuing OTP...' : 'Issue Delivery OTP'}
+                    </button>
+                  )}
                 </div>
               </div>
             )}

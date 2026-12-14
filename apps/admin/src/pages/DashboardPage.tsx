@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -21,6 +21,10 @@ import {
   FINANCIAL_BREAKDOWN_BY_RANGE,
   REVENUE_TRENDS_30D,
 } from '@/fixtures/adminFixtures';
+import {
+  fetchAdminDashboardSummary,
+  type AdminDashboardSummaryDto,
+} from '@/services/adminOperationsService';
 import { formatInr } from '@/utils/format';
 
 type DatePreset = 'today' | '7d' | '30d' | 'month' | 'custom';
@@ -43,11 +47,35 @@ export function DashboardPage() {
   const [datePreset, setDatePreset] = useState<DatePreset>('30d');
   const [customStart, setCustomStart] = useState('2026-11-15');
   const [customEnd, setCustomEnd] = useState('2026-12-02');
+  const [remoteSummary, setRemoteSummary] = useState<AdminDashboardSummaryDto | null>(null);
+
+  useEffect(() => {
+    if (usingDevFixtures) return;
+    let active = true;
+    void fetchAdminDashboardSummary()
+      .then((dto) => {
+        if (active) setRemoteSummary(dto);
+      })
+      .catch(() => {
+        if (active) setRemoteSummary(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [usingDevFixtures]);
 
   const kpis = useMemo(() => {
-    const pendingOrders = orders.filter((o) => o.orderStatus === 'pending').length;
-    const shippedOrders = orders.filter((o) => o.orderStatus === 'shipped').length;
-    const deliveredOrders = orders.filter((o) => o.orderStatus === 'delivered').length;
+    const pendingOrders =
+      remoteSummary?.kpis?.pendingOrdersCount ??
+      orders.filter((o) => o.orderStatus === 'placed' || o.orderStatus === 'payment_confirmed')
+        .length;
+    const shippedOrders =
+      remoteSummary?.kpis?.shippedOrdersCount ??
+      orders.filter((o) => o.orderStatus === 'shipped' || o.orderStatus === 'out_for_delivery')
+        .length;
+    const deliveredOrders =
+      remoteSummary?.kpis?.deliveredOrdersCount ??
+      orders.filter((o) => o.orderStatus === 'delivered').length;
 
     let lowStockProducts = 0;
     let outOfStockProducts = 0;
@@ -446,7 +474,12 @@ export function DashboardPage() {
                           <td className="py-2.5 pr-3">
                             <StatusBadge
                               label={ord.orderStatus.replace(/_/g, ' ')}
-                              tone={ord.orderStatus === 'pending' ? 'fuchsia' : 'ice'}
+                              tone={
+                                ord.orderStatus === 'placed' ||
+                                ord.orderStatus === 'payment_confirmed'
+                                  ? 'fuchsia'
+                                  : 'ice'
+                              }
                             />
                           </td>
                           <td className="py-2.5 pr-3 font-mono uppercase text-[10px]">

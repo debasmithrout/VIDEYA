@@ -26,6 +26,7 @@ import {
   isValidEmailOrMobile,
   isValidMobile,
   loginAdminFromGateway,
+  verifyContactOtp,
 } from '@/services/authService';
 import type { AuthGatewayMode } from '@/types/auth';
 
@@ -70,6 +71,10 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
   const [regSubmitting, setRegSubmitting] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
   const [regPendingMessage, setRegPendingMessage] = useState<string | null>(null);
+  const [regVerifyTarget, setRegVerifyTarget] = useState('');
+  const [regOtpCode, setRegOtpCode] = useState('');
+  const [regOtpSubmitting, setRegOtpSubmitting] = useState(false);
+  const [regOtpFeedback, setRegOtpFeedback] = useState<string | null>(null);
 
   // Admin Gateway state (never prefilled, never hardcoded)
   const [adminIdentifier, setAdminIdentifier] = useState('');
@@ -87,6 +92,9 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
     setLoginNotice(null);
     setRegError(null);
     setRegPendingMessage(null);
+    setRegVerifyTarget('');
+    setRegOtpCode('');
+    setRegOtpFeedback(null);
     setAdminError(null);
   };
 
@@ -167,8 +175,9 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
       setRegPassword('');
       setRegConfirmPassword('');
       if (result.verificationRequired) {
+        setRegVerifyTarget(result.user.email || regEmail);
         setRegPendingMessage(
-          `Account created for ${result.user.email}. Verification pending: confirm the email/mobile link sent by VIDEYA before signing in.`
+          `Account created for ${result.user.email}. Verification pending: enter the verification code or confirm the link sent by VIDEYA before signing in.`
         );
       } else {
         navigate(safeRedirectTarget, { replace: true });
@@ -590,9 +599,46 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                     {regPendingMessage && (
                       <div
                         role="status"
-                        className="p-4 bg-[var(--color-ice-blue)]/60 border-l-4 border-[var(--color-deep-blue)] text-xs text-[var(--color-deep-blue)] space-y-2"
+                        className="p-4 bg-[var(--color-ice-blue)]/60 border-l-4 border-[var(--color-deep-blue)] text-xs text-[var(--color-deep-blue)] space-y-3"
                       >
                         <p className="font-semibold">{regPendingMessage}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            value={regOtpCode}
+                            onChange={(e) => setRegOtpCode(e.target.value)}
+                            placeholder="Enter verification code"
+                            aria-label="Contact verification code"
+                            className="flex-1 min-w-[160px] px-3 py-2 text-xs border border-[var(--border-strong)] bg-white rounded-arch focus:outline-none focus:border-[var(--color-fuchsia)]"
+                          />
+                          <button
+                            type="button"
+                            disabled={regOtpSubmitting || !regOtpCode.trim()}
+                            onClick={async () => {
+                              setRegError(null);
+                              setRegOtpFeedback(null);
+                              setRegOtpSubmitting(true);
+                              try {
+                                const res = await verifyContactOtp({
+                                  identifier: regVerifyTarget || regEmail || regMobile,
+                                  verificationCode: regOtpCode,
+                                });
+                                setRegOtpFeedback(res.message || 'Verification complete. You may now sign in.');
+                                setLoginNotice(res.message || 'Contact verified. Sign in with your credentials.');
+                              } catch (err) {
+                                setRegError(formatAuthError(err, 'POST /api/v1/auth/verify-contact'));
+                              } finally {
+                                setRegOtpSubmitting(false);
+                              }
+                            }}
+                            className="px-3.5 py-2 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] disabled:opacity-50 text-white font-mono text-[10px] uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
+                          >
+                            {regOtpSubmitting ? 'Verifying...' : 'Verify Code'}
+                          </button>
+                        </div>
+                        {regOtpFeedback && (
+                          <p className="font-semibold text-[var(--color-deep-blue)]">{regOtpFeedback}</p>
+                        )}
                         <button
                           type="button"
                           onClick={() => switchMode('customer-login')}
@@ -857,14 +903,14 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
               </>
             )}
 
-            {/* Development-only preview trigger (omitted completely from production bundles) */}
-            {!isAdminMode && !isAuthenticated && import.meta.env.DEV && (
+            {/* Development / Vercel-Preview-only demo trigger (omitted completely from production bundles) */}
+            {!isAdminMode && !isAuthenticated && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
               <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
                 <p className="text-[11px] text-[var(--ink-muted)] max-w-sm">
                   <strong className="font-mono uppercase text-[var(--color-deep-blue)]">
-                    Dev Mode Only:
+                    {import.meta.env.DEV ? 'DEV PREVIEW' : 'DEMO / MOCK PREVIEW'} (MOCK DATA):
                   </strong>{' '}
-                  Preview Profile, My Orders &amp; Addresses UI without faking real auth.
+                  Preview Profile, My Orders &amp; Addresses UI with mock fixtures without claiming real auth.
                 </p>
                 <button
                   type="button"
@@ -874,7 +920,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                   }}
                   className="px-3.5 py-2 border border-[var(--color-deep-blue)] bg-[var(--color-ice-blue)]/45 hover:bg-[var(--color-deep-blue)] hover:text-white text-[var(--color-deep-blue)] font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp transition-colors cursor-pointer"
                 >
-                  Preview Customer Account (Dev)
+                  Preview Customer Account (Demo)
                 </button>
               </div>
             )}

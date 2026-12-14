@@ -17,6 +17,7 @@ import type {
 import {
   getReviewImagesUploadConfig,
   submitProductReview,
+  uploadReviewImageWithSignedUrl,
   validateReviewImageFiles,
 } from '../../services/reviewsService';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
@@ -74,6 +75,7 @@ export const RateProductModal: React.FC<RateProductModalProps> = ({
   const [imageErrors, setImageErrors] = useState<string[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [retryingMedia, setRetryingMedia] = useState(false);
   const [submissionResult, setSubmissionResult] =
     useState<ReviewSubmissionResult | null>(null);
 
@@ -373,10 +375,65 @@ export const RateProductModal: React.FC<RateProductModalProps> = ({
                   </p>
                 ) : (
                   <p className="text-[11px] font-mono text-[var(--text-muted)]">
-                    Frontend validation, order-item binding ({item.id}), and multi-image selection are wired to{' '}
-                    <code>POST /api/v1/customer/reviews</code>; backend storage is pending deployment.
+                    Frontend validation, order-item binding ({item.id}), and signed Cloudinary uploads use{' '}
+                    <code>POST /api/v1/customer/reviews</code>.
                   </p>
                 )}
+
+                {submissionResult.submitted &&
+                  submissionResult.review?.id &&
+                  submissionResult.failedUploadFiles &&
+                  submissionResult.failedUploadFiles.length > 0 && (
+                    <div className="pt-2 space-y-2">
+                      <p className="text-[11px] text-[var(--color-fuchsia)] font-medium">
+                        {submissionResult.failedUploadFiles.length} image upload(s) need retry:{' '}
+                        {submissionResult.failedUploadFiles.join(', ')}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={retryingMedia}
+                        onClick={async () => {
+                          const targetReviewId = submissionResult.review?.id;
+                          if (!targetReviewId) return;
+                          const failedNames = new Set(submissionResult.failedUploadFiles ?? []);
+                          const filesToRetry = imageEntries
+                            .map((entry) => entry.file)
+                            .filter((file) => failedNames.has(file.name));
+                          if (filesToRetry.length === 0) return;
+
+                          setRetryingMedia(true);
+                          const stillFailed: string[] = [];
+                          let newlyUploaded = 0;
+                          for (const f of filesToRetry) {
+                            try {
+                              await uploadReviewImageWithSignedUrl(targetReviewId, f);
+                              newlyUploaded += 1;
+                            } catch {
+                              stillFailed.push(f.name);
+                            }
+                          }
+                          setSubmissionResult((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  failedUploadFiles: stillFailed,
+                                  uploadedMediaCount:
+                                    (prev.uploadedMediaCount ?? 0) + newlyUploaded,
+                                  statusMessage:
+                                    stillFailed.length === 0
+                                      ? 'Your review and all garment photos were uploaded cleanly.'
+                                      : `Uploaded ${newlyUploaded} photo(s); remaining failed: ${stillFailed.join(', ')}`,
+                                }
+                              : prev
+                          );
+                          setRetryingMedia(false);
+                        }}
+                        className="px-3.5 py-2 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] disabled:opacity-60 text-white font-mono text-[10px] font-semibold uppercase tracking-[0.12em] rounded-sharp cursor-pointer transition-colors"
+                      >
+                        {retryingMedia ? 'Retrying Photo Upload...' : 'Retry Failed Photo Upload'}
+                      </button>
+                    </div>
+                  )}
               </div>
             </div>
 

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Boxes, Search, X } from 'lucide-react';
+import { AlertTriangle, Bell, Boxes, Search, X } from 'lucide-react';
 import {
   EmptyState,
   PageHeader,
@@ -9,6 +9,10 @@ import {
 } from '@/components/common/AdminPrimitives';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
+import {
+  fetchAdminRestockDemand,
+  type RestockDemandResult,
+} from '@/services/inventoryRestockService';
 import type { AdminProduct, AdminProductVariant, GarmentSize } from '@/types/admin';
 
 const SIZE_SALES_METRICS: Array<{ size: GarmentSize; unitsSold: number; sharePct: number }> = [
@@ -46,6 +50,17 @@ function InventoryContent() {
   const [reason, setReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [restockDemand, setRestockDemand] = useState<RestockDemandResult | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchAdminRestockDemand().then((res) => {
+      if (active) setRestockDemand(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!selected) return;
@@ -209,7 +224,7 @@ function InventoryContent() {
           className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono uppercase rounded-sharp"
         >
           <option value="all">All Sizes</option>
-          {(['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as GarmentSize[]).map((sz) => (
+          {(['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '28', '30', '32', '34', '36', '38', '40', '42', '6', '7', '8', '9', '10', '11', '12'] as GarmentSize[]).map((sz) => (
             <option key={sz} value={sz}>
               Size {sz}
             </option>
@@ -362,6 +377,98 @@ function InventoryContent() {
           </div>
         </div>
       </div>
+
+      {/* Size-Wise Back-in-Stock Restock Demand (Aggregated Telemetry — No Customer PII) */}
+      <section
+        aria-label="Restock Demand Waitlist"
+        className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-4 card-elevation"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
+          <div>
+            <span className="eyebrow-label text-[#DB0D75] font-semibold inline-flex items-center gap-1.5">
+              <Bell className="w-3.5 h-3.5" /> BACK-IN-STOCK DEMAND QUEUE
+            </span>
+            <h2 className="text-base font-bold text-[#134371] uppercase mt-0.5">
+              Restock Waitlist by Size &amp; Variant ({restockDemand?.totalWaitingSubscribers ?? 0} Waiting)
+            </h2>
+          </div>
+          {restockDemand?.source === 'dev_fixture' && (
+            <StatusBadge label="DEMO / MOCK PREVIEW" tone="fuchsia" />
+          )}
+        </div>
+
+        {!restockDemand ? (
+          <div className="h-20 bg-[#D8E2EB]/30 rounded-arch animate-pulse" />
+        ) : restockDemand.items.length === 0 ? (
+          <EmptyState
+            title={
+              restockDemand.source === 'backend_offline'
+                ? 'Restock Demand Telemetry Pending Backend'
+                : 'No Active Back-in-Stock Waitlist Requests'
+            }
+            message={
+              restockDemand.message ||
+              'Aggregated subscriber counts for out-of-stock variants appear here without exposing customer emails or phone numbers.'
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] font-mono text-[10px] uppercase text-[var(--ink-muted)]">
+                  <th className="py-2 pr-3">Product</th>
+                  <th className="py-2 px-3">Size &amp; Colour</th>
+                  <th className="py-2 px-3 text-right">Waiting Subscribers</th>
+                  <th className="py-2 px-3 text-right">Stock</th>
+                  {canAdjust && <th className="py-2 pl-3 text-right">Action</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {restockDemand.items.map((row) => {
+                  const matchedProduct = products.find((p) => p.id === row.productId);
+                  const matchedVariant = matchedProduct?.variants.find(
+                    (v) => v.size === row.size
+                  );
+                  return (
+                    <tr key={row.variantId}>
+                      <td className="py-2.5 pr-3">
+                        <strong className="text-[#134371] block">{row.productName}</strong>
+                        <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                          {row.skuPrefix}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono">
+                        Size {row.size} · {row.colorName}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#DB0D75]">
+                        {row.subscriberCount}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono">{row.currentStockQty}</td>
+                      {canAdjust && (
+                        <td className="py-2.5 pl-3 text-right">
+                          {matchedProduct && matchedVariant ? (
+                            <button
+                              type="button"
+                              onClick={() => openAdjustModal(matchedProduct, matchedVariant)}
+                              className="px-2.5 py-1 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                            >
+                              Restock Variant
+                            </button>
+                          ) : (
+                            <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                              Variant Sync Needed
+                            </span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {/* Attributable Stock Adjustment Modal */}
       {selected && (

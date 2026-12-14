@@ -244,7 +244,7 @@ export async function fetchSellingGstDashboard(params: {
     canReadProducts: params.permissions?.canReadProducts ?? true,
   };
 
-  if (params.isDevPreview && import.meta.env.DEV) {
+  if (params.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     if (params.devScenario === 'api_offline') {
       throw new FinanceServiceError(
         'Financial & GST Reporting API (/api/v1/admin/finance/*) is offline. Backend deployment required before viewing live ledger totals.',
@@ -459,4 +459,53 @@ export function downloadCsvWithMetadata(params: {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Fetches authoritative server CSV export from GET /api/v1/admin/finance/reports/export
+ * and triggers browser file download cleanly without inventing statutory GST values client-side.
+ */
+export async function exportAdminFinanceReportCsv(params: {
+  preset: FinanceDatePreset;
+  startDateIst: string;
+  endDateIst: string;
+  reportType?: 'summary' | 'gst' | 'orders' | 'expenses';
+  filename?: string;
+}): Promise<string> {
+  const query = new URLSearchParams({
+    preset: params.preset,
+    start: params.startDateIst,
+    end: params.endDateIst,
+    tz: 'Asia/Kolkata',
+  }).toString();
+  const suffix = params.reportType ? `&reportType=${encodeURIComponent(params.reportType)}` : '';
+  const csvText = await adminApiClient.getText(`/admin/finance/reports/export?${query}${suffix}`);
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download =
+      params.filename ?? `videya-finance-${params.reportType ?? 'summary'}-${params.preset}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+  return csvText;
+}
+
+export interface RecordFinanceExpensePayload {
+  category: string;
+  description: string;
+  amountInr: number;
+  incurredDateIst: string;
+  referenceNumber?: string;
+}
+
+export async function recordAdminFinanceExpense(
+  payload: RecordFinanceExpensePayload
+): Promise<unknown> {
+  const res = await adminApiClient.post('/admin/finance/expenses', payload);
+  return res.data;
 }

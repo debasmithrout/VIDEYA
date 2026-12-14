@@ -22,13 +22,13 @@ import type {
  */
 export async function validateCheckoutCart(
   cart: CartItem[],
-  options: { isDevPreview: boolean }
+  options: { isDevPreview: boolean; isAuthenticated?: boolean }
 ): Promise<{ lines: ValidatedCartLine[]; source: 'api' | 'dev_fixture' | 'unverified' }> {
   if (cart.length === 0) {
     return { lines: [], source: 'api' };
   }
 
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     const lines: ValidatedCartLine[] = cart.map((item) => {
       const product = PRODUCT_FIXTURES.find((p) => p.id === item.productId);
       const targetColor = item.colorName.trim().toLowerCase();
@@ -67,6 +67,20 @@ export async function validateCheckoutCart(
       };
     });
     return { lines, source: 'dev_fixture' };
+  }
+
+  if (options.isAuthenticated === false) {
+    const guestLines: ValidatedCartLine[] = cart.map((item) => ({
+      item,
+      mrpUnitInr: item.priceInr,
+      sellingUnitInr: item.priceInr,
+      unitDiscountInr: 0,
+      lineTotalInr: item.priceInr * item.quantity,
+      availableQty: null,
+      availabilityStatus: 'unverified',
+      hsnCode: null,
+    }));
+    return { lines: guestLines, source: 'unverified' };
   }
 
   try {
@@ -127,13 +141,14 @@ export async function fetchCheckoutBillingQuote(params: {
   couponCode: string | null;
   couponDiscountInr: number;
   isDevPreview: boolean;
+  isAuthenticated?: boolean;
   devScenario: DevQuoteScenario;
 }): Promise<{ quote: CheckoutBillingQuote; source: 'api' | 'dev_fixture' | 'unavailable' }> {
   const mrpTotal = params.lines.reduce((s, l) => s + l.mrpUnitInr * l.item.quantity, 0);
   const sellingTotal = params.lines.reduce((s, l) => s + l.lineTotalInr, 0);
   const productDiscountInr = Math.max(0, mrpTotal - sellingTotal);
 
-  if (params.isDevPreview && import.meta.env.DEV) {
+  if (params.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     const devQuote = buildDevPreviewQuote(
       params.devScenario,
       sellingTotal,
@@ -142,6 +157,38 @@ export async function fetchCheckoutBillingQuote(params: {
       params.couponDiscountInr
     );
     return { quote: devQuote, source: 'dev_fixture' };
+  }
+
+  if (params.isAuthenticated === false) {
+    return {
+      source: 'unavailable',
+      quote: {
+        quoteId: '',
+        currency: 'INR',
+        taxMode: 'unavailable',
+        shippingConfigurationAvailable: false,
+        taxConfigurationAvailable: false,
+        statusMessage:
+          'Sign in to fetch authoritative VIDEYA GST & shipping calculation (/api/v1/checkout/quote). Frontend never guesses GST rates.',
+        productMrpTotalInr: mrpTotal,
+        productDiscountInr,
+        couponCode: params.couponCode,
+        couponDiscountInr: 0,
+        subtotalAfterDiscountsInr: sellingTotal,
+        deliveryFeeInr: null,
+        packagingFeeInr: null,
+        otherChargesInr: null,
+        taxableAmountInr: null,
+        cgstInr: null,
+        sgstInr: null,
+        igstInr: null,
+        roundingAdjustmentInr: 0,
+        finalPayableInr: null,
+        taxInclusive: true,
+        deliveryMethodLabel: 'Sign In Required for Shipping Quote',
+        estimatedDispatchText: 'Awaiting authentication & address selection',
+      },
+    };
   }
 
   try {
@@ -198,7 +245,7 @@ export async function validateCheckoutCoupon(params: {
   subtotalInr: number;
   isDevPreview: boolean;
 }): Promise<CouponValidationResult> {
-  if (params.isDevPreview && import.meta.env.DEV) {
+  if (params.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     return validateDevPreviewCoupon(params.code, params.subtotalInr);
   }
 
@@ -212,9 +259,32 @@ export async function validateCheckoutCoupon(params: {
 
 export async function fetchAvailablePaymentMethods(options: {
   isDevPreview: boolean;
+  isAuthenticated?: boolean;
 }): Promise<{ methods: PaymentMethodConfig[]; available: boolean }> {
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     return { methods: DEV_PAYMENT_METHODS_FIXTURE, available: true };
+  }
+
+  if (options.isAuthenticated === false) {
+    return {
+      available: false,
+      methods: [
+        {
+          id: 'cashfree_online',
+          label: 'Online Payment (Cashfree)',
+          description: 'Sign in at Step 2 to initialize server-verified Cashfree checkout.',
+          enabled: false,
+          unavailableReason: 'Sign in required before loading payment configuration.',
+        },
+        {
+          id: 'cod',
+          label: 'Cash on Delivery (COD)',
+          description: 'Subject to courier PIN code serviceability & backend risk checks.',
+          enabled: false,
+          unavailableReason: 'Sign in required to check PIN serviceability.',
+        },
+      ],
+    };
   }
 
   try {
@@ -259,6 +329,42 @@ export async function submitCheckoutOrder(
       },
       timeoutMs: 5000,
     }
+  );
+  return res.data;
+}
+
+export interface VerifyPaymentResponse {
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  paymentStatus: 'paid' | 'pending' | 'failed' | 'refunded' | 'refund_required' | string;
+  invoiceNumber: string | null;
+  verified: boolean;
+}
+
+export async function verifyCheckoutPayment(orderId: string): Promise<VerifyPaymentResponse> {
+  const res = await apiClient.post<VerifyPaymentResponse>(
+    '/checkout/payments/verify',
+    { orderId },
+    { credentials: 'include', timeoutMs: 8000 }
+  );
+  return res.data;
+}
+
+export interface RetryOrderPaymentResponse {
+  orderId: string;
+  orderNumber: string;
+  paymentSessionId: string;
+  orderStatus: string;
+}
+
+export async function retryCustomerOrderPayment(
+  orderId: string
+): Promise<RetryOrderPaymentResponse> {
+  const res = await apiClient.post<RetryOrderPaymentResponse>(
+    `/customer/orders/${encodeURIComponent(orderId)}/retry-payment`,
+    {},
+    { credentials: 'include', timeoutMs: 8000 }
   );
   return res.data;
 }

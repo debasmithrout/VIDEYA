@@ -18,10 +18,15 @@ import {
 } from '@/components/common/AdminPrimitives';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
+import { uploadAdminSignedMedia } from '@/services/adminOperationsService';
 import { getProductReviewStatsSync } from '@/services/reviewsService';
 import type {
+  AdminFitType,
   AdminProduct,
+  AdminProductSizeChart,
   AdminProductVariant,
+  AdminSizeChartRow,
+  AdminSizingCategory,
   GarmentCategory,
   GarmentSize,
   ProductStatus,
@@ -38,7 +43,50 @@ const CATEGORIES: GarmentCategory[] = [
   'accessories',
 ];
 
-const SIZES: GarmentSize[] = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
+const SIZES: GarmentSize[] = [
+  'XXS',
+  'XS',
+  'S',
+  'M',
+  'L',
+  'XL',
+  'XXL',
+  'XXXL',
+  '28',
+  '30',
+  '32',
+  '34',
+  '36',
+  '38',
+  '40',
+  '42',
+  '6',
+  '7',
+  '8',
+  '9',
+  '10',
+  '11',
+  '12',
+];
+
+function inferAdminSizingCategory(category: GarmentCategory): AdminSizingCategory {
+  if (category === 'trousers') return 'trousers';
+  if (category === 'accessories') return 'non_sized';
+  return 'tops_outerwear';
+}
+
+function ensureFitProfile(product: AdminProduct): AdminProductSizeChart {
+  return (
+    product.fitProfile ?? {
+      sizingCategory: inferAdminSizingCategory(product.category),
+      fitType: 'regular',
+      fitLabel: '',
+      fitGuidance: '',
+      defaultUnit: 'cm',
+      sizeChart: [],
+    }
+  );
+}
 
 function createEmptyProduct(): AdminProduct {
   const uid = `prod-draft-${Date.now()}`;
@@ -98,12 +146,14 @@ export function ProductsPage() {
 function ProductsContent() {
   const { hasPermission } = useAdminAuth();
   const {
+    usingDevFixtures,
     products,
     globalSearch,
     saveProduct,
     setProductStatus,
     duplicateProduct,
   } = useAdminStore();
+  const [uploadingMediaSlot, setUploadingMediaSlot] = useState<'front' | 'back' | null>(null);
 
   const canEdit = hasPermission('products:write');
   const canReadCost = hasPermission('products:cost_read');
@@ -164,6 +214,12 @@ function ProductsContent() {
         media: { ...prod.media, gallery: [...prod.media.gallery] },
         specs: { ...prod.specs },
         variants: prod.variants.map((v) => ({ ...v })),
+        fitProfile: prod.fitProfile
+          ? {
+              ...prod.fitProfile,
+              sizeChart: prod.fitProfile.sizeChart.map((row) => ({ ...row })),
+            }
+          : undefined,
       },
       isNew: false,
     });
@@ -212,7 +268,7 @@ function ProductsContent() {
       editing.isNew
     );
     setFeedback(
-      `${editing.isNew ? 'Created' : 'Updated'} "${p.name}" cleanly in ${p.status} state.`
+      `${editing.isNew ? 'Created' : 'Updated'} "${p.name}" cleanly in local session state (live backend /api/v1/admin/products persistence pending).`
     );
     setEditing(null);
   };
@@ -502,6 +558,14 @@ function ProductsContent() {
                   {formatInr(previewProd.salePriceInr ?? previewProd.regularPriceInr)}
                 </strong>
               </div>
+              <div>
+                <span className="eyebrow-label text-[var(--ink-muted)] block">FIT PROFILE</span>
+                <span>
+                  {previewProd.fitProfile
+                    ? `${previewProd.fitProfile.fitLabel || previewProd.fitProfile.sizingCategory} (${previewProd.fitProfile.sizeChart.length} size rows)`
+                    : 'Not configured'}
+                </span>
+              </div>
             </div>
 
             {canViewReviews && (
@@ -650,6 +714,20 @@ function ProductsContent() {
                   />
                 </label>
                 <label className="space-y-1 sm:col-span-2">
+                  <span className="font-mono text-[10px] uppercase">Style Tag (Discovery Filter)</span>
+                  <input
+                    placeholder="e.g. tailored, heavyweight, minimalist, transit"
+                    value={editing.product.styleTag ?? ''}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        product: { ...editing.product, styleTag: e.target.value },
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
+                  />
+                </label>
+                <label className="space-y-1 sm:col-span-2">
                   <span className="font-mono text-[10px] uppercase">Description</span>
                   <textarea
                     rows={2}
@@ -765,7 +843,48 @@ function ProductsContent() {
               </legend>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <label className="space-y-1">
-                  <span className="font-mono text-[10px] uppercase">Front Image URL / Cloudinary ID</span>
+                  <span className="font-mono text-[10px] uppercase flex items-center justify-between gap-2">
+                    <span>Front Image URL / Cloudinary ID</span>
+                    {!usingDevFixtures && (
+                      <label className="underline text-[#DB0D75] cursor-pointer">
+                        {uploadingMediaSlot === 'front' ? 'Uploading...' : 'Upload Signed'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={uploadingMediaSlot !== null}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file || !editing) return;
+                            setUploadingMediaSlot('front');
+                            setFormError(null);
+                            try {
+                              const uploaded = await uploadAdminSignedMedia(file);
+                              setEditing({
+                                ...editing,
+                                product: {
+                                  ...editing.product,
+                                  media: {
+                                    ...editing.product.media,
+                                    frontImage: uploaded.secureUrl,
+                                  },
+                                },
+                              });
+                            } catch (err) {
+                              setFormError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Signed Cloudinary media upload failed.'
+                              );
+                            } finally {
+                              setUploadingMediaSlot(null);
+                            }
+                          }}
+                          className="sr-only"
+                        />
+                      </label>
+                    )}
+                  </span>
                   <input
                     value={editing.product.media.frontImage}
                     onChange={(e) =>
@@ -781,7 +900,48 @@ function ProductsContent() {
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="font-mono text-[10px] uppercase">Back Image URL / Cloudinary ID</span>
+                  <span className="font-mono text-[10px] uppercase flex items-center justify-between gap-2">
+                    <span>Back Image URL / Cloudinary ID</span>
+                    {!usingDevFixtures && (
+                      <label className="underline text-[#DB0D75] cursor-pointer">
+                        {uploadingMediaSlot === 'back' ? 'Uploading...' : 'Upload Signed'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={uploadingMediaSlot !== null}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file || !editing) return;
+                            setUploadingMediaSlot('back');
+                            setFormError(null);
+                            try {
+                              const uploaded = await uploadAdminSignedMedia(file);
+                              setEditing({
+                                ...editing,
+                                product: {
+                                  ...editing.product,
+                                  media: {
+                                    ...editing.product.media,
+                                    backImage: uploaded.secureUrl,
+                                  },
+                                },
+                              });
+                            } catch (err) {
+                              setFormError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Signed Cloudinary media upload failed.'
+                              );
+                            } finally {
+                              setUploadingMediaSlot(null);
+                            }
+                          }}
+                          className="sr-only"
+                        />
+                      </label>
+                    )}
+                  </span>
                   <input
                     value={editing.product.media.backImage}
                     onChange={(e) =>
@@ -997,6 +1157,441 @@ function ProductsContent() {
                   </div>
                 ))}
               </div>
+            </fieldset>
+
+            {/* F. Size Chart & Fit Guidance (Client Fit Assistant Preparation) */}
+            <fieldset className="space-y-3 pt-3 border-t border-[var(--border-subtle)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <legend className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#134371]">
+                    F. Size Chart &amp; Fit Guidance (Optional)
+                  </legend>
+                  <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+                    Structured fit fields for customer size chart &amp; Fit Assistant (canonical cm values; backend product API persistence pending).
+                  </p>
+                </div>
+                {ensureFitProfile(editing.product).sizingCategory !== 'non_sized' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const profile = ensureFitProfile(editing.product);
+                      const variantSizes = Array.from(
+                        new Set(editing.product.variants.map((v) => v.size))
+                      );
+                      const existingSet = new Set(profile.sizeChart.map((r) => r.size));
+                      const nextSize =
+                        variantSizes.find((sz) => !existingSet.has(sz)) ??
+                        variantSizes[0] ??
+                        'M';
+                      const newRow: AdminSizeChartRow = { size: nextSize };
+                      setEditing({
+                        ...editing,
+                        product: {
+                          ...editing.product,
+                          fitProfile: {
+                            ...profile,
+                            sizeChart: [...profile.sizeChart, newRow],
+                          },
+                        },
+                      });
+                    }}
+                    className="px-2.5 py-1 bg-[#D8E2EB] hover:bg-[#134371] hover:text-white font-mono text-[10px] font-semibold uppercase rounded-sharp cursor-pointer"
+                  >
+                    + Add Measurement Row
+                  </button>
+                )}
+              </div>
+
+              {(() => {
+                const profile = ensureFitProfile(editing.product);
+                return (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <label className="space-y-1">
+                        <span className="font-mono text-[10px] uppercase">Sizing Category</span>
+                        <select
+                          value={profile.sizingCategory}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              product: {
+                                ...editing.product,
+                                fitProfile: {
+                                  ...profile,
+                                  sizingCategory: e.target.value as AdminSizingCategory,
+                                },
+                              },
+                            })
+                          }
+                          className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
+                        >
+                          <option value="tops_outerwear">Tops / Tailoring / Outerwear</option>
+                          <option value="trousers">Pants &amp; Trousers</option>
+                          <option value="footwear">Footwear (6–12)</option>
+                          <option value="non_sized">Non-Sized Accessory</option>
+                        </select>
+                      </label>
+
+                      <label className="space-y-1">
+                        <span className="font-mono text-[10px] uppercase">Fit Classification</span>
+                        <select
+                          value={profile.fitType ?? 'regular'}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              product: {
+                                ...editing.product,
+                                fitProfile: {
+                                  ...profile,
+                                  fitType: e.target.value as AdminFitType,
+                                },
+                              },
+                            })
+                          }
+                          className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
+                        >
+                          <option value="tailored">Tailored Fit</option>
+                          <option value="regular">Regular Fit</option>
+                          <option value="slim">Slim Fit</option>
+                          <option value="relaxed">Relaxed Fit</option>
+                          <option value="oversized">Oversized Fit</option>
+                          <option value="true_to_size">True to Size</option>
+                          <option value="runs_small">Runs Small</option>
+                          <option value="runs_large">Runs Large</option>
+                        </select>
+                      </label>
+
+                      <label className="space-y-1">
+                        <span className="font-mono text-[10px] uppercase">Default Display Unit</span>
+                        <select
+                          value={profile.defaultUnit}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              product: {
+                                ...editing.product,
+                                fitProfile: {
+                                  ...profile,
+                                  defaultUnit: e.target.value as 'cm' | 'in',
+                                },
+                              },
+                            })
+                          }
+                          className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono uppercase"
+                        >
+                          <option value="cm">Centimetres (cm)</option>
+                          <option value="in">Inches (in)</option>
+                        </select>
+                      </label>
+
+                      <label className="space-y-1">
+                        <span className="font-mono text-[10px] uppercase">Fit Label (Customer-Facing)</span>
+                        <input
+                          value={profile.fitLabel ?? ''}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              product: {
+                                ...editing.product,
+                                fitProfile: { ...profile, fitLabel: e.target.value },
+                              },
+                            })
+                          }
+                          placeholder="e.g. Architectural Tailored Fit"
+                          className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
+                        />
+                      </label>
+
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="font-mono text-[10px] uppercase">Fit Guidance Note</span>
+                        <input
+                          value={profile.fitGuidance ?? ''}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              product: {
+                                ...editing.product,
+                                fitProfile: { ...profile, fitGuidance: e.target.value },
+                              },
+                            })
+                          }
+                          placeholder="e.g. Engineered to layer over midweight knitwear; take usual size."
+                          className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
+                        />
+                      </label>
+                    </div>
+
+                    {profile.sizeChart.length > 0 && (
+                      <div className="space-y-2">
+                        {profile.sizeChart.map((row, rIdx) => (
+                          <div
+                            key={`${row.size}-${rIdx}`}
+                            className="grid grid-cols-12 gap-2 items-center text-xs bg-[#D8E2EB]/20 p-2 rounded-sharp"
+                          >
+                            <select
+                              value={row.size}
+                              onChange={(e) => {
+                                const nextRows = [...profile.sizeChart];
+                                nextRows[rIdx] = { ...row, size: e.target.value };
+                                setEditing({
+                                  ...editing,
+                                  product: {
+                                    ...editing.product,
+                                    fitProfile: { ...profile, sizeChart: nextRows },
+                                  },
+                                });
+                              }}
+                              className="col-span-2 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                            >
+                              {SIZES.map((s) => (
+                                <option key={s} value={s}>
+                                  {s}
+                                </option>
+                              ))}
+                            </select>
+
+                            {profile.sizingCategory === 'tops_outerwear' && (
+                              <>
+                                <input
+                                  type="number"
+                                  placeholder="Chest Min cm"
+                                  value={row.chestMinCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      chestMinCm: e.target.value ? Number(e.target.value) : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-3 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                                <input
+                                  type="number"
+                                  placeholder="Chest Max cm"
+                                  value={row.chestMaxCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      chestMaxCm: e.target.value ? Number(e.target.value) : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-3 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                                <input
+                                  type="number"
+                                  placeholder="Length cm"
+                                  value={row.lengthCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      lengthCm: e.target.value ? Number(e.target.value) : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-3 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                                <input
+                                  type="number"
+                                  placeholder="Garment Chest cm"
+                                  value={row.garmentChestCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      garmentChestCm: e.target.value
+                                        ? Number(e.target.value)
+                                        : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-5 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                                <input
+                                  type="number"
+                                  placeholder="Shoulder cm"
+                                  value={row.shoulderCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      shoulderCm: e.target.value ? Number(e.target.value) : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-5 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                              </>
+                            )}
+
+                            {profile.sizingCategory === 'trousers' && (
+                              <>
+                                <input
+                                  type="number"
+                                  placeholder="Waist Min cm"
+                                  value={row.waistMinCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      waistMinCm: e.target.value ? Number(e.target.value) : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-3 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                                <input
+                                  type="number"
+                                  placeholder="Waist Max cm"
+                                  value={row.waistMaxCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      waistMaxCm: e.target.value ? Number(e.target.value) : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-3 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                                <input
+                                  type="number"
+                                  placeholder="Inseam cm"
+                                  value={row.inseamCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      inseamCm: e.target.value ? Number(e.target.value) : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-3 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                              </>
+                            )}
+
+                            {profile.sizingCategory === 'footwear' && (
+                              <>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  placeholder="Foot Length cm"
+                                  value={row.footLengthCm ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      footLengthCm: e.target.value ? Number(e.target.value) : undefined,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-5 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="EU Equiv (e.g. 42)"
+                                  value={row.euEquivalent ?? ''}
+                                  onChange={(e) => {
+                                    const nextRows = [...profile.sizeChart];
+                                    nextRows[rIdx] = {
+                                      ...row,
+                                      euEquivalent: e.target.value,
+                                    };
+                                    setEditing({
+                                      ...editing,
+                                      product: {
+                                        ...editing.product,
+                                        fitProfile: { ...profile, sizeChart: nextRows },
+                                      },
+                                    });
+                                  }}
+                                  className="col-span-4 px-2 py-1.5 border border-[var(--border-subtle)] bg-white font-mono"
+                                />
+                              </>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextRows = profile.sizeChart.filter((_, i) => i !== rIdx);
+                                setEditing({
+                                  ...editing,
+                                  product: {
+                                    ...editing.product,
+                                    fitProfile: { ...profile, sizeChart: nextRows },
+                                  },
+                                });
+                              }}
+                              aria-label="Remove measurement row"
+                              className="col-span-1 text-[#DB0D75] font-mono font-bold text-center cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </fieldset>
 
             <div className="pt-4 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">

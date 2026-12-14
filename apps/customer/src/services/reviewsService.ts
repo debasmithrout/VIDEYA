@@ -175,8 +175,8 @@ export async function getProductReviews(
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 4;
 
-  // Explicit Dev Preview simulation scenarios (strictly under DEV + authenticated Dev Preview)
-  if (import.meta.env.DEV && ctx.isDevPreview) {
+  // Explicit Dev / Vercel Preview simulation scenarios (strictly isolated from Production)
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
     if (ctx.devScenario === 'api_offline') {
       return {
         reviews: [],
@@ -276,7 +276,7 @@ export async function getProductRatingSummary(
   productId: string,
   ctx: ReviewServiceContext = {}
 ): Promise<ReviewRatingBreakdown> {
-  if (import.meta.env.DEV && ctx.isDevPreview) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
     if (ctx.devScenario === 'empty' || ctx.devScenario === 'api_offline') {
       return computeRatingBreakdown(productId, [], true);
     }
@@ -300,7 +300,7 @@ export async function getProductRatingSummary(
 export async function getEligibleReviewItems(
   ctx: ReviewServiceContext = {}
 ): Promise<EligibleReviewOrderItem[]> {
-  if (import.meta.env.DEV && ctx.isDevPreview) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
     if (ctx.simulateEmpty || ctx.devScenario === 'empty' || ctx.devScenario === 'api_offline') {
       return [];
     }
@@ -318,6 +318,94 @@ export async function getEligibleReviewItems(
   }
 }
 
+interface SignedReviewUploadResponse {
+  upload: {
+    provider: 'cloudinary' | string;
+    cloudName: string;
+    apiKey: string;
+    timestamp: number;
+    folder: string;
+    publicId: string;
+    resourceType: string;
+    signature: string;
+    uploadUrl: string;
+  };
+}
+
+interface CloudinaryDirectUploadResponse {
+  public_id?: string;
+  secure_url?: string;
+  bytes?: number;
+}
+
+/**
+ * Runs backend's 3-step signed Cloudinary flow for a single review image:
+ * 1. POST /api/v1/customer/reviews/media/sign
+ * 2. Direct multipart FormData upload to Cloudinary (without cookies)
+ * 3. POST /api/v1/customer/reviews/media/confirm
+ */
+export async function uploadReviewImageWithSignedUrl(
+  reviewId: string,
+  file: File
+): Promise<void> {
+  const signEnvelope = await apiClient.post<SignedReviewUploadResponse>(
+    '/customer/reviews/media/sign',
+    {
+      reviewId,
+      filename: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+    },
+    { credentials: 'include' }
+  );
+
+  const signed = signEnvelope.data?.upload;
+  if (!signed?.signature || !signed?.apiKey || !signed?.cloudName) {
+    throw new Error(`Invalid Cloudinary upload signature received for ${file.name}.`);
+  }
+
+  const targetUrl =
+    signed.uploadUrl ||
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/${encodeURIComponent(signed.resourceType || 'image')}/upload`;
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('api_key', signed.apiKey);
+  formData.append('timestamp', String(signed.timestamp));
+  formData.append('signature', signed.signature);
+  if (signed.folder) formData.append('folder', signed.folder);
+  if (signed.publicId) formData.append('public_id', signed.publicId);
+
+  const cloudRes = await fetch(targetUrl, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!cloudRes.ok) {
+    const errText = await cloudRes.text().catch(() => '');
+    throw new Error(
+      `Cloudinary direct upload failed (${cloudRes.status})${errText ? `: ${errText.slice(0, 120)}` : ''}`
+    );
+  }
+
+  const uploaded = (await cloudRes.json()) as CloudinaryDirectUploadResponse;
+  if (!uploaded.secure_url) {
+    throw new Error(`Cloudinary did not return a secure URL for ${file.name}.`);
+  }
+
+  await apiClient.post(
+    '/customer/reviews/media/confirm',
+    {
+      reviewId,
+      publicId: uploaded.public_id || signed.publicId,
+      secureUrl: uploaded.secure_url,
+      mimeType: file.type,
+      sizeBytes: file.size,
+    },
+    { credentials: 'include' }
+  );
+}
+
 export async function submitProductReview(
   payload: ReviewSubmissionPayload
 ): Promise<ReviewSubmissionResult> {
@@ -333,35 +421,42 @@ export async function submitProductReview(
         ...jsonBody,
         title: jsonBody.title?.trim() || undefined,
         comment: jsonBody.comment.trim(),
-        imageCount: imageFiles.length,
       },
       { credentials: 'include' }
     );
     const created = createdEnvelope.data;
 
+    let uploadedMediaCount = 0;
+    const failedUploadFiles: string[] = [];
+
     if (imageFiles.length > 0 && created?.review?.id) {
-      // Request signed upload intent for review images when backend media endpoints are live.
-      await apiClient.post(
-        `/customer/reviews/${encodeURIComponent(created.review.id)}/images/upload-intent`,
-        {
-          files: imageFiles.map((file) => ({
-            filename: file.name,
-            mimeType: file.type,
-            sizeBytes: file.size,
-          })),
-        },
-        { credentials: 'include' }
-      );
+      for (const file of imageFiles) {
+        try {
+          await uploadReviewImageWithSignedUrl(created.review.id, file);
+          uploadedMediaCount += 1;
+        } catch {
+          failedUploadFiles.push(file.name);
+        }
+      }
     }
+
+    const baseMessage =
+      created?.message ??
+      'Your review was submitted and is queued for moderation before publication.';
+    const mediaNote =
+      failedUploadFiles.length > 0
+        ? ` (${uploadedMediaCount}/${imageFiles.length} photos uploaded; failed: ${failedUploadFiles.join(', ')}. Retry image upload without resubmitting the review.)`
+        : uploadedMediaCount > 0
+          ? ` (${uploadedMediaCount} garment ${uploadedMediaCount === 1 ? 'photo' : 'photos'} uploaded cleanly.)`
+          : '';
 
     return {
       submitted: true,
       review: created?.review,
-      statusMessage:
-        created?.message ??
-        'Your review was submitted and is queued for moderation before publication.',
-      moderationNote:
-        created?.review?.moderationStatus ?? 'Submitted',
+      uploadedMediaCount,
+      failedUploadFiles,
+      statusMessage: `${baseMessage}${mediaNote}`,
+      moderationNote: created?.review?.moderationStatus ?? 'Submitted',
     };
   } catch (err) {
     const message =
@@ -380,7 +475,7 @@ export async function submitProductReview(
 export async function getMyReviews(
   ctx: ReviewServiceContext = {}
 ): Promise<CustomerReviewHistoryResponse> {
-  if (import.meta.env.DEV && ctx.isDevPreview) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
     if (ctx.simulateEmpty) {
       return { reviews: [], source: 'dev_preview' };
     }
@@ -415,7 +510,7 @@ export async function getReviewByOrderItem(
   orderItemId: string,
   ctx: ReviewServiceContext = {}
 ): Promise<CustomerReviewHistoryItem | null> {
-  if (import.meta.env.DEV && ctx.isDevPreview) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
     return (
       DEV_CUSTOMER_REVIEW_HISTORY.find((r) => r.orderItemId === orderItemId) ?? null
     );
@@ -429,5 +524,53 @@ export async function getReviewByOrderItem(
     return res.data?.review ?? null;
   } catch {
     return null;
+  }
+}
+
+export interface HelpfulVoteResult {
+  ok: boolean;
+  helpfulCount?: number;
+  message?: string;
+}
+
+/**
+ * Records an authenticated or session helpful vote for a published review.
+ * Contract: POST /api/v1/reviews/:reviewId/helpful
+ * Never fakes backend persistence when offline or returning 404/503.
+ */
+export async function voteReviewHelpful(
+  reviewId: string,
+  ctx: ReviewServiceContext & { currentCount?: number } = {}
+): Promise<HelpfulVoteResult> {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
+    return {
+      ok: true,
+      helpfulCount: (ctx.currentCount ?? 0) + 1,
+      message: 'DEMO / MOCK PREVIEW — Helpful vote counted locally.',
+    };
+  }
+
+  try {
+    const res = await apiClient.post<{ helpfulCount?: number }>(
+      `/reviews/${encodeURIComponent(reviewId)}/helpful`,
+      {},
+      { credentials: 'include', timeoutMs: 2500 }
+    );
+    return {
+      ok: true,
+      helpfulCount:
+        typeof res.data?.helpfulCount === 'number'
+          ? res.data.helpfulCount
+          : (ctx.currentCount ?? 0) + 1,
+    };
+  } catch (err) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : 'Helpful vote endpoint (/api/v1/reviews/:reviewId/helpful) offline.';
+    return {
+      ok: false,
+      message: `Helpful vote not saved: ${msg}`,
+    };
   }
 }

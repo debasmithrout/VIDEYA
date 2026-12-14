@@ -104,7 +104,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   }, [isDevPreview]);
 
   const enterDevCustomerPreview = useCallback(() => {
-    if (!import.meta.env.DEV) return;
+    if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) return;
     setIsDevPreview(true);
     setSimulateEmpty(false);
     setUser({
@@ -119,7 +119,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const toggleSimulateEmpty = useCallback(() => {
-    if (!import.meta.env.DEV || !isDevPreview) return;
+    if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) || !isDevPreview) return;
     setSimulateEmpty((prev) => !prev);
   }, [isDevPreview]);
 
@@ -127,7 +127,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     () => ({
       user,
       isAuthenticated: user !== null,
-      isDevPreview: import.meta.env.DEV && isDevPreview,
+      isDevPreview: (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevPreview,
       simulateEmpty,
       isCheckingSession,
       signIn,

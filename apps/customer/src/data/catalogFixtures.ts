@@ -1,3 +1,8 @@
+import {
+  FIT_PROFILES_BY_PRODUCT_ID,
+  FOOTWEAR_SIZES,
+  NUMERIC_TROUSER_SIZES,
+} from '@/data/sizeChartFixtures';
 import type { DealOffer, DropWindowItem, GarmentSize, Product } from '@/types/catalog';
 
 function buildVariants(
@@ -18,7 +23,7 @@ function buildVariants(
   );
 }
 
-export const PRODUCT_FIXTURES: Product[] = [
+const RAW_PRODUCT_FIXTURES: Product[] = [
   {
     id: 'prod-vdy-01',
     slug: 'kuro-double-breasted-architect-blazer',
@@ -353,7 +358,7 @@ export const PRODUCT_FIXTURES: Product[] = [
     is_new_drop: false,
     is_featured_deal: false,
     created_at: '2026-11-16T10:00:00Z',
-    available_sizes: ['S', 'M', 'L', 'XL', 'XXL'],
+    available_sizes: NUMERIC_TROUSER_SIZES,
     available_colors: [
       { name: 'Obsidian Black', hex: '#030711' },
       { name: 'Midnight Navy', hex: '#07142F' },
@@ -378,7 +383,7 @@ export const PRODUCT_FIXTURES: Product[] = [
         variant: 'detail',
       },
     ],
-    variants: buildVariants('VDY-TR-08', ['S', 'M', 'L', 'XL', 'XXL'], [
+    variants: buildVariants('VDY-TR-08', NUMERIC_TROUSER_SIZES, [
       { name: 'Obsidian Black', hex: '#030711' },
       { name: 'Midnight Navy', hex: '#07142F' },
     ]),
@@ -577,7 +582,7 @@ export const PRODUCT_FIXTURES: Product[] = [
     is_new_drop: true,
     is_featured_deal: true,
     created_at: '2026-11-28T09:00:00Z',
-    available_sizes: ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'],
+    available_sizes: FOOTWEAR_SIZES,
     available_colors: [
       { name: 'Obsidian Black', hex: '#030711' },
       { name: 'Midnight Navy', hex: '#07142F' },
@@ -602,7 +607,7 @@ export const PRODUCT_FIXTURES: Product[] = [
         variant: 'detail',
       },
     ],
-    variants: buildVariants('VDY-AC-13', ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'], [
+    variants: buildVariants('VDY-AC-13', FOOTWEAR_SIZES, [
       { name: 'Obsidian Black', hex: '#030711' },
       { name: 'Midnight Navy', hex: '#07142F' },
     ]),
@@ -745,6 +750,11 @@ export const PRODUCT_FIXTURES: Product[] = [
     ]),
   },
 ];
+
+export const PRODUCT_FIXTURES: Product[] = RAW_PRODUCT_FIXTURES.map((product) => ({
+  ...product,
+  fit_profile: FIT_PROFILES_BY_PRODUCT_ID[product.id],
+}));
 
 export const DEALS_PEDESTAL_FIXTURES: DealOffer[] = [
   {

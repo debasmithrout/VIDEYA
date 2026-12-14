@@ -23,7 +23,7 @@ export function CustomersPage() {
 
 function CustomersContent() {
   const { hasPermission } = useAdminAuth();
-  const { customers, globalSearch } = useAdminStore();
+  const { usingDevFixtures, customers, globalSearch } = useAdminStore();
   const canViewReviews = hasPermission('reviews:read');
   const reviewAggs = useMemo(() => getCustomerReviewAggregatesSync(), []);
   const [searchParams] = useSearchParams();
@@ -66,6 +66,15 @@ function CustomersContent() {
           PII Protection Active: Fields are strictly scoped to backend-permitted profile, city, contact, and aggregated INR spend metrics.
         </span>
       </div>
+
+      {!usingDevFixtures && (
+        <div
+          role="status"
+          className="p-3.5 bg-[#D8E2EB]/45 border-l-4 border-[#134371] text-xs text-[#134371]"
+        >
+          <strong>Backend Endpoint Pending:</strong> The Admin Customer Directory endpoint (<code>GET /api/v1/admin/customers</code>) is not implemented in backend release <code>e8e67f65</code>. Customer PII is never fabricated in live mode.
+        </div>
+      )}
 
       <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-4 flex items-center gap-2">
         <Search className="w-3.5 h-3.5 text-[#134371]" />

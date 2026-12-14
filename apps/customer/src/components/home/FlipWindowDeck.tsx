@@ -2,6 +2,7 @@ import { KeyboardEvent, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Layers, Sparkles } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { useRevealOnScroll } from '@/lib/useRevealOnScroll';
 import { formatInr } from '@/services/catalogService';
 import type { DropWindowItem } from '@/types/catalog';
 
@@ -11,6 +12,7 @@ interface FlipWindowDeckProps {
 }
 
 export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps) {
+  const { ref, isVisible } = useRevealOnScroll<HTMLElement>();
   const [activeIndex, setActiveIndex] = useState(0);
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev'>('next');
 
@@ -68,10 +70,13 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
 
   return (
     <section
+      ref={ref}
       aria-labelledby="flip-window-heading"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="py-16 sm:py-24 bg-[var(--color-deep-blue)] text-white bg-architectural-grid border-b border-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-fuchsia)]"
+      className={`py-14 sm:py-24 bg-[var(--color-deep-blue)] text-white bg-architectural-grid border-b border-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-fuchsia)] reveal-band ${
+        isVisible ? 'reveal-band-visible' : 'reveal-band-hidden'
+      }`}
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
         {/* Top Header + Step Counter */}
@@ -108,7 +113,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left: Layered Stacked 3D Perspective Cards */}
           <div className="lg:col-span-6">
-            <div className="relative h-[440px] sm:h-[510px] w-full max-w-[440px] mx-auto perspective-stage select-none">
+            <div className="relative h-[400px] sm:h-[510px] w-full max-w-[440px] mx-auto perspective-stage select-none">
               {windows.map((item, idx) => {
                 const offset = (idx - activeIndex + total) % total;
                 const isActive = offset === 0;
@@ -156,7 +161,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                       zIndex,
                       opacity,
                     }}
-                    className={`absolute inset-0 w-full h-full text-left preserve-3d backface-hidden transition-all duration-700 transition-architectural rounded-arch overflow-hidden border ${
+                    className={`absolute inset-0 w-full h-full text-left preserve-3d backface-hidden transition-all duration-700 transition-architectural rounded-2xl overflow-hidden border ${
                       isActive
                         ? 'border-[var(--color-fuchsia)] deck-elevation cursor-pointer'
                         : 'border-white/25 cursor-pointer hover:border-[var(--color-ice-blue)]'
@@ -213,11 +218,11 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
             </div>
 
             {/* Deck Controls: PREV / Step Bars / NEXT WINDOW */}
-            <div className="max-w-[440px] mx-auto mt-7 flex items-center justify-between gap-3">
+            <div className="max-w-[440px] mx-auto mt-6 sm:mt-7 flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={goPrev}
-                className="inline-flex items-center gap-2 px-4 py-2.5 border border-white/35 bg-transparent hover:bg-white hover:text-[var(--color-deep-blue)] text-xs font-mono uppercase tracking-[0.16em] text-white transition-colors rounded-arch"
+                className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 border border-white/35 bg-transparent hover:bg-white hover:text-[var(--color-deep-blue)] text-xs font-mono uppercase tracking-[0.16em] text-white active:scale-95 transition-all rounded-full cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> PREV
               </button>
@@ -231,7 +236,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                     aria-selected={idx === activeIndex}
                     aria-label={`Select ${win.window_code}`}
                     onClick={() => jumpTo(idx)}
-                    className={`h-1.5 transition-all duration-300 rounded-none ${
+                    className={`h-2 transition-all duration-300 rounded-full cursor-pointer ${
                       idx === activeIndex
                         ? 'w-7 bg-[var(--color-fuchsia)]'
                         : 'w-2.5 bg-white/30 hover:bg-white/70'
@@ -243,16 +248,16 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
               <button
                 type="button"
                 onClick={goNext}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.16em] text-white transition-colors rounded-arch"
+                className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.16em] text-white active:scale-95 transition-all rounded-full cursor-pointer"
               >
-                NEXT WINDOW <ArrowRight className="w-3.5 h-3.5" />
+                NEXT <span className="hidden sm:inline">WINDOW</span> <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
           {/* Right: Garment / Deal Detail Inspector */}
           <div className="lg:col-span-6">
-            <div className="p-6 sm:p-8 lg:p-10 bg-white text-[var(--color-deep-blue)] border border-white/20 rounded-arch deck-elevation space-y-6">
+            <div className="p-5 sm:p-8 lg:p-10 bg-white text-[var(--color-deep-blue)] border border-white/20 rounded-2xl deck-elevation space-y-5 sm:space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-[var(--border-subtle)]">
                 <div>
                   <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
@@ -330,13 +335,13 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
               <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row gap-3">
                 <Link
                   to={activeItem.target_route}
-                  className="flex-1 py-3.5 px-6 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors rounded-arch"
+                  className="flex-1 min-h-[46px] py-3.5 px-6 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 active:scale-[0.98] transition-all rounded-full"
                 >
                   {activeItem.cta_label} <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
                   to="/collections/all"
-                  className="py-3.5 px-5 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center transition-colors rounded-arch"
+                  className="min-h-[46px] py-3.5 px-5 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center active:scale-[0.98] transition-all rounded-full"
                 >
                   ALL PRODUCTS
                 </Link>

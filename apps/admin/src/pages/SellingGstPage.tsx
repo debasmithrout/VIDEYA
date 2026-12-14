@@ -24,8 +24,10 @@ import { useAdminAuth } from '@/context/AdminAuthContext';
 import { isDevFixtureModeEnabled } from '@/services/adminApiClient';
 import {
   downloadCsvWithMetadata,
+  exportAdminFinanceReportCsv,
   fetchSellingGstDashboard,
   FinanceServiceError,
+  recordAdminFinanceExpense,
 } from '@/services/sellingGstService';
 import type { GarmentCategory } from '@/types/admin';
 import type {
@@ -59,7 +61,7 @@ export function SellingGstPage() {
 function SellingGstContent() {
   const { authStatus, session, hasPermission } = useAdminAuth();
   const isDevPreview =
-    import.meta.env.DEV &&
+    (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) &&
     isDevFixtureModeEnabled() &&
     authStatus === 'dev_fixture_preview';
 
@@ -101,6 +103,12 @@ function SellingGstContent() {
 
   // Order financial ledger modal drawer
   const [selectedOrder, setSelectedOrder] = useState<OrderFinanceLedgerRow | null>(null);
+
+  // Live expense recording (POST /api/v1/admin/finance/expenses)
+  const [expCategory, setExpCategory] = useState('Courier / Packaging');
+  const [expDescription, setExpDescription] = useState('');
+  const [expAmount, setExpAmount] = useState('');
+  const [expSaving, setExpSaving] = useState(false);
 
   const customDateInvalid =
     preset === 'custom' && (!startDateIst || !endDateIst || endDateIst < startDateIst);
@@ -348,6 +356,28 @@ function SellingGstContent() {
               >
                 <Download className="w-3.5 h-3.5 text-[#DB0D75]" /> GST Summary CSV
               </button>
+              {!isDevPreview && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await exportAdminFinanceReportCsv({
+                        preset,
+                        startDateIst,
+                        endDateIst,
+                      });
+                      setExportToast('Downloaded authoritative backend ledger CSV (/admin/finance/reports/export).');
+                    } catch (err) {
+                      setExportToast(
+                        err instanceof Error ? err.message : 'Backend CSV export failed.'
+                      );
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#134371] hover:bg-[#134371] hover:text-white text-[#134371] font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp cursor-pointer transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" /> Server CSV Export
+                </button>
+              )}
             </div>
           )
         }
@@ -883,6 +913,72 @@ function SellingGstContent() {
                           )}
                         </tbody>
                       </table>
+
+                      {!isDevPreview && (
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const amountNum = Number(expAmount);
+                            if (!expDescription.trim() || !Number.isFinite(amountNum) || amountNum <= 0) {
+                              setExportToast('Enter a valid expense description and positive INR amount.');
+                              return;
+                            }
+                            setExpSaving(true);
+                            try {
+                              await recordAdminFinanceExpense({
+                                category: expCategory,
+                                description: expDescription.trim(),
+                                amountInr: amountNum,
+                                incurredDateIst: endDateIst,
+                              });
+                              setExpDescription('');
+                              setExpAmount('');
+                              setExportToast('Recorded expense entry on backend (/admin/finance/expenses).');
+                            } catch (err) {
+                              setExportToast(
+                                err instanceof Error ? err.message : 'Failed to save expense entry.'
+                              );
+                            } finally {
+                              setExpSaving(false);
+                            }
+                          }}
+                          className="mt-4 pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-2 text-xs"
+                        >
+                          <select
+                            aria-label="Expense Category"
+                            value={expCategory}
+                            onChange={(e) => setExpCategory(e.target.value)}
+                            className="px-2.5 py-1.5 border border-[var(--border-strong)] rounded-sharp bg-white text-xs"
+                          >
+                            <option value="Courier / Packaging">Courier / Packaging</option>
+                            <option value="Gateway / MDR Fees">Gateway / MDR Fees</option>
+                            <option value="Marketing & Editorial">Marketing &amp; Editorial</option>
+                            <option value="Operating Expense">Operating Expense</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={expDescription}
+                            onChange={(e) => setExpDescription(e.target.value)}
+                            placeholder="Expense note..."
+                            className="flex-1 min-w-[140px] px-2.5 py-1.5 border border-[var(--border-strong)] rounded-sharp text-xs"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            value={expAmount}
+                            onChange={(e) => setExpAmount(e.target.value)}
+                            placeholder="Amount INR"
+                            className="w-28 px-2.5 py-1.5 border border-[var(--border-strong)] rounded-sharp text-xs font-mono"
+                          />
+                          <button
+                            type="submit"
+                            disabled={expSaving}
+                            className="px-3 py-1.5 bg-[#134371] hover:bg-[#DB0D75] disabled:opacity-60 text-white font-mono text-[10px] font-semibold uppercase rounded-sharp cursor-pointer"
+                          >
+                            {expSaving ? 'Saving...' : 'Record Expense'}
+                          </button>
+                        </form>
+                      )}
                     </div>
                   )}
                 </div>

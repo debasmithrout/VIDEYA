@@ -29,7 +29,7 @@ export async function fetchCustomerAddresses(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<CustomerAddress[]>> {
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     return {
       data: options.simulateEmpty
         ? []
@@ -51,7 +51,7 @@ export async function createCustomerAddress(
   input: CustomerAddressInput,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<CustomerAddress>> {
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     return {
       data: {
         ...input,
@@ -72,7 +72,7 @@ export async function updateCustomerAddress(
   input: Partial<CustomerAddressInput>,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<CustomerAddress>> {
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     const existing =
       DEV_CUSTOMER_ADDRESSES_FIXTURE.find((a) => a.id === addressId) ??
       DEV_CUSTOMER_ADDRESSES_FIXTURE[0];
@@ -98,7 +98,7 @@ export async function deleteCustomerAddress(
   addressId: string,
   options: { isDevPreview: boolean }
 ): Promise<{ deletedId: string }> {
-  if (options.isDevPreview && import.meta.env.DEV) {
+  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
     return { deletedId: addressId };
   }
 

@@ -46,7 +46,8 @@ export function AdminLoginPage() {
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
 
-  const canEnterDevPreview = import.meta.env.DEV && isDevFixtureModeEnabled();
+  const canEnterDevPreview =
+    (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled();
   const customerLoginUrl = getCustomerLoginUrl();
 
   const handleLoginSubmit = async (e: FormEvent) => {
@@ -464,12 +465,14 @@ export function AdminLoginPage() {
               </div>
             )}
 
-            {/* Development-Only Fixture Workspace Entry (excluded completely from production bundles) */}
+            {/* Development / Vercel-Preview Fixture Workspace Entry (excluded completely from production bundles) */}
             {canEnterDevPreview && (
               <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
                 <p className="text-[11px] text-[var(--ink-muted)] max-w-md">
-                  <strong className="font-mono uppercase text-[#134371]">Dev Mode Only:</strong>{' '}
-                  Open isolated fixture workspace without claiming live Admin authentication.
+                  <strong className="font-mono uppercase text-[#134371]">
+                    {import.meta.env.DEV ? 'Dev Mode Only:' : 'Demo / Mock Preview Only:'}
+                  </strong>{' '}
+                  Open isolated mock fixture workspace without claiming live Admin authentication.
                 </p>
                 <button
                   type="button"
@@ -479,7 +482,7 @@ export function AdminLoginPage() {
                   }}
                   className="px-3.5 py-2 border border-[#134371] bg-[#D8E2EB]/45 hover:bg-[#134371] hover:text-white text-[#134371] font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp transition-colors cursor-pointer"
                 >
-                  Preview Admin Fixtures (Dev)
+                  Preview Admin Fixtures (Demo / Mock)
                 </button>
               </div>
             )}

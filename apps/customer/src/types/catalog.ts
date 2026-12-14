@@ -1,4 +1,5 @@
 import type { GarmentPlaceholderSpec } from '@/lib/cloudinary';
+import type { ProductFitProfile } from '@/types/sizing';
 
 export interface ApiErrorPayload {
   code: string;
@@ -32,7 +33,30 @@ export type GarmentCategory =
   | 'dresses'
   | 'accessories';
 
-export type GarmentSize = 'XXS' | 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | 'XXXL';
+export type GarmentSize =
+  | 'XXS'
+  | 'XS'
+  | 'S'
+  | 'M'
+  | 'L'
+  | 'XL'
+  | 'XXL'
+  | 'XXXL'
+  | '28'
+  | '30'
+  | '32'
+  | '34'
+  | '36'
+  | '38'
+  | '40'
+  | '42'
+  | '6'
+  | '7'
+  | '8'
+  | '9'
+  | '10'
+  | '11'
+  | '12';
 
 export interface ProductColorOption {
   name: string;
@@ -90,6 +114,10 @@ export interface Product {
   available_sizes: GarmentSize[];
   available_colors: ProductColorOption[];
   assets3d?: Product3DAssetSpec;
+  fit_profile?: ProductFitProfile;
+  fit_type?: string;
+  style_tag?: string;
+  total_sold_count?: number;
 }
 
 /**
@@ -161,14 +189,19 @@ export interface DropWindowItem {
 export type CatalogSortOption =
   | 'featured'
   | 'newest'
+  | 'best_selling'
   | 'price_asc'
-  | 'price_desc';
+  | 'price_desc'
+  | 'availability';
 
 export interface CatalogFilterState {
   collection?: string;
   categories: GarmentCategory[];
   sizes: GarmentSize[];
   colors: string[];
+  fits?: string[];
+  styles?: string[];
+  inStockOnly?: boolean;
   priceRange?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -180,15 +213,28 @@ export interface CatalogFilterState {
 
 export interface CatalogFacets {
   categories: Array<{ value: GarmentCategory; label: string; count: number }>;
-  sizes: Array<{ value: GarmentSize; count: number }>;
+  sizes: Array<{ value: GarmentSize; count: number; group?: 'apparel' | 'trousers' | 'footwear' }>;
   colors: Array<{ name: string; hex: string; count: number }>;
+  fits: Array<{ value: string; label: string; count: number }>;
+  styles: Array<{ value: string; label: string; count: number }>;
   price_ranges: Array<{ id: string; label: string; min?: number; max?: number }>;
+  in_stock_count: number;
 }
 
 export interface CatalogListResult {
   products: Product[];
   total: number;
   facets: CatalogFacets;
+  usingFallback: boolean;
+  errorMessage?: string | null;
+  bestSellingDataAvailable?: boolean;
+}
+
+export interface PredictiveSearchResult {
+  query: string;
+  products: Product[];
+  categories: Array<{ value: GarmentCategory; label: string; count: number }>;
+  totalMatches: number;
   usingFallback: boolean;
 }
 

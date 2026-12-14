@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -28,23 +28,29 @@ import {
 import { AddressFormModal } from '@/components/account/AddressFormModal';
 import { BillingBreakdownCard } from '@/components/checkout/BillingBreakdownCard';
 import { CheckoutStepIndicator } from '@/components/checkout/CheckoutStepIndicator';
+import { FreeShippingProgressBar } from '@/components/checkout/FreeShippingProgressBar';
 import { InvoicePreviewModal } from '@/components/checkout/InvoicePreviewModal';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { getCartItemKey, useStorefront } from '@/context/StorefrontContext';
+import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
+import type { GarmentSize } from '@/types/catalog';
 import {
   DEV_SUBMISSION_RESULT_PRESETS,
   type DevQuoteScenario,
 } from '@/data/checkoutDevFixtures';
+import { launchCashfreeCheckout } from '@/lib/cashfreeSdk';
 import { formatInr } from '@/services/catalogService';
 import {
   fetchAvailablePaymentMethods,
   fetchCheckoutBillingQuote,
   formatCheckoutApiError,
   hasValidMutuallyExclusiveTaxSplit,
+  retryCustomerOrderPayment,
   submitCheckoutOrder,
   validateCheckoutCart,
   validateCheckoutCoupon,
+  verifyCheckoutPayment,
 } from '@/services/checkoutService';
 import {
   createCustomerAddress,
@@ -72,7 +78,18 @@ function generateIdempotencyKey(): string {
 }
 
 export function CheckoutPage() {
-  const { cart, updateCartQuantity, removeFromCart, clearCart } = useStorefront();
+  const {
+    cart,
+    savedForLater,
+    cartSubtotalInr,
+    updateCartQuantity,
+    updateCartItemVariant,
+    removeFromCart,
+    saveItemForLater,
+    moveSavedToCart,
+    removeSavedItem,
+    clearCart,
+  } = useStorefront();
   const { user, isAuthenticated, isDevPreview, enterDevCustomerPreview } = useCustomerAuth();
 
   const [step, setStep] = useState<CheckoutStepNumber>(1);
@@ -130,12 +147,17 @@ export function CheckoutPage() {
   const addrReqIdRef = useRef(0);
   const quoteReqIdRef = useRef(0);
 
+  const [searchParams] = useSearchParams();
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
+  const [paymentActionError, setPaymentActionError] = useState<string | null>(null);
+  const returnVerifiedRef = useRef<string | null>(null);
+
   const loadCartValidation = useCallback(async () => {
     const reqId = ++cartReqIdRef.current;
     setLoadingCart(true);
     setCartError(null);
     try {
-      const res = await validateCheckoutCart(cart, { isDevPreview });
+      const res = await validateCheckoutCart(cart, { isDevPreview, isAuthenticated });
       if (cartReqIdRef.current !== reqId) return;
       setValidatedLines(res.lines);
       setCartSource(res.source);
@@ -147,7 +169,7 @@ export function CheckoutPage() {
         setLoadingCart(false);
       }
     }
-  }, [cart, isDevPreview]);
+  }, [cart, isAuthenticated, isDevPreview]);
 
   useEffect(() => {
     void loadCartValidation();
@@ -195,6 +217,7 @@ export function CheckoutPage() {
         couponCode: appliedCouponCode,
         couponDiscountInr: appliedCouponDiscountInr,
         isDevPreview,
+        isAuthenticated,
         devScenario,
       });
       if (quoteReqIdRef.current !== reqId) return;
@@ -209,6 +232,7 @@ export function CheckoutPage() {
     appliedCouponCode,
     appliedCouponDiscountInr,
     devScenario,
+    isAuthenticated,
     isDevPreview,
     selectedAddressId,
     validatedLines,
@@ -220,7 +244,7 @@ export function CheckoutPage() {
 
   useEffect(() => {
     let active = true;
-    fetchAvailablePaymentMethods({ isDevPreview }).then((res) => {
+    fetchAvailablePaymentMethods({ isDevPreview, isAuthenticated }).then((res) => {
       if (!active) return;
       setPaymentMethods(res.methods);
       setPaymentMethodsAvailable(res.available);
@@ -230,7 +254,7 @@ export function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, [isDevPreview]);
+  }, [isAuthenticated, isDevPreview]);
 
   const selectedAddress = useMemo(
     () => addresses.find((a) => a.id === selectedAddressId) ?? null,
@@ -372,6 +396,7 @@ export function CheckoutPage() {
       setSubmissionResult(response);
       setSubmissionState(response.submissionState);
       idempotencyKeyRef.current = generateIdempotencyKey();
+      setPaymentActionError(null);
 
       if (response.submissionState === 'payment_successful') {
         setSubmittedSnapshot({
@@ -380,6 +405,60 @@ export function CheckoutPage() {
           address: selectedAddress,
         });
         clearCart();
+      } else if (
+        response.submissionState === 'payment_pending' &&
+        response.paymentSessionId &&
+        !(isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__))
+      ) {
+        setSubmittedSnapshot({
+          lines: validatedLines,
+          quote,
+          address: selectedAddress,
+        });
+        try {
+          const cfResult = await launchCashfreeCheckout({
+            paymentSessionId: response.paymentSessionId,
+            returnUrl: `${window.location.origin}/checkout/payment-return?orderId=${encodeURIComponent(response.orderId)}`,
+            redirectTarget: '_modal',
+          });
+          if (cfResult?.error?.message) {
+            setPaymentActionError(cfResult.error.message);
+          }
+          setVerifyingPayment(true);
+          const verified = await verifyCheckoutPayment(response.orderId);
+          const nextState: CheckoutSubmissionState =
+            verified.verified || verified.paymentStatus === 'paid'
+              ? 'payment_successful'
+              : verified.paymentStatus === 'failed'
+                ? 'payment_failed'
+                : 'payment_pending';
+          setSubmissionState(nextState);
+          setSubmissionResult((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  orderNumber: verified.orderNumber || prev.orderNumber,
+                  invoiceNumber: verified.invoiceNumber ?? prev.invoiceNumber,
+                  submissionState: nextState,
+                  message:
+                    nextState === 'payment_successful'
+                      ? 'Payment verified with VIDEYA backend.'
+                      : nextState === 'payment_failed'
+                        ? 'Payment was not completed or failed verification.'
+                        : 'Payment verification is pending with gateway.',
+                }
+              : prev
+          );
+          if (nextState === 'payment_successful') {
+            clearCart();
+          }
+        } catch (payErr) {
+          setPaymentActionError(
+            formatCheckoutApiError(payErr, 'Cashfree SDK / POST /api/v1/checkout/payments/verify')
+          );
+        } finally {
+          setVerifyingPayment(false);
+        }
       } else {
         setSubmittedSnapshot(null);
       }
@@ -391,6 +470,64 @@ export function CheckoutPage() {
       );
     }
   };
+
+  const handleVerifyReturnedOrder = useCallback(
+    async (targetOrderId: string) => {
+      if (!targetOrderId || (isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__))) {
+        return;
+      }
+      setVerifyingPayment(true);
+      setPaymentActionError(null);
+      try {
+        const verified = await verifyCheckoutPayment(targetOrderId);
+        const nextState: CheckoutSubmissionState =
+          verified.verified || verified.paymentStatus === 'paid'
+            ? 'payment_successful'
+            : verified.paymentStatus === 'failed'
+              ? 'payment_failed'
+              : 'payment_pending';
+        setSubmissionState(nextState);
+        setSubmissionResult((prev) => ({
+          orderId: verified.orderId,
+          orderNumber: verified.orderNumber,
+          submissionState: nextState,
+          paymentSessionId: prev?.paymentSessionId ?? null,
+          paymentGatewayUrl: prev?.paymentGatewayUrl ?? null,
+          invoiceNumber: verified.invoiceNumber,
+          message:
+            nextState === 'payment_successful'
+              ? 'Payment verified with VIDEYA backend.'
+              : nextState === 'payment_failed'
+                ? 'Gateway reported payment failed or cancelled.'
+                : 'Payment verification is still pending.',
+        }));
+        if (nextState === 'payment_successful') {
+          clearCart();
+        }
+      } catch (err) {
+        setPaymentActionError(
+          formatCheckoutApiError(err, 'POST /api/v1/checkout/payments/verify')
+        );
+      } finally {
+        setVerifyingPayment(false);
+      }
+    },
+    [clearCart, isDevPreview]
+  );
+
+  useEffect(() => {
+    const returnedOrderId =
+      searchParams.get('orderId') ?? searchParams.get('order_id') ?? searchParams.get('cf_order_id');
+    if (
+      returnedOrderId &&
+      isAuthenticated &&
+      !isDevPreview &&
+      returnVerifiedRef.current !== returnedOrderId
+    ) {
+      returnVerifiedRef.current = returnedOrderId;
+      void handleVerifyReturnedOrder(returnedOrderId);
+    }
+  }, [handleVerifyReturnedOrder, isAuthenticated, isDevPreview, searchParams]);
 
   const inResultStage = submissionState !== 'idle' && submissionState !== 'submitting';
 
@@ -493,6 +630,47 @@ export function CheckoutPage() {
                 Explore Lookbook
               </Link>
             </div>
+
+            {savedForLater.length > 0 && (
+              <div className="pt-6 mt-4 border-t border-[var(--border-subtle)] text-left space-y-3">
+                <p className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
+                  SAVED FOR LATER ({savedForLater.length})
+                </p>
+                <div className="space-y-2.5">
+                  {savedForLater.map((saved) => (
+                    <div
+                      key={`empty-saved-${getCartItemKey(saved)}`}
+                      className="flex items-center justify-between gap-3 p-3 bg-[var(--color-ice-blue)]/30 border border-[var(--border-subtle)] rounded-arch"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-editorial text-sm font-bold text-[var(--color-deep-blue)] truncate">
+                          {saved.title}
+                        </p>
+                        <p className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
+                          Size {saved.size} · {saved.colorName} · {formatInr(saved.priceInr)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => moveSavedToCart(saved.productId, saved.size, saved.colorName)}
+                          className="px-3 py-1.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                        >
+                          Move to Bag
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeSavedItem(saved.productId, saved.size, saved.colorName)}
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </main>
@@ -516,17 +694,19 @@ export function CheckoutPage() {
           </span>
         </div>
 
-        {/* DEV PREVIEW Controls Banner (Strictly compiled out of production bundles) */}
-        {import.meta.env.DEV && (
+        {/* DEV / VERCEL PREVIEW Controls Banner (Strictly compiled out of production bundles) */}
+        {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
           <div className="bg-[var(--color-deep-blue)] text-white p-3.5 rounded-arch border border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-start sm:items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5 sm:mt-0" />
               <span>
                 <strong className="font-mono uppercase">
-                  {isDevPreview ? 'DEV PREVIEW QUOTE MODE:' : 'BACKEND CHECKOUT OFFLINE CHECK:'}
+                  {isDevPreview
+                    ? `${import.meta.env.DEV ? 'DEV PREVIEW' : 'DEMO / MOCK PREVIEW'} QUOTE MODE (MOCK):`
+                    : 'BACKEND CHECKOUT OFFLINE CHECK:'}
                 </strong>{' '}
                 {isDevPreview
-                  ? 'Inspecting sample quote shapes & result states (not live Cashfree payments).'
+                  ? 'Inspecting sample quote shapes & UI states (not live Cashfree payments or real orders).'
                   : 'Running against live /api/v1/checkout/* contract (fails closed cleanly if offline).'}
               </span>
             </div>
@@ -537,7 +717,7 @@ export function CheckoutPage() {
                   onClick={enterDevCustomerPreview}
                   className="px-3 py-1.5 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-white font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp cursor-pointer transition-colors"
                 >
-                  Enable Checkout Dev Preview
+                  Enable Checkout Demo Preview
                 </button>
               ) : (
                 <label className="flex items-center gap-1.5 font-mono text-[10px] uppercase">
@@ -625,16 +805,78 @@ export function CheckoutPage() {
                     'Checkout result requires authoritative backend verification.'}
                 </p>
 
+                {paymentActionError && (
+                  <div
+                    role="alert"
+                    className="p-3 bg-[var(--color-fuchsia)]/10 border-l-4 border-[var(--color-fuchsia)] text-xs text-[var(--color-deep-blue)]"
+                  >
+                    {paymentActionError}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-3 pt-2 border-t border-[var(--border-subtle)]">
-                  {submissionState === 'payment_pending' && safePaymentGatewayUrl && (
-                    <a
-                      href={safePaymentGatewayUrl}
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors"
+                  {(submissionState === 'payment_pending' || submissionState === 'payment_failed') &&
+                    submissionResult?.orderId && (
+                      <button
+                        type="button"
+                        disabled={verifyingPayment}
+                        onClick={async () => {
+                          setPaymentActionError(null);
+                          try {
+                            let sessionId = submissionResult.paymentSessionId ?? null;
+                            if (!sessionId || submissionState === 'payment_failed') {
+                              const retried = await retryCustomerOrderPayment(submissionResult.orderId);
+                              sessionId = retried.paymentSessionId;
+                              setSubmissionResult((prev) =>
+                                prev ? { ...prev, paymentSessionId: retried.paymentSessionId } : prev
+                              );
+                            }
+                            if (sessionId) {
+                              await launchCashfreeCheckout({
+                                paymentSessionId: sessionId,
+                                returnUrl: `${window.location.origin}/checkout/payment-return?orderId=${encodeURIComponent(submissionResult.orderId)}`,
+                                redirectTarget: '_modal',
+                              });
+                            }
+                            await handleVerifyReturnedOrder(submissionResult.orderId);
+                          } catch (err) {
+                            setPaymentActionError(
+                              formatCheckoutApiError(
+                                err,
+                                'Cashfree Payment / POST /api/v1/checkout/payments/verify'
+                              )
+                            );
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch cursor-pointer transition-colors"
+                      >
+                        {verifyingPayment ? 'Verifying Payment...' : 'Pay / Retry via Cashfree'}{' '}
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
+                  {submissionState === 'payment_pending' && submissionResult?.orderId && (
+                    <button
+                      type="button"
+                      disabled={verifyingPayment}
+                      onClick={() => void handleVerifyReturnedOrder(submissionResult.orderId)}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] disabled:opacity-60 text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch cursor-pointer"
                     >
-                      Complete Payment on Cashfree <ArrowRight className="w-3.5 h-3.5" />
-                    </a>
+                      <RefreshCcw className="w-3.5 h-3.5" /> Verify Payment Status
+                    </button>
                   )}
+
+                  {submissionState === 'payment_pending' &&
+                    !submissionResult?.paymentSessionId &&
+                    safePaymentGatewayUrl && (
+                      <a
+                        href={safePaymentGatewayUrl}
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors"
+                      >
+                        Complete Payment on Cashfree <ArrowRight className="w-3.5 h-3.5" />
+                      </a>
+                    )}
 
                   {submissionResult?.orderId && (
                     <Link
@@ -753,20 +995,67 @@ export function CheckoutPage() {
                                   >
                                     {item.title}
                                   </Link>
-                                  <p className="font-mono text-[11px] uppercase text-[var(--ink-muted)] mt-0.5">
-                                    Size {item.size} · Colour: {item.colorName}
-                                  </p>
+                                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                    {(() => {
+                                      const fixtureProduct = PRODUCT_FIXTURES.find((p) => p.id === item.productId);
+                                      const sizeOptions =
+                                        item.availableSizes && item.availableSizes.length > 0
+                                          ? item.availableSizes
+                                          : fixtureProduct?.available_sizes ?? [item.size];
+                                      return sizeOptions.length > 1 ? (
+                                        <label className="inline-flex items-center gap-1 font-mono text-[11px] uppercase text-[var(--ink-muted)]">
+                                          <span>Size</span>
+                                          <select
+                                            aria-label={`Change size for ${item.title} (${item.colorName})`}
+                                            value={item.size}
+                                            onChange={(e) =>
+                                              updateCartItemVariant(
+                                                item.productId,
+                                                item.size,
+                                                e.target.value as GarmentSize,
+                                                item.colorName,
+                                                item.colorName
+                                              )
+                                            }
+                                            className="px-1.5 py-0.5 border border-[var(--border-strong)] rounded-sharp bg-white text-[var(--color-deep-blue)] font-semibold cursor-pointer"
+                                          >
+                                            {sizeOptions.map((sz) => (
+                                              <option key={sz} value={sz}>
+                                                {sz}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </label>
+                                      ) : (
+                                        <span className="font-mono text-[11px] uppercase text-[var(--ink-muted)]">
+                                          Size {item.size}
+                                        </span>
+                                      );
+                                    })()}
+                                    <span className="font-mono text-[11px] uppercase text-[var(--ink-muted)]">
+                                      · Colour: {item.colorName}
+                                    </span>
+                                  </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    removeFromCart(item.productId, item.size, item.colorName)
-                                  }
-                                  aria-label={`Remove ${item.title} (${item.colorName})`}
-                                  className="p-1.5 text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => saveItemForLater(item.productId, item.size, item.colorName)}
+                                    className="font-mono text-[10px] uppercase text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] underline cursor-pointer"
+                                  >
+                                    Save for Later
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      removeFromCart(item.productId, item.size, item.colorName)
+                                    }
+                                    aria-label={`Remove ${item.title} (${item.colorName})`}
+                                    className="p-1.5 text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
                               </div>
 
                               <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -855,7 +1144,49 @@ export function CheckoutPage() {
                       </div>
                     )}
 
-                    <div className="pt-2 flex justify-end">
+                    <FreeShippingProgressBar subtotalInr={cartSubtotalInr} thresholdInr={null} />
+
+                    {savedForLater.length > 0 && (
+                      <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
+                        <p className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
+                          SAVED FOR LATER ({savedForLater.length})
+                        </p>
+                        {savedForLater.map((saved) => (
+                          <div
+                            key={`step1-saved-${getCartItemKey(saved)}`}
+                            className="flex flex-wrap items-center justify-between gap-2 p-3 bg-[var(--color-ice-blue)]/25 border border-[var(--border-subtle)] rounded-arch text-xs"
+                          >
+                            <span className="text-[var(--color-deep-blue)] font-medium">
+                              {saved.title} · Size {saved.size} · {saved.colorName} ({formatInr(saved.priceInr)})
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => moveSavedToCart(saved.productId, saved.size, saved.colorName)}
+                                className="px-2.5 py-1 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                              >
+                                Move to Bag
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeSavedItem(saved.productId, saved.size, saved.colorName)}
+                                className="px-2 py-1 border border-[var(--border-subtle)] text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                      <Link
+                        to="/collections/all"
+                        className="px-4 py-2.5 border border-[var(--border-strong)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)] font-mono text-xs uppercase tracking-[0.12em] rounded-arch transition-colors"
+                      >
+                        Continue Shopping
+                      </Link>
                       <button
                         type="button"
                         disabled={validatedLines.length === 0 || hasUnavailableCartItems}
@@ -910,13 +1241,13 @@ export function CheckoutPage() {
                           >
                             Sign In / Register <ArrowRight className="w-3.5 h-3.5" />
                           </Link>
-                          {import.meta.env.DEV && (
+                          {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
                             <button
                               type="button"
                               onClick={enterDevCustomerPreview}
                               className="px-4 py-2.5 border border-[var(--border-strong)] bg-white text-[var(--color-deep-blue)] font-mono text-xs uppercase rounded-arch hover:border-[var(--color-fuchsia)] cursor-pointer"
                             >
-                              Use Dev Preview Addresses
+                              Use Demo Preview Addresses (Mock)
                             </button>
                           )}
                         </div>
@@ -1439,11 +1770,11 @@ export function CheckoutPage() {
                       </button>
                     </div>
 
-                    {/* DEV ONLY RESULT STATE INSPECTOR (omitted from production builds) */}
-                    {import.meta.env.DEV && isDevPreview && (
+                    {/* DEV / PREVIEW ONLY RESULT STATE INSPECTOR (omitted from production builds) */}
+                    {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevPreview && (
                       <div className="mt-4 pt-4 border-t border-dashed border-[var(--border-strong)] space-y-2">
                         <p className="font-mono text-[10px] font-bold uppercase text-[var(--color-deep-blue)]">
-                          DEV MODE ONLY · INSPECT STEP 7 SUBMISSION STATES:
+                          {import.meta.env.DEV ? 'DEV PREVIEW' : 'DEMO / MOCK PREVIEW'} ONLY · INSPECT STEP 7 UI RESULT STATES (MOCK — NO REAL PAYMENT):
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                           {(Object.keys(DEV_SUBMISSION_RESULT_PRESETS) as Array<keyof typeof DEV_SUBMISSION_RESULT_PRESETS>).map((k) => (

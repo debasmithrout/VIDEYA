@@ -4,13 +4,23 @@ import {
   ArrowUp,
   CheckCircle2,
   Monitor,
+  Plus,
   Save,
   Smartphone,
+  Trash2,
 } from 'lucide-react';
 import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
-import type { HomepageContentSchema } from '@/types/admin';
+import {
+  syncHomepageSchemaToBackend,
+  validateCampaignWindow,
+} from '@/services/campaignAdminService';
+import type {
+  HeroCampaignRecord,
+  HeroCampaignStatus,
+  HomepageContentSchema,
+} from '@/types/admin';
 
 export function HomepageEditorPage() {
   return (
@@ -23,8 +33,11 @@ export function HomepageEditorPage() {
 function HomepageEditorContent() {
   const { hasPermission } = useAdminAuth();
   const {
+    usingDevFixtures,
     homepageSchema,
     products,
+    collections,
+    discounts,
     saveHomepageDraft,
     publishHomepageSchema,
   } = useAdminStore();
@@ -78,9 +91,10 @@ function HomepageEditorContent() {
               <>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     saveHomepageDraft(draft);
-                    setFeedback('Homepage configuration saved as Draft.');
+                    const syncRes = await syncHomepageSchemaToBackend('draft', draft);
+                    setFeedback(syncRes.message);
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#134371] hover:bg-[#134371]/90 text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
                 >
@@ -88,9 +102,20 @@ function HomepageEditorContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
+                    const invalidMsg = (draft.campaigns ?? [])
+                      .map((c) => validateCampaignWindow(c))
+                      .find(Boolean);
+                    if (invalidMsg) {
+                      setFeedback(`Campaign validation error: ${invalidMsg}`);
+                      return;
+                    }
                     publishHomepageSchema(draft);
-                    setFeedback('Published homepage schema contract recorded.');
+                    const syncRes = await syncHomepageSchemaToBackend('publish', {
+                      ...draft,
+                      status: 'published',
+                    });
+                    setFeedback(syncRes.message);
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#DB0D75] hover:bg-[#134371] text-white font-mono text-xs font-semibold uppercase rounded-sharp cursor-pointer"
                 >
@@ -101,6 +126,15 @@ function HomepageEditorContent() {
           </div>
         }
       />
+
+      {!usingDevFixtures && (
+        <div
+          role="status"
+          className="p-3.5 bg-[#D8E2EB]/45 border-l-4 border-[#134371] text-xs text-[#134371]"
+        >
+          <strong>Backend Endpoint Pending:</strong> Homepage campaign CRUD (<code>/api/v1/admin/homepage</code>) is not implemented in backend release <code>e8e67f65</code>; draft schemas cannot persist to production database yet.
+        </div>
+      )}
 
       {feedback && (
         <div className="bg-white border-l-4 border-[#DB0D75] px-4 py-3 text-xs font-medium flex justify-between">
@@ -350,6 +384,225 @@ function HomepageEditorContent() {
               </div>
             </div>
           </div>
+
+          {/* 4. Multi-Slide Hero Campaign Scheduler */}
+          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-3 card-elevation text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-mono text-xs font-bold uppercase text-[#134371]">
+                  4. Scheduled Hero Campaigns (Max 3 Public Slides)
+                </h2>
+                <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+                  Only Published campaigns within their IST window appear on the customer storefront.
+                </p>
+              </div>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextCampaign: HeroCampaignRecord = {
+                      id: `cmp-${Date.now()}`,
+                      name: 'New Editorial Campaign',
+                      internalDescription: '',
+                      desktopBannerUrl: '/images/hero-sale-campaign.jpg',
+                      mobileBannerUrl: '/images/hero-sale-campaign.jpg',
+                      headline: 'The State of Being Ready.',
+                      supportingText: 'Everyday pieces. A sharper point of view.',
+                      ctaLabel: 'SHOP THE NEW DROP',
+                      ctaDestination: '/collections/new-drops',
+                      startDateIst: '2026-12-13T00:00',
+                      endDateIst: '2026-12-31T23:59',
+                      priority: 10,
+                      status: 'draft',
+                    };
+                    setDraft({
+                      ...draft,
+                      campaigns: [...(draft.campaigns ?? []), nextCampaign],
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> Add Campaign Slide
+                </button>
+              )}
+            </div>
+
+            {(draft.campaigns ?? []).length === 0 ? (
+              <p className="text-[11px] text-[var(--ink-muted)] p-3 bg-[#D8E2EB]/25 rounded-sharp">
+                No custom campaign slides configured. Storefront defaults cleanly to curated runway campaign imagery.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {(draft.campaigns ?? []).map((cmp, cIdx) => {
+                  const updateCampaign = (patch: Partial<HeroCampaignRecord>) => {
+                    const next = [...(draft.campaigns ?? [])];
+                    next[cIdx] = { ...cmp, ...patch };
+                    setDraft({ ...draft, campaigns: next });
+                  };
+                  return (
+                    <div
+                      key={cmp.id}
+                      className="p-3.5 bg-[#D8E2EB]/20 border border-[var(--border-subtle)] rounded-sharp space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="font-mono text-[11px] uppercase text-[#134371]">
+                          Slide {cIdx + 1}: {cmp.name}
+                        </strong>
+                        <div className="flex items-center gap-2">
+                          <select
+                            disabled={!canWrite}
+                            value={cmp.status}
+                            aria-label={`Status for campaign ${cmp.name}`}
+                            onChange={(e) =>
+                              updateCampaign({ status: e.target.value as HeroCampaignStatus })
+                            }
+                            className="px-2 py-1 border border-[var(--border-strong)] bg-white font-mono text-[10px] uppercase rounded-sharp"
+                          >
+                            <option value="draft">Draft</option>
+                            <option value="scheduled">Scheduled</option>
+                            <option value="published">Published</option>
+                            <option value="paused">Paused</option>
+                            <option value="expired">Expired</option>
+                          </select>
+                          {canWrite && (
+                            <button
+                              type="button"
+                              aria-label={`Delete campaign ${cmp.name}`}
+                              onClick={() =>
+                                setDraft({
+                                  ...draft,
+                                  campaigns: (draft.campaigns ?? []).filter((x) => x.id !== cmp.id),
+                                })
+                              }
+                              className="p-1 text-[#DB0D75] hover:bg-white rounded-sharp cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.name}
+                          onChange={(e) => updateCampaign({ name: e.target.value })}
+                          placeholder="Internal campaign name"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          type="number"
+                          value={cmp.priority}
+                          onChange={(e) =>
+                            updateCampaign({ priority: Number(e.target.value) || 0 })
+                          }
+                          placeholder="Priority"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.desktopBannerUrl}
+                          onChange={(e) => updateCampaign({ desktopBannerUrl: e.target.value })}
+                          placeholder="Desktop banner URL"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.mobileBannerUrl}
+                          onChange={(e) => updateCampaign({ mobileBannerUrl: e.target.value })}
+                          placeholder="Mobile banner URL"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.headline}
+                          onChange={(e) => updateCampaign({ headline: e.target.value })}
+                          placeholder="Headline"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-semibold"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.supportingText}
+                          onChange={(e) => updateCampaign({ supportingText: e.target.value })}
+                          placeholder="Supporting copy"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.ctaLabel}
+                          onChange={(e) => updateCampaign({ ctaLabel: e.target.value })}
+                          placeholder="CTA Label"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.ctaDestination}
+                          onChange={(e) => updateCampaign({ ctaDestination: e.target.value })}
+                          placeholder="CTA Route (/collections/...)"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <label className="space-y-0.5">
+                          <span className="font-mono text-[9px] uppercase text-[var(--ink-muted)]">
+                            Start (IST)
+                          </span>
+                          <input
+                            disabled={!canWrite}
+                            type="datetime-local"
+                            value={cmp.startDateIst}
+                            onChange={(e) => updateCampaign({ startDateIst: e.target.value })}
+                            className="w-full px-2 py-1 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                          />
+                        </label>
+                        <label className="space-y-0.5">
+                          <span className="font-mono text-[9px] uppercase text-[var(--ink-muted)]">
+                            End (IST)
+                          </span>
+                          <input
+                            disabled={!canWrite}
+                            type="datetime-local"
+                            value={cmp.endDateIst}
+                            onChange={(e) => updateCampaign({ endDateIst: e.target.value })}
+                            className="w-full px-2 py-1 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                          />
+                        </label>
+                        <select
+                          disabled={!canWrite}
+                          value={cmp.linkedCollectionSlug ?? ''}
+                          onChange={(e) =>
+                            updateCampaign({ linkedCollectionSlug: e.target.value || undefined })
+                          }
+                          className="px-2 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        >
+                          <option value="">Link Collection (Optional)</option>
+                          {collections.map((c) => (
+                            <option key={c.id} value={c.slug}>
+                              {c.title}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          disabled={!canWrite}
+                          value={cmp.linkedDiscountCode ?? ''}
+                          onChange={(e) =>
+                            updateCampaign({ linkedDiscountCode: e.target.value || undefined })
+                          }
+                          className="px-2 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        >
+                          <option value="">Link Promo Code (Optional)</option>
+                          {discounts.map((d) => (
+                            <option key={d.id} value={d.code}>
+                              {d.code} — {d.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right Live Responsive Preview Canvas */}
@@ -440,6 +693,225 @@ function HomepageEditorContent() {
                   ))}
               </div>
             </div>
+          </div>
+
+          {/* 4. Multi-Slide Hero Campaign Scheduler */}
+          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-3 card-elevation text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-mono text-xs font-bold uppercase text-[#134371]">
+                  4. Scheduled Hero Campaigns (Max 3 Public Slides)
+                </h2>
+                <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+                  Only Published campaigns within their IST window appear on the customer storefront.
+                </p>
+              </div>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextCampaign: HeroCampaignRecord = {
+                      id: `cmp-${Date.now()}`,
+                      name: 'New Editorial Campaign',
+                      internalDescription: '',
+                      desktopBannerUrl: '/images/hero-sale-campaign.jpg',
+                      mobileBannerUrl: '/images/hero-sale-campaign.jpg',
+                      headline: 'The State of Being Ready.',
+                      supportingText: 'Everyday pieces. A sharper point of view.',
+                      ctaLabel: 'SHOP THE NEW DROP',
+                      ctaDestination: '/collections/new-drops',
+                      startDateIst: '2026-12-13T00:00',
+                      endDateIst: '2026-12-31T23:59',
+                      priority: 10,
+                      status: 'draft',
+                    };
+                    setDraft({
+                      ...draft,
+                      campaigns: [...(draft.campaigns ?? []), nextCampaign],
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> Add Campaign Slide
+                </button>
+              )}
+            </div>
+
+            {(draft.campaigns ?? []).length === 0 ? (
+              <p className="text-[11px] text-[var(--ink-muted)] p-3 bg-[#D8E2EB]/25 rounded-sharp">
+                No custom campaign slides configured. Storefront defaults cleanly to curated runway campaign imagery.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {(draft.campaigns ?? []).map((cmp, cIdx) => {
+                  const updateCampaign = (patch: Partial<HeroCampaignRecord>) => {
+                    const next = [...(draft.campaigns ?? [])];
+                    next[cIdx] = { ...cmp, ...patch };
+                    setDraft({ ...draft, campaigns: next });
+                  };
+                  return (
+                    <div
+                      key={cmp.id}
+                      className="p-3.5 bg-[#D8E2EB]/20 border border-[var(--border-subtle)] rounded-sharp space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="font-mono text-[11px] uppercase text-[#134371]">
+                          Slide {cIdx + 1}: {cmp.name}
+                        </strong>
+                        <div className="flex items-center gap-2">
+                          <select
+                            disabled={!canWrite}
+                            value={cmp.status}
+                            aria-label={`Status for campaign ${cmp.name}`}
+                            onChange={(e) =>
+                              updateCampaign({ status: e.target.value as HeroCampaignStatus })
+                            }
+                            className="px-2 py-1 border border-[var(--border-strong)] bg-white font-mono text-[10px] uppercase rounded-sharp"
+                          >
+                            <option value="draft">Draft</option>
+                            <option value="scheduled">Scheduled</option>
+                            <option value="published">Published</option>
+                            <option value="paused">Paused</option>
+                            <option value="expired">Expired</option>
+                          </select>
+                          {canWrite && (
+                            <button
+                              type="button"
+                              aria-label={`Delete campaign ${cmp.name}`}
+                              onClick={() =>
+                                setDraft({
+                                  ...draft,
+                                  campaigns: (draft.campaigns ?? []).filter((x) => x.id !== cmp.id),
+                                })
+                              }
+                              className="p-1 text-[#DB0D75] hover:bg-white rounded-sharp cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.name}
+                          onChange={(e) => updateCampaign({ name: e.target.value })}
+                          placeholder="Internal campaign name"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          type="number"
+                          value={cmp.priority}
+                          onChange={(e) =>
+                            updateCampaign({ priority: Number(e.target.value) || 0 })
+                          }
+                          placeholder="Priority"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.desktopBannerUrl}
+                          onChange={(e) => updateCampaign({ desktopBannerUrl: e.target.value })}
+                          placeholder="Desktop banner URL"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.mobileBannerUrl}
+                          onChange={(e) => updateCampaign({ mobileBannerUrl: e.target.value })}
+                          placeholder="Mobile banner URL"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.headline}
+                          onChange={(e) => updateCampaign({ headline: e.target.value })}
+                          placeholder="Headline"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-semibold"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.supportingText}
+                          onChange={(e) => updateCampaign({ supportingText: e.target.value })}
+                          placeholder="Supporting copy"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.ctaLabel}
+                          onChange={(e) => updateCampaign({ ctaLabel: e.target.value })}
+                          placeholder="CTA Label"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <input
+                          disabled={!canWrite}
+                          value={cmp.ctaDestination}
+                          onChange={(e) => updateCampaign({ ctaDestination: e.target.value })}
+                          placeholder="CTA Route (/collections/...)"
+                          className="px-2.5 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        />
+                        <label className="space-y-0.5">
+                          <span className="font-mono text-[9px] uppercase text-[var(--ink-muted)]">
+                            Start (IST)
+                          </span>
+                          <input
+                            disabled={!canWrite}
+                            type="datetime-local"
+                            value={cmp.startDateIst}
+                            onChange={(e) => updateCampaign({ startDateIst: e.target.value })}
+                            className="w-full px-2 py-1 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                          />
+                        </label>
+                        <label className="space-y-0.5">
+                          <span className="font-mono text-[9px] uppercase text-[var(--ink-muted)]">
+                            End (IST)
+                          </span>
+                          <input
+                            disabled={!canWrite}
+                            type="datetime-local"
+                            value={cmp.endDateIst}
+                            onChange={(e) => updateCampaign({ endDateIst: e.target.value })}
+                            className="w-full px-2 py-1 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                          />
+                        </label>
+                        <select
+                          disabled={!canWrite}
+                          value={cmp.linkedCollectionSlug ?? ''}
+                          onChange={(e) =>
+                            updateCampaign({ linkedCollectionSlug: e.target.value || undefined })
+                          }
+                          className="px-2 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        >
+                          <option value="">Link Collection (Optional)</option>
+                          {collections.map((c) => (
+                            <option key={c.id} value={c.slug}>
+                              {c.title}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          disabled={!canWrite}
+                          value={cmp.linkedDiscountCode ?? ''}
+                          onChange={(e) =>
+                            updateCampaign({ linkedDiscountCode: e.target.value || undefined })
+                          }
+                          className="px-2 py-1.5 border border-[var(--border-subtle)] bg-white rounded-sharp font-mono"
+                        >
+                          <option value="">Link Promo Code (Optional)</option>
+                          {discounts.map((d) => (
+                            <option key={d.id} value={d.code}>
+                              {d.code} — {d.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

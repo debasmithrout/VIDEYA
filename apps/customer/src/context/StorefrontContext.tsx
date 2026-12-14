@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { trackStorefrontEvent } from '@/lib/telemetry';
 import type { GarmentSilhouette } from '@/lib/cloudinary';
 import type { GarmentSize, Product } from '@/types/catalog';
 
@@ -8,6 +9,7 @@ export interface CartItem {
   title: string;
   subtitle: string;
   size: GarmentSize;
+  availableSizes?: GarmentSize[];
   colorName: string;
   priceInr: number;
   quantity: number;
@@ -20,6 +22,7 @@ export type ActiveDrawer = 'cart' | 'wishlist' | 'account' | null;
 
 interface StorefrontContextValue {
   cart: CartItem[];
+  savedForLater: CartItem[];
   wishlistIds: string[];
   wishlistProducts: Product[];
   activeDrawer: ActiveDrawer;
@@ -32,9 +35,21 @@ interface StorefrontContextValue {
     delta: number,
     colorName?: string
   ) => void;
+  updateCartItemVariant: (
+    productId: string,
+    oldSize: GarmentSize,
+    newSize: GarmentSize,
+    oldColorName?: string,
+    newColorName?: string
+  ) => void;
   removeFromCart: (productId: string, size: GarmentSize, colorName?: string) => void;
+  saveItemForLater: (productId: string, size: GarmentSize, colorName?: string) => void;
+  moveSavedToCart: (productId: string, size: GarmentSize, colorName?: string) => void;
+  removeSavedItem: (productId: string, size: GarmentSize, colorName?: string) => void;
+  replaceCartItems: (items: CartItem[]) => void;
   clearCart: () => void;
   toggleWishlist: (productId: string, productSnapshot?: Product) => void;
+  setWishlistFromServer: (ids: string[], snapshots?: Product[]) => void;
   isWishlisted: (productId: string) => boolean;
   cartCount: number;
   cartSubtotalInr: number;
@@ -43,6 +58,7 @@ interface StorefrontContextValue {
 const StorefrontContext = createContext<StorefrontContextValue | undefined>(undefined);
 
 const CART_STORAGE_KEY = 'videya_customer_cart_v1';
+const SAVED_FOR_LATER_STORAGE_KEY = 'videya_saved_for_later_v1';
 const WISHLIST_STORAGE_KEY = 'videya_customer_wishlist_v1';
 const WISHLIST_SNAPSHOTS_KEY = 'videya_customer_wishlist_snapshots_v1';
 const LEGACY_DEFAULT_CART_COLOR = 'Default';
@@ -97,6 +113,9 @@ export function sanitizePersistedCart(rawItems: unknown): CartItem[] {
         title: String(entry.title ?? ''),
         subtitle: String(entry.subtitle ?? ''),
         size: (entry.size as GarmentSize) || 'M',
+        availableSizes: Array.isArray(entry.availableSizes)
+          ? (entry.availableSizes.filter((s): s is GarmentSize => typeof s === 'string') as GarmentSize[])
+          : undefined,
         colorName: safeColor,
         priceInr,
         quantity: qty,
@@ -168,6 +187,7 @@ export function addCartVariantItem(
       title: product.title,
       subtitle: product.subtitle,
       size: resolvedSize,
+      availableSizes: product.available_sizes,
       colorName: resolvedColor,
       priceInr: product.price_inr,
       quantity: 1,
@@ -203,6 +223,89 @@ export function removeCartVariantItem(
   return prev.filter((item) => !isMatchingCartVariant(item, productId, size, colorName));
 }
 
+export function updateCartVariantSelection(
+  prev: CartItem[],
+  productId: string,
+  oldSize: GarmentSize,
+  newSize: GarmentSize,
+  oldColorName?: string,
+  newColorName?: string
+): CartItem[] {
+  const sourceIdx = prev.findIndex((item) =>
+    isMatchingCartVariant(item, productId, oldSize, oldColorName)
+  );
+  if (sourceIdx < 0) return prev;
+  const source = prev[sourceIdx];
+  const resolvedColor =
+    newColorName && newColorName.trim().length > 0 ? newColorName.trim() : source.colorName;
+  if (source.size === newSize && normalizeCartColor(source.colorName) === normalizeCartColor(resolvedColor)) {
+    return prev;
+  }
+
+  const nextItem: CartItem = {
+    ...source,
+    size: newSize,
+    colorName: resolvedColor,
+  };
+  const nextKey = getCartItemKey(nextItem);
+  const filtered = prev.filter((_, i) => i !== sourceIdx);
+  const dupIdx = filtered.findIndex((item) => getCartItemKey(item) === nextKey);
+  if (dupIdx >= 0) {
+    const merged = [...filtered];
+    merged[dupIdx] = { ...merged[dupIdx], quantity: merged[dupIdx].quantity + nextItem.quantity };
+    return merged;
+  }
+  const result = [...filtered];
+  result.splice(sourceIdx, 0, nextItem);
+  return result;
+}
+
+export function saveCartVariantForLater(
+  cart: CartItem[],
+  saved: CartItem[],
+  productId: string,
+  size: GarmentSize,
+  colorName?: string
+): { cart: CartItem[]; saved: CartItem[] } {
+  const target = cart.find((item) => isMatchingCartVariant(item, productId, size, colorName));
+  if (!target) return { cart, saved };
+  const nextCart = removeCartVariantItem(cart, productId, size, colorName);
+  const key = getCartItemKey(target);
+  const existingIdx = saved.findIndex((item) => getCartItemKey(item) === key);
+  if (existingIdx >= 0) {
+    const nextSaved = [...saved];
+    nextSaved[existingIdx] = {
+      ...nextSaved[existingIdx],
+      quantity: nextSaved[existingIdx].quantity + target.quantity,
+    };
+    return { cart: nextCart, saved: nextSaved };
+  }
+  return { cart: nextCart, saved: [target, ...saved] };
+}
+
+export function moveSavedVariantToCart(
+  cart: CartItem[],
+  saved: CartItem[],
+  productId: string,
+  size: GarmentSize,
+  colorName?: string
+): { cart: CartItem[]; saved: CartItem[] } {
+  const target = saved.find((item) => isMatchingCartVariant(item, productId, size, colorName));
+  if (!target) return { cart, saved };
+  const nextSaved = removeCartVariantItem(saved, productId, size, colorName);
+  const key = getCartItemKey(target);
+  const existingIdx = cart.findIndex((item) => getCartItemKey(item) === key);
+  if (existingIdx >= 0) {
+    const nextCart = [...cart];
+    nextCart[existingIdx] = {
+      ...nextCart[existingIdx],
+      quantity: nextCart[existingIdx].quantity + target.quantity,
+    };
+    return { cart: nextCart, saved: nextSaved };
+  }
+  return { cart: [...cart, target], saved: nextSaved };
+}
+
 function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
@@ -215,6 +318,9 @@ function readStorage<T>(key: string, fallback: T): T {
 export function StorefrontProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>(() =>
     sanitizePersistedCart(readStorage<unknown>(CART_STORAGE_KEY, []))
+  );
+  const [savedForLater, setSavedForLater] = useState<CartItem[]>(() =>
+    sanitizePersistedCart(readStorage<unknown>(SAVED_FOR_LATER_STORAGE_KEY, []))
   );
   const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
     sanitizePersistedWishlistIds(readStorage<unknown>(WISHLIST_STORAGE_KEY, []))
@@ -234,6 +340,14 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     try {
+      window.localStorage.setItem(SAVED_FOR_LATER_STORAGE_KEY, JSON.stringify(savedForLater));
+    } catch {
+      // Ignore storage quota restrictions
+    }
+  }, [savedForLater]);
+
+  useEffect(() => {
+    try {
       window.localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
     } catch {
       // Ignore storage quota restrictions
@@ -248,9 +362,16 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     }
   }, [wishlistSnapshots]);
 
-  const openDrawer = useCallback((drawer: ActiveDrawer) => {
-    setActiveDrawer(drawer);
-  }, []);
+  const openDrawer = useCallback(
+    (drawer: ActiveDrawer) => {
+      setActiveDrawer(drawer);
+      if (drawer === 'cart') {
+        const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+        trackStorefrontEvent({ name: 'cart_opened', payload: { source: 'header', itemCount: count } });
+      }
+    },
+    [cart]
+  );
 
   const closeDrawer = useCallback(() => {
     setActiveDrawer(null);
@@ -278,8 +399,81 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     []
   );
 
+  const updateCartItemVariant = useCallback(
+    (
+      productId: string,
+      oldSize: GarmentSize,
+      newSize: GarmentSize,
+      oldColorName?: string,
+      newColorName?: string
+    ) => {
+      setCart((prev) =>
+        updateCartVariantSelection(prev, productId, oldSize, newSize, oldColorName, newColorName)
+      );
+    },
+    []
+  );
+
+  const saveItemForLater = useCallback(
+    (productId: string, size: GarmentSize, colorName?: string) => {
+      setCart((prevCart) => {
+        const { cart: nextCart, saved: nextSaved } = saveCartVariantForLater(
+          prevCart,
+          savedForLater,
+          productId,
+          size,
+          colorName
+        );
+        setSavedForLater(nextSaved);
+        return nextCart;
+      });
+    },
+    [savedForLater]
+  );
+
+  const moveSavedToCart = useCallback(
+    (productId: string, size: GarmentSize, colorName?: string) => {
+      setSavedForLater((prevSaved) => {
+        const { cart: nextCart, saved: nextSaved } = moveSavedVariantToCart(
+          cart,
+          prevSaved,
+          productId,
+          size,
+          colorName
+        );
+        setCart(nextCart);
+        return nextSaved;
+      });
+    },
+    [cart]
+  );
+
+  const removeSavedItem = useCallback(
+    (productId: string, size: GarmentSize, colorName?: string) => {
+      setSavedForLater((prev) => removeCartVariantItem(prev, productId, size, colorName));
+    },
+    []
+  );
+
+  const replaceCartItems = useCallback((items: CartItem[]) => {
+    setCart(sanitizePersistedCart(items));
+  }, []);
+
   const clearCart = useCallback(() => {
     setCart([]);
+  }, []);
+
+  const setWishlistFromServer = useCallback((ids: string[], snapshots?: Product[]) => {
+    setWishlistIds(Array.from(new Set(ids)));
+    if (Array.isArray(snapshots) && snapshots.length > 0) {
+      setWishlistSnapshots((prev) => {
+        const next = { ...prev };
+        for (const p of snapshots) {
+          next[p.id] = p;
+        }
+        return next;
+      });
+    }
   }, []);
 
   const toggleWishlist = useCallback((productId: string, productSnapshot?: Product) => {
@@ -324,6 +518,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   const value = useMemo<StorefrontContextValue>(
     () => ({
       cart,
+      savedForLater,
       wishlistIds,
       wishlistProducts,
       activeDrawer,
@@ -331,15 +526,22 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       closeDrawer,
       addToCart,
       updateCartQuantity,
+      updateCartItemVariant,
       removeFromCart,
+      saveItemForLater,
+      moveSavedToCart,
+      removeSavedItem,
+      replaceCartItems,
       clearCart,
       toggleWishlist,
+      setWishlistFromServer,
       isWishlisted,
       cartCount,
       cartSubtotalInr,
     }),
     [
       cart,
+      savedForLater,
       wishlistIds,
       wishlistProducts,
       activeDrawer,
@@ -347,9 +549,15 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       closeDrawer,
       addToCart,
       updateCartQuantity,
+      updateCartItemVariant,
       removeFromCart,
+      saveItemForLater,
+      moveSavedToCart,
+      removeSavedItem,
+      replaceCartItems,
       clearCart,
       toggleWishlist,
+      setWishlistFromServer,
       isWishlisted,
       cartCount,
       cartSubtotalInr,

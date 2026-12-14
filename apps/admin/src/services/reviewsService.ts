@@ -1,5 +1,9 @@
 import { DEV_ADMIN_REVIEWS_FIXTURES, DEV_PRODUCT_TRENDS_BY_PRODUCT } from '@/fixtures/reviewsFixtures';
-import { AdminApiError, adminApiClient, isDevFixtureModeEnabled } from '@/services/adminApiClient';
+import {
+  AdminApiError,
+  adminApiClient,
+  isDevFixtureModeEnabled,
+} from '@/services/adminApiClient';
 import type { AdminRole } from '@/types/admin';
 import type {
   AdminProductReview,
@@ -29,7 +33,7 @@ export interface AdminReviewServiceContext {
 let devWorkingReviews: AdminProductReview[] | null = null;
 
 function ensureDevWorkingStore(): AdminProductReview[] {
-  if (!import.meta.env.DEV || !isDevFixtureModeEnabled()) return [];
+  if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) || !isDevFixtureModeEnabled()) return [];
   if (!devWorkingReviews) {
     devWorkingReviews = DEV_ADMIN_REVIEWS_FIXTURES.map((r) => ({
       ...r,
@@ -210,7 +214,7 @@ export async function getReviewDashboardSummary(
   filters: ReviewFilters,
   ctx: AdminReviewServiceContext
 ): Promise<{ summary: ReviewDashboardSummary; source: AdminReviewDataSource }> {
-  if (import.meta.env.DEV && isDevFixtureModeEnabled()) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled()) {
     if (ctx.devScenario === 'api_offline') {
       return {
         summary: computeSummaryFromReviews([], true),
@@ -307,7 +311,7 @@ export async function getAdminReviews(
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 6;
 
-  if (import.meta.env.DEV && isDevFixtureModeEnabled()) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled()) {
     if (ctx.devScenario === 'api_offline') {
       return {
         reviews: [],
@@ -398,7 +402,7 @@ export async function getReviewDetails(
   reviewId: string,
   ctx: AdminReviewServiceContext
 ): Promise<{ review: AdminProductReview | null; source: AdminReviewDataSource; error?: string }> {
-  if (import.meta.env.DEV && isDevFixtureModeEnabled()) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled()) {
     const found = ensureDevWorkingStore().find((r) => r.id === reviewId) ?? null;
     return {
       review: found ? sanitizeReviewForRole(found, ctx.canViewCustomerPii) : null,
@@ -456,7 +460,7 @@ async function runDevOrBackendMutation(
   ctx: AdminReviewServiceContext,
   applyDevFn: () => { review: AdminProductReview; message: string } | { error: string }
 ): Promise<ReviewModerationMutationResult> {
-  if (import.meta.env.DEV && isDevFixtureModeEnabled()) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled()) {
     if (ctx.devScenario === 'api_offline' || ctx.devScenario === 'failing_mutation') {
       return {
         ok: false,
@@ -794,7 +798,7 @@ export async function getProductReviewInsights(
   backendMessage?: string;
   errorCategory?: 'session_expired' | 'forbidden' | 'server' | 'network';
 }> {
-  if (import.meta.env.DEV && isDevFixtureModeEnabled()) {
+  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled()) {
     if (ctx.devScenario === 'api_offline') return { insights: [], source: 'backend_offline' };
     if (ctx.devScenario === 'empty') return { insights: [], source: 'dev_preview' };
 
@@ -875,7 +879,7 @@ export async function getProductReviewInsights(
 }
 
 export function getCustomerReviewAggregatesSync(): Record<string, CustomerReviewAggregate> {
-  if (!import.meta.env.DEV || !isDevFixtureModeEnabled()) return {};
+  if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) || !isDevFixtureModeEnabled()) return {};
   const map: Record<string, CustomerReviewAggregate> = {};
   for (const r of ensureDevWorkingStore()) {
     const existing = map[r.customerId] ?? {
@@ -898,7 +902,7 @@ export function getProductReviewStatsSync(): Record<
   string,
   { averageRating: number; totalReviews: number; distribution: Array<{ rating: number; count: number }> }
 > {
-  if (!import.meta.env.DEV || !isDevFixtureModeEnabled()) return {};
+  if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) || !isDevFixtureModeEnabled()) return {};
   const grouped: Record<string, AdminProductReview[]> = {};
   for (const r of ensureDevWorkingStore()) {
     (grouped[r.productId] ??= []).push(r);

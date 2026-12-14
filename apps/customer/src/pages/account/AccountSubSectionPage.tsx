@@ -43,7 +43,7 @@ export function CustomerReviewsPlaceholderPage() {
     <AccountShellLayout
       eyebrow="VERIFIED PRODUCT FEEDBACK"
       title="My Reviews"
-      description="View submitted product reviews tied to verified delivered purchases. Full moderation publishing connects in Phase 5."
+      description="View submitted product reviews and garment media tied to verified delivered purchases."
     >
       {loading && (
         <div className="h-40 bg-white border border-[var(--border-subtle)] rounded-arch animate-pulse" />
@@ -121,26 +121,23 @@ export function CustomerReviewsPlaceholderPage() {
 export function CustomerReturnsPlaceholderPage() {
   return (
     <AccountShellLayout
-      eyebrow="PLANNED MODULE · PHASE 6"
+      eyebrow="CUSTOMER RETURNS"
       title="Returns & Refunds"
-      description="Return requests with video evidence proof, courier pickup tracking, and Cashfree refund lifecycle."
+      description="Return requests, courier pickup tracking, and Cashfree refund lifecycle."
     >
       <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 sm:p-8 space-y-4">
-        <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] font-mono text-[10px] font-bold uppercase tracking-[0.14em] rounded-sharp">
-          PHASE 6 ROADMAP PLACEHOLDER
-        </div>
         <h2 className="font-editorial text-xl font-bold text-[var(--color-deep-blue)] uppercase">
           Return Requests &amp; Refund Tracking
         </h2>
         <p className="text-xs sm:text-sm text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
-          Full customer return initiation, video evidence upload, admin verification queue integration, and Cashfree refund status tracking will be implemented in Phase 6 without fabricating refund outcomes on the client.
+          Initiate and track garment returns from your delivered orders or open your live Returns workspace.
         </p>
         <div className="flex flex-wrap gap-3 pt-1">
           <Link
-            to="/account/orders"
+            to="/account/returns"
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors"
           >
-            View Delivered Orders <ArrowRight className="w-3.5 h-3.5" />
+            Open My Returns <ArrowRight className="w-3.5 h-3.5" />
           </Link>
           <Link
             to="/policies#returns"
