@@ -49,13 +49,22 @@ export function CloudinaryImage({
       quality: 'auto',
       ...transforms,
     });
+    // The bundled fixture registry includes unrelated stock photos in some
+    // product slots. Never swap to another garment when browsing a detail.
+    if (/^\/images\/prod-\d+-(front|alt)\.jpg$/.test(built) && publicId.startsWith('videya/catalog/')) {
+      return createEditorialGarmentPlaceholder({
+        ...fallbackSpec,
+        code: 'DESIGN STUDY',
+        variant: publicId.endsWith('-alt') ? 'detail' : 'front',
+      });
+    }
     // If Cloudinary cloud name is unset, buildCloudinaryUrl produces a generic SVG;
     // prefer the product-specific placeholder spec when running in local fixture mode.
     if (built.startsWith('data:image/svg+xml')) {
       return fallbackUri;
     }
     return built;
-  }, [hasFailed, publicId, transforms, fallbackUri]);
+  }, [hasFailed, publicId, transforms, fallbackUri, fallbackSpec]);
 
   return (
     <img

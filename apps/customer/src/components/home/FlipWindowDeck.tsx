@@ -2,6 +2,7 @@ import { ReleaseClock } from './ReleaseClock';
 import { KeyboardEvent, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Layers, Sparkles } from 'lucide-react';
+import { GarmentStudy } from '@/components/common/GarmentStudy';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { useRevealOnScroll } from '@/lib/useRevealOnScroll';
 import { formatInr } from '@/services/catalogService';
@@ -10,9 +11,10 @@ import type { DropWindowItem } from '@/types/catalog';
 interface FlipWindowDeckProps {
   windows: DropWindowItem[];
   loading?: boolean;
+  editorial?: boolean;
 }
 
-export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps) {
+export function FlipWindowDeck({ windows, loading = false, editorial = false }: FlipWindowDeckProps) {
   const { ref, isVisible } = useRevealOnScroll<HTMLElement>();
   const [activeIndex, setActiveIndex] = useState(0);
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev'>('next');
@@ -64,7 +66,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
     return null;
   }
 
-  const activeItem = windows[activeIndex];
+  const activeItem = windows[activeIndex] ?? windows[0];
   const savingsInr = Math.max(0, activeItem.mrp_inr - activeItem.offer_price_inr);
   const formattedStep = String(activeIndex + 1).padStart(2, '0');
   const formattedTotal = String(total).padStart(2, '0');
@@ -86,7 +88,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
             <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[var(--color-fuchsia)] text-white rounded-sharp mb-3">
               <Layers className="w-3.5 h-3.5" />
               <span className="eyebrow-label text-white font-semibold">
-                INTERACTIVE FLIP DECK // NEW DEALS &amp; UPCOMING DRESSES
+                04 / {editorial ? 'DESIGN ARCHIVE' : 'RELEASE CALENDAR'}
               </span>
             </div>
             <h2
@@ -99,7 +101,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
 
           <div className="flex items-center gap-4">
             <span className="hidden sm:inline font-mono text-[11px] tracking-[0.16em] text-[var(--color-ice-blue)] uppercase">
-              USE ← / → KEYS OR CLICK CARD
+              SELECT A WINDOW · ← / →
             </span>
             <div className="px-3.5 py-2 bg-white/10 border border-white/25 rounded-arch font-mono text-xs tracking-[0.18em]">
               <span className="text-white font-bold px-1.5 py-0.5 bg-[var(--color-fuchsia)] rounded-sharp mr-1">
@@ -114,7 +116,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
           <span style={{ transform: `scaleX(${(activeIndex + 1) / total})` }} />
         </div>
         {/* Main Split Stage: Left 3D Layered Deck | Right Detail Inspector */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <div className="release-stage grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left: Layered Stacked 3D Perspective Cards */}
           <div className="lg:col-span-6">
             <div className="relative h-[400px] sm:h-[510px] w-full max-w-[440px] mx-auto perspective-stage select-none">
@@ -180,13 +182,13 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                           {item.window_code}
                         </span>
                         <span className="font-mono text-[10px] tracking-[0.14em] text-[var(--color-ice-blue)] uppercase">
-                          {item.deal_badge}
+                          {editorial ? 'DESIGN PREVIEW' : item.deal_badge}
                         </span>
                       </div>
 
                       {/* Garment Visual (Clean natural photography) */}
                       <div className="relative flex-1 bg-[var(--color-ice-blue)]/40 overflow-hidden">
-                        <CloudinaryImage
+                        {editorial ? <GarmentStudy title={item.title} /> : <CloudinaryImage
                           publicId={item.public_id}
                           alt={item.title}
                           transforms={{ width: 720, crop: 'fill', aspectRatio: '4:5' }}
@@ -197,20 +199,20 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                             tone: item.tone,
                             silhouette: item.silhouette,
                           }}
-                        />
+                        />}
                       </div>
 
                       {/* Clean White Card Caption Footer */}
                       <div className="p-4 bg-white border-t border-[var(--border-subtle)]">
                         <p className="font-mono text-[10px] tracking-[0.16em] text-[var(--ink-muted)] uppercase">
-                          {item.edition_label}
+                          {editorial ? item.category_label : item.edition_label}
                         </p>
                         <h3 className="font-editorial text-lg sm:text-xl font-bold text-[var(--color-deep-blue)] mt-0.5">
                           {item.title}
                         </h3>
                         <div className="flex items-center justify-between mt-1.5">
                           <span className="font-mono text-sm font-bold text-[var(--color-deep-blue)]">
-                        {item.offer_price_inr > 0 ? formatInr(item.offer_price_inr) : item.release_date_label}
+                        {editorial ? item.window_code : item.offer_price_inr > 0 ? formatInr(item.offer_price_inr) : item.release_date_label}
                           </span>
                           <span className="font-mono text-[10px] font-semibold tracking-[0.16em] text-[var(--color-fuchsia)] uppercase">
                             {isActive ? 'CLICK CARD TO ADVANCE →' : 'SELECT WINDOW'}
@@ -233,21 +235,17 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                 <ArrowLeft className="w-3.5 h-3.5" /> PREV
               </button>
 
-                <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Window steps">
+                <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Window steps">
                 {windows.map((win, idx) => (
                   <button
                     key={win.id}
                     type="button"
-                    role="tab"
-                    aria-selected={idx === activeIndex}
+
+                    aria-pressed={idx === activeIndex}
                     aria-label={`Select ${win.window_code}`}
                     onClick={() => jumpTo(idx)}
-                    className={`h-2 transition-all duration-300 rounded-full cursor-pointer ${
-                      idx === activeIndex
-                        ? 'w-7 bg-[var(--color-fuchsia)]'
-                        : 'w-2.5 bg-white/30 hover:bg-white/70'
-                    }`}
-                  />
+                    className="window-tab"
+                    >{String(idx + 1).padStart(2, '0')}</button>
                 ))}
               </div>
 
@@ -263,7 +261,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
 
           {/* Right: Garment / Deal Detail Inspector */}
           <div className="lg:col-span-6">
-            <div key={activeItem.id} className="release-inspector p-5 sm:p-8 lg:p-10 bg-white text-[var(--color-deep-blue)] border border-white/20 rounded-2xl deck-elevation space-y-5 sm:space-y-6">
+            <div key={activeItem.id} data-phase={editorial ? "archive" : activeItem.schedule?.phase} className="release-inspector ice-pane p-5 sm:p-8 lg:p-10 bg-white text-[var(--color-deep-blue)] border border-white/20 rounded-2xl deck-elevation space-y-5 sm:space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-[var(--border-subtle)]">
                 <div>
                   <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
@@ -275,12 +273,12 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[var(--color-fuchsia)] text-white font-mono text-[11px] font-semibold uppercase tracking-[0.14em] rounded-arch">
                   <Sparkles className="w-3 h-3" />
-                  {activeItem.deal_badge}
+                  {editorial ? 'DESIGN PREVIEW' : activeItem.deal_badge}
                 </span>
               </div>
 
               {/* Pricing Block */}
-              {activeItem.offer_price_inr > 0 && (
+              {!editorial && activeItem.offer_price_inr > 0 && (
               <div className="flex flex-wrap items-baseline gap-4">
                 <span className="font-editorial text-3xl sm:text-4xl font-bold text-[var(--color-deep-blue)]">
                   {formatInr(activeItem.offer_price_inr)}
@@ -313,7 +311,8 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                 </div>
               </div>)}
 
-              {/* Sizes + Release Timing */}
+              {/* The local design archive only describes the garments. */}
+              {editorial ? <p className="edition-availability">Release schedule unavailable. Check the collection for current prices and sizes.</p> : (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
                 {!activeItem.schedule && (
                 <div>
@@ -337,9 +336,9 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                   <p className="font-mono text-xs font-semibold text-[var(--color-deep-blue)] mt-1.5">
                     {activeItem.release_date_label}
                   </p>
-                  <ReleaseClock item={activeItem} />
+                  <ReleaseClock key={activeItem.id} item={activeItem} />
                 </div>
-              </div>
+              </div>)}
 
               {/* Action CTA */}
               <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row gap-3">
@@ -347,7 +346,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                   to={activeItem.target_route}
                   className="flex-1 min-h-[46px] py-3.5 px-6 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 active:scale-[0.98] transition-all rounded-full"
                 >
-                  {activeItem.cta_label} <ArrowRight className="w-4 h-4" />
+                  {editorial ? 'Explore the design' : activeItem.cta_label} <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
                   to="/collections/all"

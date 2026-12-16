@@ -183,7 +183,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
         );
       } else {
         const message = registrationNotice(result.user.fullName, result.verificationRequired);
-        if (message) announce(message);
+        if (message) announce(message, 'welcome');
         navigate(safeRedirectTarget, { replace: true });
       }
     } catch (err) {

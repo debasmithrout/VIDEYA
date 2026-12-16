@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Eye, Heart, Plus } from 'lucide-react';
+import { GarmentStudy } from '@/components/common/GarmentStudy';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { ProductQuickViewModal } from '@/components/catalog/ProductQuickViewModal';
 import { useStorefront } from '@/context/StorefrontContext';
@@ -13,7 +14,9 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const { addToCart, toggleWishlist, isWishlisted } = useStorefront();
-  const [isHovered, setIsHovered] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const isHovered = hovered || focused;
   const [selectedSize, setSelectedSize] = useState<GarmentSize>(
     product.available_sizes[0] ?? 'M'
   );
@@ -21,9 +24,10 @@ export function ProductCard({ product }: ProductCardProps) {
   const [heartAnimated, setHeartAnimated] = useState(false);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
 
+  const closeQuickView = useCallback(() => setQuickViewOpen(false), []);
   const wishlisted = isWishlisted(product.id);
   const primaryImage = product.images.find((img) => img.is_primary) ?? product.images[0];
-  const secondaryImage = product.images.find((img) => !img.is_primary) ?? primaryImage;
+  const secondaryImage = product.images.find((img) => img.public_id && img.public_id !== primaryImage?.public_id);
   const hasSecondarySwap = Boolean(
     primaryImage && secondaryImage && secondaryImage.id !== primaryImage.id
   );
@@ -32,7 +36,13 @@ export function ProductCard({ product }: ProductCardProps) {
     product.compare_at_price_inr !== null && product.compare_at_price_inr > product.price_inr;
 
   const handleQuickAdd = (size: GarmentSize) => {
+    if (justAdded) return;
     setSelectedSize(size);
+    if (product.available_colors.length > 1 || (product.variants.length > 0 &&
+      !product.variants.some(variant => variant.size === size && variant.stock_qty > 0))) {
+      setQuickViewOpen(true);
+      return;
+    }
     addToCart(product, size, product.available_colors[0]?.name);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1200);
@@ -49,13 +59,15 @@ export function ProductCard({ product }: ProductCardProps) {
     <>
       <article
         className="group flex flex-col bg-white border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[var(--shadow-card-hover)]"
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
+        onMouseEnter={() => setHovered(window.matchMedia('(hover: hover)').matches)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
       >
         {/* 4:5 Portrait Image Container with Smooth Hover Swap */}
         <div className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/35 overflow-hidden">
           <Link to={`/products/${product.slug}`} className="block w-full h-full">
-            <CloudinaryImage
+            {!primaryImage && /t-?shirt|tee\b|jacket|blazer|coat|dress|overshirt/i.test(product.title) ? <GarmentStudy title={product.title} /> : <CloudinaryImage
               publicId={primaryImage?.public_id ?? ''}
               alt={primaryImage?.alt ?? product.title}
               transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
@@ -71,7 +83,7 @@ export function ProductCard({ product }: ProductCardProps) {
                 silhouette: primaryImage?.silhouette ?? 'blazer',
                 variant: 'front',
               }}
-            />
+            />}
 
             {hasSecondarySwap && secondaryImage && (
               <CloudinaryImage
@@ -143,7 +155,7 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
 
           {/* Desktop Quick-Size Bar on Hover */}
-          <div className="hidden sm:flex absolute inset-x-0 bottom-0 p-2.5 bg-[var(--color-deep-blue)]/95 backdrop-blur-xs border-t border-white/15 translate-y-full group-hover:translate-y-0 group-focus-within:translate-y-0 transition-transform duration-300 transition-architectural items-center justify-between gap-1.5 z-10">
+          <div className="hidden sm:flex absolute inset-x-0 bottom-0 p-2.5 bg-[var(--color-deep-blue)]/95 backdrop-blur-xs border-t border-white/15 translate-y-full opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-hover:translate-y-0 group-focus-within:translate-y-0 transition-[transform,opacity] duration-300 transition-architectural items-center justify-between gap-1.5 z-10">
             <span className="font-mono text-[9px] tracking-[0.14em] text-[var(--color-ice-blue)] uppercase shrink-0">
               QUICK SIZE
             </span>
@@ -239,6 +251,7 @@ export function ProductCard({ product }: ProductCardProps) {
                   ? 'bg-[var(--color-deep-blue)] text-white'
                   : 'bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white'
               }`}
+              disabled={justAdded}
               aria-label={`Add ${product.title} to bag`}
             >
               {justAdded ? (
@@ -258,7 +271,8 @@ export function ProductCard({ product }: ProductCardProps) {
 
       <ProductQuickViewModal
         product={quickViewOpen ? product : null}
-        onClose={() => setQuickViewOpen(false)}
+        initialSize={selectedSize}
+        onClose={closeQuickView}
       />
     </>
   );

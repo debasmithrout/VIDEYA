@@ -85,7 +85,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)] transition-shadow">
+    <header className="masthead ice-pane sticky top-0 z-40 w-full border-b border-[var(--border-subtle)] transition-shadow">
       {/* Primary Header Bar */}
       <div className="max-w-[1440px] mx-auto px-3 sm:px-6 xl:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Mobile Menu + Brand Emblem & Wordmark */}

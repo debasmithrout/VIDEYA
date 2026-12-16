@@ -891,7 +891,7 @@ export function CheckoutPage() {
                       to={`/account/orders/${encodeURIComponent(submissionResult.orderId)}`}
                       className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors"
                     >
-                      View Order <ArrowRight className="w-3.5 h-3.5" />
+                      View Order &amp; Track <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   )}
 

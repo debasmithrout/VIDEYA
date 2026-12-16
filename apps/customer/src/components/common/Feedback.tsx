@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { VideyaLogo } from './VideyaLogo';
 
 export function BrandLoad({ label }: { label: string }) {
   return <div role="status" className="brand-load">
-    <VideyaLogo variant="mark" />{label}
+    <span className="mark-scan"><VideyaLogo variant="mark" /></span>{label}
   </div>;
 }
 
@@ -15,21 +16,32 @@ export function ConfirmationMark() {
   </svg>;
 }
 
-const Announce = createContext<(text: string) => void>(() => {});
+type NoticeKind = 'welcome' | 'standard';
+const Announce = createContext<(text: string, kind?: NoticeKind) => void>(() => {});
 export const useConfirmation = () => useContext(Announce);
 
 export function Confirmations({ children }: { children: ReactNode }) {
-  const [notice, setNotice] = useState<{text:string} | null>(null);
+  const [notice, setNotice] = useState<{text:string; kind:NoticeKind} | null>(null);
   const timer = useRef<number>();
-  const announce = useCallback((text: string) => {
-    setNotice({text});
+  const announce = useCallback((text: string, kind:NoticeKind = 'standard') => {
+    setNotice({text, kind});
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setNotice(null), 3900);
+    if (kind !== 'welcome') timer.current = window.setTimeout(() => setNotice(null), 3900);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   return <Announce.Provider value={announce}>
     {children}
-    {notice && <div role="status" className="store-note" key={notice.text}>
+    {notice?.kind === 'welcome' ? (
+      <aside className="account-welcome ice-pane" aria-label="New account">
+        <VideyaLogo variant="mark" />
+        <div>
+          <span className="eyebrow-label">VIDEYA / THE NEXT DIMENSION</span>
+          <p role="status">{notice.text}</p>
+          <Link to="/collections/all" onClick={() => setNotice(null)}>Explore collection →</Link>
+        </div>
+        <button type="button" aria-label="Dismiss welcome" onClick={() => setNotice(null)}>×</button>
+      </aside>
+    ) : notice && <div role="status" className="store-note" key={notice.text}>
       <ConfirmationMark />{notice.text}
     </div>}
   </Announce.Provider>;

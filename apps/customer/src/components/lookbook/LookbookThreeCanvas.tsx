@@ -266,7 +266,11 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
       onTouchEnd={handleTouchEnd}
     >
       {/* Pure White Runway Stage */}
-      <div className="relative w-full h-[460px] sm:h-[520px] lg:h-[550px] bg-white overflow-hidden">
+      <div className="runway-light relative w-full h-[460px] sm:h-[520px] lg:h-[550px] bg-white overflow-hidden">
+        <div aria-hidden="true" className="runway-index" key={activeOutfit.id}>
+          <span>{String(activeIndex + 1).padStart(2, '0')}</span>
+          <i />
+        </div>
         {/* Deterministic Loading Screen */}
         {isLoading && (
           <div role="status" className="absolute inset-0 z-30 bg-white flex flex-col items-center justify-center gap-3 p-6">
@@ -310,7 +314,7 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
         <canvas
           ref={canvasRef}
           onClick={handleCanvasClick}
-          className="w-full h-full block cursor-pointer"
+          className="relative w-full h-full block cursor-pointer"
           aria-label="Interactive 3D Runway — Click a model or numbered pin to inspect"
         />
 
@@ -327,7 +331,7 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
         )}
 
         {/* Top-Right Active Look Tag */}
-        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 px-2.5 py-1 bg-white/90 border border-[var(--color-ice-blue)] rounded-sharp pointer-events-none flex items-center gap-1.5">
+        <div className="look-ticket absolute top-3 right-3 sm:top-4 sm:right-4 z-20 px-2.5 py-1 bg-white/90 border border-[var(--color-ice-blue)] rounded-sharp pointer-events-none flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
           <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-[var(--color-deep-blue)] font-semibold">
             {activeOutfit.lookCode}<span className="hidden sm:inline"> · {activeOutfit.title}</span>
@@ -366,7 +370,7 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
                   className={`pointer-events-none hidden sm:block absolute left-full ml-2 px-2 py-0.5 w-max max-w-[11rem] whitespace-normal text-left rounded-sharp font-mono text-[9px] uppercase tracking-[0.12em] shadow-sm transition-opacity ${
                     isSelected
                       ? 'opacity-100 bg-[var(--color-deep-blue)] text-white'
-                      : 'opacity-0 group-hover:opacity-100 bg-white border border-[var(--color-ice-blue)] text-[var(--color-deep-blue)]'
+                      : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 bg-white border border-[var(--color-ice-blue)] text-[var(--color-deep-blue)]'
                   }`}
                 >
                   {pin.label}

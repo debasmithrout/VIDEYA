@@ -37,7 +37,15 @@ export function MobileFilterDrawer({
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeWide = () => {
+      if (desktop.matches) setSheet(null);
+    };
+    desktop.addEventListener('change', closeWide);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      desktop.removeEventListener('change', closeWide);
+    };
   }, [sheet]);
 
   const activeFilterCount =
@@ -52,8 +60,8 @@ export function MobileFilterDrawer({
 
   return (
     <>
-      {/* Sticky Mobile Bottom SORT | FILTER Bar (stacked above MobileBottomNav) */}
-      <div className="lg:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] inset-x-0 z-30 bg-[var(--color-deep-blue)] text-white border-t border-white/20 grid grid-cols-2 divide-x divide-white/15">
+      {/* Keep the controls in the layout above the results. */}
+      <div className="lg:hidden sticky top-14 sm:top-16 mb-4 z-30 bg-[var(--color-deep-blue)] text-white border-t border-white/20 grid grid-cols-2 divide-x divide-white/15">
         <button
           type="button"
           onClick={() => setSheet('sort')}

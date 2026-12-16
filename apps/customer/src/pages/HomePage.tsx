@@ -25,6 +25,8 @@ import type {
 
 export function HomePage() {
   const [deals, setDeals] = useState<DealOffer[]>([]);
+  const [archive, setArchive] = useState(true);
+  const [winterEditorial, setWinterEditorial] = useState(true);
   const [windows, setWindows] = useState<DropWindowItem[]>([]);
   const [loadingDeals, setLoadingDeals] = useState(true);
   const [loadingWindows, setLoadingWindows] = useState(true);
@@ -40,12 +42,14 @@ export function HomePage() {
 
     fetchDealsPedestal().then((res) => {
       if (!active) return;
+      setWinterEditorial(res.usingFallback);
       setDeals(res.data);
       setLoadingDeals(false);
     });
 
     fetchUpcomingDropWindows().then((res) => {
       if (!active) return;
+      setArchive(res.usingFallback);
       setWindows(res.data);
       setLoadingWindows(false);
     });
@@ -87,10 +91,10 @@ export function HomePage() {
       <LookbookStudio />
 
       {/* Band 3: WINTERWEAR & LIVE DROPS — 4-Card 3D Winterwear & Live Deals Showcase */}
-      <DealsPedestalStrip deals={deals} loading={loadingDeals} />
+      <DealsPedestalStrip deals={deals} editorial={winterEditorial} loading={loadingDeals} />
 
       {/* Band 4: SEQUENTIAL RELEASE WINDOWS — Interactive 3D Sequential Flip Window Deck */}
-      <FlipWindowDeck windows={windows} loading={loadingWindows} />
+      <FlipWindowDeck windows={windows} editorial={archive} loading={loadingWindows} />
 
       {/* Band 5: Multi-Row Category & Sub-Collection Grid */}
       <CategoryGridBand />

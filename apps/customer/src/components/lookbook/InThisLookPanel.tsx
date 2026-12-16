@@ -341,6 +341,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
   return (
     <aside
       aria-label="In This Look Product Specifications and Cart"
+      data-inspector=""
       className={`bg-white border border-[var(--color-ice-blue)] rounded-arch flex flex-col justify-between shadow-sm ${className}`}
     >
       {/* Top Clean Editorial Header */}
@@ -422,6 +423,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
                 itemRefs.current[product.id] = el;
               }}
               data-drag-product-id={product.id}
+              data-selected={isHighlighted}
               draggable={false}
               onPointerDown={(e) => {
                 if (!e.isPrimary || e.button !== 0 || !onStartProductDrag) return;

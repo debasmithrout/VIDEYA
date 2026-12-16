@@ -1,0 +1,254 @@
+/* A full-width printed cover. The copy and the glass offer share one baseline. */
+.campaign {
+  isolation: isolate;
+  min-height: clamp(640px, calc(100svh - 65px), 1050px);
+  background: var(--studio-shadow);
+}
+.campaign-film {
+  translate: var(--pan-x,0) var(--pan-y,0);
+  transition: translate 380ms var(--ease);
+}
+.campaign [data-hero-slide] {
+  scale: 1.025;
+  transition: opacity var(--campaign) ease, scale 6s var(--ease);
+}
+.campaign [data-active=true] { scale: 1.055 }
+.campaign-shade {
+  position:absolute; inset:0;
+  background:linear-gradient(0deg,var(--studio-shadow),transparent 60%),
+    linear-gradient(68deg,var(--studio-shadow),transparent 62%);
+}
+.campaign-copy { padding: clamp(4rem,10svh,9rem) var(--margin-page) 1.5rem }
+.campaign-layout { display:flex; align-items:end; justify-content:space-between; gap:2rem }
+.campaign-story { container-type:inline-size; width:49%; color:white; text-shadow:0 2px 14px var(--studio-shadow) }
+.campaign-kicker, .issue-edge {
+  display:flex; align-items:center; gap:.8rem; font:700 var(--type-tiny) var(--font-mono); letter-spacing:.18em;
+}
+.campaign-kicker b { color:var(--color-fuchsia) }
+.campaign-kicker i {
+  width:3.3rem; height:1rem;
+  background:repeating-linear-gradient(110deg,var(--color-fuchsia) 0 3px,transparent 3px 6px);
+  transform:skewX(-8deg);
+}
+.campaign h1 {
+  margin:clamp(1.5rem,4vh,4rem) 0 0;
+  position:relative;
+  font:900 min(11.9cqi,9.2rem)/.98 var(--type-display);
+  letter-spacing:-.064em;
+  width:max-content;
+  max-width:100%;
+  -webkit-text-stroke:.009em currentColor;
+}
+.campaign h1 span { display:block; overflow:visible; padding:.06em 0 .08em; margin:-.06em 0 -.075em }
+.campaign h1 strong { display:block; font-weight:inherit; white-space:nowrap; word-spacing:.045em }
+.campaign h1 span:nth-child(2) strong { font-style:italic }
+.campaign h1 svg {
+  position:absolute; width:61%; height:auto; left:39%; bottom:-7%; stroke:var(--color-fuchsia);
+  stroke-width:4.5; stroke-linecap:round; rotate:-3deg; pointer-events:none;
+}
+
+.campaign-actions { display:flex; flex-wrap:wrap; gap:.65rem; text-shadow:none; margin-top:clamp(1.55rem,4vh,3rem) }
+.campaign-actions a {
+  min-height:clamp(52px,4.4vw,70px); display:flex; align-items:center; justify-content:center;
+  gap:.85rem; padding:.8rem clamp(1.15rem,2vw,2.75rem); font:700 var(--type-tiny) var(--font-mono);
+  text-transform:uppercase; letter-spacing:.09em; border:1px solid; transition: background var(--shift),color var(--shift);
+}
+.campaign-actions a:first-child { background:var(--color-fuchsia); color:white; border-color:transparent }
+.campaign-actions a + a { background:var(--studio-shadow); color:var(--color-ice-blue) }
+.campaign-actions a span { translate: var(--attract,0) 0; transition:translate 160ms var(--ease) }
+.campaign-actions a:hover { background:var(--color-deep-blue); border-color:transparent; color:white }
+.issue-edge {
+  position:absolute; top:2rem; right:1.4rem; writing-mode:vertical-rl;
+  color:var(--color-ice-blue); font-size:.62rem; text-shadow:0 0 5px var(--studio-shadow);
+}
+.issue-edge i { width:1px; height:2.25rem; background:currentColor }
+.issue-edge span { writing-mode:horizontal-tb; font:900 italic clamp(2.5rem,4vw,5rem)/1 var(--type-display); letter-spacing:-.08em }
+.campaign-notes { width:clamp(20rem,28vw,28rem) }
+.campaign-notes p:first-child { color:white; font-size:clamp(.95rem,1.26vw,1.4rem); line-height:1.32; margin-bottom:1.45rem }
+.campaign-offer {
+  position:relative; display:block; width:100%; max-width:100%;
+  overflow:hidden; color:var(--color-deep-blue); border-top:3px solid var(--color-fuchsia);
+}
+.campaign-offer > img { width:22%; height:100%; object-position:60% 20% }
+.campaign-offer > div { min-height:6.2rem; padding:.9rem 1rem .9rem calc(22% + 1rem); gap:.75rem }
+.campaign-offer > div > div > div { display:grid; gap:.35rem }
+.campaign-offer > div > div > div > span { color:var(--color-deep-blue); padding:0; background:none }
+.campaign-offer > div > div > div > span:first-child { font:700 .6rem var(--font-mono); letter-spacing:.16em }
+.campaign-offer > div > div > div > span + span { font:900 clamp(.88rem,1.13vw,1.15rem)/1.05 var(--type-display); letter-spacing:-.04em }
+.campaign-offer p { display:none }
+.campaign-offer > div > span { font-size:0; background:var(--color-deep-blue); border-radius:100%; width:42px; height:42px; padding:0; gap:0; justify-content:center }
+.campaign-offer > div > span svg { width:18px; height:18px; color:white; rotate:-40deg }
+.campaign-nav { display:flex; justify-content:space-between; align-items:center; margin-top:clamp(1.6rem,5svh,4.5rem) }
+.campaign-nav > div:first-child, .campaign-nav > div:first-child a { color:var(--color-ice-blue); font-weight:700 }
+.campaign-nav > div:first-child a:hover { text-decoration-thickness:2px; text-decoration-color:var(--color-fuchsia) }
+.campaign-nav [role=group] { padding:.2rem 1rem; color:white; background:#134371ee }
+.campaign-nav [role=group] button { width:clamp(44px,4vw,72px); height:44px }
+.campaign-track { display:block; width:100%; height:3px; background:#d8e2eb88 }
+.campaign-track::after { content:''; display:block; height:100%; transform:scaleX(0); transform-origin:left; background:white }
+[aria-pressed=true] .campaign-track { background:var(--color-fuchsia) }
+[aria-pressed=true] .campaign-track::after { animation:progress-fill var(--interval) linear forwards }
+[data-stopped=true] .campaign-track::after { animation-play-state:paused }
+@keyframes cut-in { from {clip-path:inset(0 -10% 100% -10%);transform:translateY(.4em) skewY(3deg)} to {clip-path:inset(-10%)} }
+@keyframes underline-cover { from {stroke-dashoffset:1} }
+@media (prefers-reduced-motion:no-preference) {
+  .campaign h1 strong { animation:cut-in 570ms var(--headline-ease) backwards }
+  .campaign h1 span + span strong { animation-delay:var(--stagger) }
+  .campaign h1 path { stroke-dasharray:1; animation:underline-cover 560ms 300ms var(--ease) backwards }
+  .issue-edge span { animation:rise-in var(--reveal) var(--ease) }
+}
+@media (min-width:768px) and (max-width:1050px) {
+  .campaign { min-height:clamp(660px,80svh,850px) }
+  .campaign-layout { gap:1rem }
+  .campaign h1 { font-size:11.65cqi }
+  .campaign-story { width:55% }
+  .campaign-actions a { font-size:.64rem; padding-inline:.75rem }
+  .campaign-actions a { padding:.65rem .85rem; letter-spacing:.04em }
+  .campaign-notes { width:38% }
+  .campaign-offer > div { padding-left:calc(22% + .65rem); padding-right:.65rem }
+  .campaign-offer > div > span { width:36px;height:36px }
+
+}
+@media (max-width:767px) {
+  .campaign { min-height:calc(100svh - 56px); display:block }
+  .campaign-film { height:clamp(22rem,60svh,48rem); overflow:hidden }
+  .campaign img[data-hero-slide] { object-position:76% 8% }
+  .campaign-shade { height:clamp(22rem,60svh,48rem); background:linear-gradient(transparent 42%, var(--studio-shadow) 98%) }
+  .campaign-copy { padding:clamp(12rem,35svh,27rem) var(--margin-page) 1.25rem }
+  .issue-edge { top:1.2rem; left:var(--margin-page); right:auto; font-size:0; gap:.35rem }
+  .issue-edge span { font-size:2.1rem }
+  .campaign-layout { display:block }
+  .campaign-story { width:100% }
+  .campaign-kicker { font-size:.6rem; background:var(--studio-shadow); width:max-content; max-width:100%; padding:.45rem; letter-spacing:.1em }
+  .campaign-kicker i { width:2rem; height:.72rem }
+  .campaign h1 { font-size:11.95cqi; margin-top:1.1rem; line-height:.94 }
+
+  .campaign-notes { width:100% }
+  .campaign-notes > p { display:none }
+  .campaign-actions { margin-top:1.4rem }
+  .campaign-actions a { flex:1 1 40%; min-height:48px; gap:5px; padding:.55rem .22rem; letter-spacing:.035em; font-size:clamp(.58rem,2.5vw,.75rem) }
+  .campaign-actions a svg { width:14px }
+  .campaign-offer { width:100%; margin:1.1rem 0 1rem; border-top:1px solid; border-bottom:1px solid; box-shadow:none }
+  .campaign-offer > div { padding:.6rem .4rem .6rem calc(18% + .7rem); min-height:4.7rem }
+  .campaign-offer > img { width:18% }
+  .campaign-nav { flex-direction:column-reverse; gap:.45rem; margin-top:0 }
+  .campaign-nav > div { width:100%; justify-content:space-between }
+  .campaign-nav > div:first-child { font-size:.6rem; letter-spacing:.12em }
+  .campaign-nav [role=group] { padding:.1rem .5rem; gap:2px }
+  .campaign-nav [role=group] > span { font-size:.58rem; letter-spacing:0 }
+  .campaign-nav [role=group] button { width:clamp(30px,9.4vw,58px) }
+}
+@media (max-height:650px) and (max-width:480px) {
+  .campaign-copy { padding-top:31svh }
+
+}
+@media (prefers-reduced-motion: reduce) {
+  .campaign [data-hero-slide] { scale:1 }
+  .campaign-track::after { animation:none }
+}
+@media(min-width:1051px) and (min-height:800px) {
+  .campaign-copy { padding-bottom:2.2rem }
+}
+@media(orientation:landscape) and (max-height:540px) and (min-width:540px) {
+  .campaign { display:block; min-height:0 }
+  .campaign-film, .campaign-shade { height:100% }
+  .campaign-film img[data-hero-slide] { object-position:75% 10% }
+  .campaign-shade { background:linear-gradient(85deg,var(--studio-shadow),transparent) }
+  .campaign-notes { width:100% }
+  .campaign-notes > p { display:none }
+  .campaign-copy { padding-block:1.2rem; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem }
+  .campaign-layout { display:contents }
+  .campaign-kicker { padding:0; font-size:.57rem; gap:.5rem; background:none }
+  .campaign-story { width:55%; grid-column:1/-1 }
+  .campaign h1 { font-size:11.7cqi; margin-top:1rem }
+
+  .campaign-actions { margin-top:1.3rem; gap:.4rem }
+  .campaign-actions a { flex:1 1 42%; letter-spacing:0; font-size:.6rem; padding:.35rem; min-height:44px; gap:3px }
+  .campaign-offer { margin:0; width:100%; align-self:end }
+  .campaign-offer > div { min-height:4.35rem; padding-block:.45rem }
+  .campaign-nav { margin-top:0; display:grid; justify-content:end; padding-bottom:.5rem; gap:.45rem }
+  .campaign-nav > div:first-child { display:flex; justify-content:space-between; padding:.1rem .5rem; background:var(--studio-shadow); font-size:.56rem }
+  .campaign-nav [role=group] { gap:4px; padding:.15rem .5rem }
+  .campaign-nav [role=group] button { width:40px }
+  .issue-edge { top:1rem; right:1rem; left:auto; font-size:0 }
+  .issue-edge span { font-size:1.85rem }
+  .issue-edge i { display:none }
+}
+@media(max-height:540px) and (min-width:540px) and (max-width:700px) {
+  .campaign-nav { display:flex; margin-top:1.5rem; flex-direction:column-reverse; align-items:stretch }
+  .campaign-offer { position:relative; inset:auto; width:100% }
+  .campaign-copy { display:block }
+  .campaign-layout { display:flex; flex-wrap:wrap }
+  .campaign-story { width:62% }
+}
+
+/* One transparent portrait moves from the knit and jacket closure to full length.
+   The background light and the original wordmark never tint product imagery. */
+.cover-studio {
+  position:absolute; inset:0; display:grid; justify-items:center; overflow:hidden;
+  transition:opacity var(--campaign) var(--ease);
+  background:radial-gradient(ellipse at 52% 62%,var(--studio-halo),var(--color-deep-blue) 43%,var(--studio-shadow) 82%);
+}
+.campaign[data-cover=false] .cover-studio { opacity:0 }
+.cover-studio img { position:absolute; top:12%; width:82%; opacity:.34 }
+.cover-light {
+  position:absolute; inset:3% 0 12%; width:100%; margin:auto;
+  filter:drop-shadow(0 0 1.2rem var(--color-fuchsia));
+}
+.cover-light::before {
+  content:''; display:block; width:100%; height:100%;
+  mask:url(/videya-mark-ivory.png) no-repeat center / contain;
+  background:linear-gradient(135deg,var(--color-fuchsia) 37%,var(--studio-rose) 53%,var(--color-fuchsia) 71%);
+}
+.campaign img[data-hero-slide=runway-cover] {
+  object-fit:contain; object-position:50% 0; scale:1; transform-origin:50% 36%;
+  transform:scale(1.08); height:100%; width:100%; max-width:none;
+
+}
+.campaign[data-cover=true] .campaign-shade {
+  background:linear-gradient(transparent 49%,#071b2d99 88%,var(--studio-shadow)),
+    linear-gradient(64deg,var(--studio-shadow),transparent 48%);
+}
+.campaign-actions a:first-child { position:relative; overflow:hidden; isolation:isolate }
+.campaign-actions a:first-child::before {
+  content:''; position:absolute; inset:0; background:var(--color-deep-blue);
+  z-index:-1; transform:translateX(-102%); transition:transform var(--panel,300ms) var(--ease)
+}
+.campaign-actions a:first-child:is(:hover,:focus-visible)::before { transform:none }
+.campaign-actions a:first-child:hover { background:var(--color-fuchsia) }
+.campaign-actions a:first-child:hover svg { translate:3px 0 }
+.campaign-actions a:first-child svg { transition:translate var(--shift) var(--ease) }
+@keyframes portrait-reveal {
+  0% { transform:scale(4.7) rotate(-8deg) }
+  24% { transform:scale(3.95) rotate(-6deg) }
+  59% { transform:scale(1.45) }
+  100% { transform:scale(1.08) }
+}
+@keyframes light-up {
+  0%,32% { opacity:0; transform:scale(.84) }
+  68%,100% { opacity:1; transform:none }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .campaign[data-cover=true] img[data-hero-slide=runway-cover] {
+    animation:portrait-reveal var(--interval) var(--ease) both;
+  }
+  .campaign[data-cover=true] .cover-light { animation:light-up var(--interval) ease both }
+  .campaign[data-cover=true][data-stopped=true] :is(img[data-hero-slide=runway-cover],.cover-light) { animation-play-state:paused }
+}
+@media(max-width:767px) and (orientation:portrait) {
+  .campaign[data-cover=true] .campaign-shade { background:linear-gradient(transparent 38%,var(--studio-shadow) 98%) }
+  .cover-studio img { width:95%; top:18% }
+  .campaign-copy { padding-top:clamp(9rem,36svh,27rem) }
+  .campaign-kicker { padding:.4rem .55rem }
+}
+@media(max-width:380px) {
+  .campaign-nav [role=group] { gap:3px; padding-inline:.3rem }
+  .campaign-nav [role=group] button { width:9.5vw }
+  .campaign-nav [role=group] .rotation-switch { width:40px }
+}
+@media(orientation:landscape) and (max-height:540px) {
+  .campaign img[data-hero-slide=runway-cover] { left:19% }
+  .cover-light { translate:19% 0 }
+}
+:root[data-lite] .cover-light, :root[data-lite] .campaign img[data-hero-slide=runway-cover] {
+  animation:none; filter:none
+}

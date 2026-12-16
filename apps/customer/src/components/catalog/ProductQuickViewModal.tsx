@@ -1,6 +1,7 @@
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Heart, ShoppingBag, X } from 'lucide-react';
+import { ArrowRight, Heart, ShoppingBag, X } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { BackInStockNotifyCard } from '@/components/catalog/BackInStockNotifyCard';
 import { useStorefront } from '@/context/StorefrontContext';
@@ -9,11 +10,12 @@ import type { GarmentSize, Product } from '@/types/catalog';
 
 interface ProductQuickViewModalProps {
   product: Product | null;
+  initialSize?: GarmentSize;
   onClose: () => void;
 }
 
-export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModalProps) {
-  const { addToCart, toggleWishlist, isWishlisted, openDrawer } = useStorefront();
+export function ProductQuickViewModal({ product, initialSize, onClose }: ProductQuickViewModalProps) {
+  const { addToCart, toggleWishlist, isWishlisted } = useStorefront();
   const [selectedSize, setSelectedSize] = useState<GarmentSize | undefined>(
     product?.available_sizes[0]
   );
@@ -21,22 +23,22 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
     product?.available_colors[0]?.name ?? 'Default'
   );
   const [activeImageIdx, setActiveImageIdx] = useState(0);
-  const [addedConfirm, setAddedConfirm] = useState(false);
 
   useEffect(() => {
     if (!product) return;
-    setSelectedSize(product.available_sizes[0]);
+    setSelectedSize(initialSize && product.available_sizes.includes(initialSize)
+      ? initialSize : product.available_sizes[0]);
     setSelectedColor(product.available_colors[0]?.name ?? 'Default');
     setActiveImageIdx(0);
-    setAddedConfirm(false);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, product]);
+  }, [onClose, product, initialSize]);
 
+  const dialog = useDialogFocus(Boolean(product));
   if (!product) return null;
 
   const wishlisted = isWishlisted(product.id);
@@ -53,19 +55,21 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
         v.color_name.trim().toLowerCase() === selectedColor.trim().toLowerCase()
     );
     if (match) return match.stock_qty;
+    if (product.available_colors.length) return 0;
     const sizeMatch = product.variants.find((v) => v.size === size);
     return sizeMatch ? sizeMatch.stock_qty : 1;
   };
 
   const handleAdd = () => {
+    if (selectedSize && getStockForSize(selectedSize) <= 0) return;
     addToCart(product, selectedSize ?? product.available_sizes[0] ?? 'M', selectedColor);
-    setAddedConfirm(true);
-    window.setTimeout(() => setAddedConfirm(false), 1400);
+    onClose();
   };
 
   return (
     <div
       className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      ref={dialog}
       role="dialog"
       aria-modal="true"
       aria-label={`Quick view ${product.title}`}
@@ -253,21 +257,9 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
                   type="button"
                   disabled={Boolean(selectedSize && getStockForSize(selectedSize) <= 0)}
                   onClick={handleAdd}
-                  className={`flex-1 min-h-[48px] px-5 py-3 font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                    addedConfirm
-                      ? 'bg-[var(--color-deep-blue)] text-white'
-                      : 'bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white'
-                  }`}
+                  className={`flex-1 min-h-[48px] px-5 py-3 font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white`}
                 >
-                  {addedConfirm ? (
-                    <>
-                      <Check className="w-4 h-4" /> Added to Bag
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingBag className="w-4 h-4" /> Add to Bag
-                    </>
-                  )}
+                  <ShoppingBag className="w-4 h-4" /> Add to Bag
                 </button>
                 <button
                   type="button"
@@ -292,18 +284,6 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
                 >
                   Full Product Details &amp; Fit Assistant <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
-                {addedConfirm && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      openDrawer('cart');
-                    }}
-                    className="font-mono text-[11px] font-bold uppercase text-[var(--color-fuchsia)] hover:underline cursor-pointer"
-                  >
-                    Open Bag
-                  </button>
-                )}
               </div>
             </div>
           </div>

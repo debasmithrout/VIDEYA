@@ -6,25 +6,25 @@ const VALUE_PILLARS = [
     code: '01',
     icon: Layers,
     title: '340–560 GSM TEXTILES',
-    detail: 'Japanese virgin wool, 3-layer storm gabardine & 520GSM organic Supima.',
+    detail: 'Check the weight and composition of each style on its product page.',
   },
   {
     code: '02',
     icon: Sparkles,
-    title: 'ARCHITECTURAL CUT',
-    detail: 'Full-canvas shoulders & articulated seams built for zero-crease drape.',
+    title: 'Size guide',
+    detail: 'Compare the size chart with a garment you already own.',
   },
   {
     code: '03',
     icon: Truck,
-    title: '24H READY DISPATCH',
-    detail: 'Complimentary insured Shiprocket express delivery on orders above ₹9,999.',
+    title: 'Delivery',
+    detail: 'Check delivery options and charges for your address at checkout.',
   },
   {
     code: '04',
     icon: ShieldCheck,
-    title: '30-DAY TAILORED EXCHANGE',
-    detail: 'Precision size swaps and Cashfree encrypted INR checkout protection.',
+    title: 'Orders & returns',
+    detail: 'Track orders from your account and check the return policy for eligibility.',
   },
 ];
 
@@ -35,7 +35,7 @@ export function ValueStripBand() {
     <section
       ref={ref}
       aria-label="VIDEYA Craftsmanship and Service Guarantees"
-      className={`bg-white text-[var(--color-deep-blue)] border-t border-[var(--border-subtle)] reveal-band ${
+      className={`service-directory bg-white text-[var(--color-deep-blue)] border-t border-[var(--border-subtle)] reveal-band ${
         isVisible ? 'reveal-band-visible' : 'reveal-band-hidden'
       }`}
     >

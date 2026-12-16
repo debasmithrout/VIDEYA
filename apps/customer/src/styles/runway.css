@@ -1,0 +1,107 @@
+#lookbook-studio {
+  position:relative; padding-block:var(--band-space); background:var(--paper);
+}
+#lookbook-studio > div > .runway-heading:first-child { border-bottom:0; margin-bottom:0 }
+#lookbook-studio .runway-heading h2 {
+  font:900 italic var(--type-section)/1 var(--type-display); letter-spacing:-.055em;
+  -webkit-text-stroke:.006em; margin-left:-.04em;
+}
+.runway-heading > div > div:first-child { gap:1rem }
+.runway-heading > div > div:first-child::after { content:""; width:4.5rem; height:2px; background:var(--color-fuchsia) }
+.runway-heading p { font-size:clamp(.84rem,1.02vw,1.06rem) }
+.runway-light {
+  isolation:isolate;
+  background: radial-gradient(ellipse 42% 110% at center, white 44%, transparent 96%),
+    linear-gradient(160deg, var(--color-ice-blue), white 46%, var(--color-ice-blue));
+  border-inline:1px solid var(--border-subtle);
+  box-shadow: inset 0 -2px var(--border-subtle);
+}
+.runway-light::before {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(110deg, transparent 16%, #ffffff87 16.1%, transparent 28%, transparent 70%, #ffffffaa 88%, transparent 88.1%);
+}
+.runway-index {
+  position:absolute; top:15%; left:4%; right:4%; user-select:none; pointer-events:none;
+  display:flex; align-items:center; gap:1rem; color:var(--color-deep-blue);
+  font:700 .65rem var(--font-mono); text-transform:uppercase; letter-spacing:.16em
+}
+.runway-index span {
+  font:900 italic clamp(5rem,13vw,15rem)/.89 var(--type-display);
+  -webkit-text-stroke:1.5px #13437150; letter-spacing:-.1em; color:transparent
+}
+.runway-index i { width:3.5rem; height:2px; background:var(--color-fuchsia) }
+.runway-light canvas { touch-action:pan-y }
+.look-ticket { padding:.6rem 1rem; background:var(--color-deep-blue); color:white; border:0 }
+.look-ticket span:last-child { color:inherit }
+.runway-light button[aria-label^=Pin] {
+  width:36px; height:36px; border-radius:50%; border:1px solid var(--color-deep-blue);
+  box-shadow:0 0 0 5px #d8e2eb73, 0 4px 16px #13437121
+}
+.runway-light button[aria-label^=Pin][aria-pressed=true] { background:var(--color-fuchsia); border-color:white; box-shadow:0 0 0 6px #db0d752b }
+.runway-light button[aria-label^=Pin] > span + span { padding:.6rem .75rem; margin-left:1.1rem; box-shadow:var(--lift) }
+.runway-light button[aria-label^=Pin] > span + span::before {
+  content:"";position:absolute; top:50%; right:100%; width:1.25rem; height:1px; background:var(--color-fuchsia)
+}
+[data-inspector] { background:var(--paper); box-shadow:var(--lift); border-radius:0; border-top:3px solid var(--color-deep-blue) }
+[data-inspector] [data-drag-product-id] { border-radius:0; transition:background-color var(--shift), box-shadow var(--shift) }
+[data-inspector] [data-selected=true] { background:white; box-shadow:inset 3px 0 var(--color-fuchsia) }
+[data-inspector] [data-grip] { color:var(--color-fuchsia) }
+[data-drag-product-id] button[aria-pressed], [aria-label^="Select size for"] button { min-width:40px; min-height:40px }
+[aria-label^="Select size for"] { max-height:75dvh; overflow:auto }
+[data-testid=lookbook-floating-bag] button {
+  border:1px solid var(--border-strong); border-radius:0; box-shadow:var(--lift);
+  padding:.55rem 1.25rem; position:relative;
+}
+[data-testid=lookbook-floating-bag] button::after {
+  content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;background:var(--color-fuchsia);
+  transform:scaleX(.1); transform-origin:left; transition:transform var(--shift) var(--ease)
+}
+[data-testid=lookbook-floating-bag][data-near=true] button::after { transform:scaleX(.55) }
+[data-testid=lookbook-floating-bag][data-drop-active=true] button::after { transform:scaleX(1) }
+[data-testid=lookbook-floating-bag][data-drop-active=true] button { border-color:var(--color-fuchsia); background:var(--paper) }
+.paper-bag {
+  flex:none; position:relative; width:64px; aspect-ratio:58/64;
+  filter:drop-shadow(2px 5px 3px #13437133);
+  transition: transform var(--panel) var(--settle);
+}
+.paper-bag > img { position:absolute; left:18%; top:40%; width:54%; aspect-ratio:1; object-fit:contain }
+.paper-bag > span {
+  position:absolute; right:-6px; top:4px; min-width:24px; border:2px solid var(--color-ice-blue);
+  padding:2px 5px; background:var(--color-fuchsia); color:white; font:700 .75rem/16px var(--font-mono);
+  border-radius:50%; font-variant-numeric:tabular-nums
+}
+.paper-bag svg { overflow:visible }
+.paper-bag svg path { transform-origin:26px 19px; transition:transform var(--panel) var(--settle) }
+[data-near=true] .paper-bag { transform:translateY(-3px) rotate(-3deg) }
+[data-near=true] .rear-handle { transform:translateY(-6px) skewX(-8deg) }
+[data-near=true] .front-handle { transform:scaleY(.7) }
+[data-near=true] .bag-mouth { transform:scaleY(1.9) }
+[data-drop-active=true] .paper-bag { transform:scale(1.08) }
+[data-drop-active=true] .front-handle { transform:scaleY(-.6) }
+[data-caught=true] .paper-bag { animation:bag-catch var(--reveal) var(--settle) }
+.garment-lift { border:2px solid var(--color-fuchsia); overflow:hidden; color:var(--color-deep-blue) }
+.garment-lift > div:first-child { width:32%; height:100%; align-self:center }
+.garment-lift > div:first-child img { object-fit:cover }
+.garment-lift button, .garment-lift [data-grip] { visibility:hidden }
+@media (min-width:1024px) and (prefers-reduced-motion:no-preference) {
+  [data-inspector] { animation:inspect-in var(--reveal) var(--ease) }
+  .runway-index { animation:rise-in var(--reveal) var(--ease) }
+}
+@keyframes inspect-in { from { opacity:0; transform:translate3d(16px,0,0) } }
+@media (max-width:1023px) {
+  .runway-index { top:12%; font-size:0 }
+  .runway-index i { display:none }
+  #lookbook-studio .runway-heading h2 { font-size:clamp(2.5rem,10vw,4.5rem) }
+  .look-sheet { padding-bottom:var(--safe-bottom) }
+  .look-sheet > div:first-child { background:var(--color-ice-blue); padding:.55rem }
+  .look-sheet [data-inspector] { box-shadow:none; border-top:0 }
+  .look-sheet .paper-bag { width:50px }
+  .runway-light button:not([aria-label^=Pin]) { min-height:44px; min-width:44px }
+}
+@media(max-width:639px) {
+  .runway-light { height:clamp(350px,55svh,480px) }
+  .runway-index span { font-size:clamp(4rem,19vw,7rem) }
+}
+@media(prefers-reduced-motion:reduce) {
+  [data-testid=lookbook-floating-bag] :is(.paper-bag,path) { transform:none }
+}

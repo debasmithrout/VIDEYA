@@ -1,3 +1,4 @@
+import { RunwayPrelude } from '@/components/home/RunwayPrelude';
 /**
  * LookbookStudio.tsx
  *
@@ -231,14 +232,15 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
       aria-label="VIDEYA Interactive Lookbook — Try The Look"
       className={`scroll-mt-24 py-8 sm:py-10 lg:py-10 bg-white text-[var(--color-deep-blue)] border-b border-[var(--border-subtle)] ${className}`}
     >
+      <RunwayPrelude />
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
         {/* Clean Editorial Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-4 sm:mb-5">
+        <div className="runway-heading flex flex-col md:flex-row md:items-end justify-between gap-3 mb-4 sm:mb-5">
           <div>
             <div className="inline-flex items-center gap-2 mb-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
               <span className="font-mono text-[10px] tracking-[0.2em] text-[var(--color-deep-blue)] uppercase font-semibold">
-                VIDEYA RUNWAY
+                VIDEYA RUNWAY / 02
               </span>
             </div>
 
@@ -445,7 +447,7 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
             className="fixed inset-0 bg-[var(--color-deep-blue)]/55 backdrop-blur-xs"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <div className="look-sheet relative z-10 w-full overflow-y-auto shadow-2xl bg-white pb-[env(safe-area-inset-bottom)]">
+          <div className="look-sheet ice-pane relative z-10 w-full overflow-y-auto shadow-2xl bg-white pb-[env(safe-area-inset-bottom)]">
             <div className="sticky top-0 z-20 p-3 bg-white/95 backdrop-blur-xs border-b border-[var(--color-ice-blue)]">
               <FloatingShoppingBag
                 containerRef={mobileBagRef}

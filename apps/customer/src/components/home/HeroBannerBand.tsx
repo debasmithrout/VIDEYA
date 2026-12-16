@@ -77,6 +77,13 @@ export const HERO_ROTATION_INTERVAL_MS = 5000;
 
 export const HERO_SLIDES: HeroSlide[] = [
   {
+    id: 'runway-cover',
+    src: '/images/runway/look-05-cutout.png',
+    webpSrc: '/images/runway/look-05-cutout-848.webp',
+    alt: 'VIDEYA winter campaign, black puffer over a ribbed knit and tailored trousers',
+    objectPositionClass: 'object-top',
+  },
+  {
     id: 'sale-campaign',
     src: '/images/hero-sale-campaign.jpg',
     webpSrc: '/images/hero-sale-campaign.webp',
@@ -178,6 +185,55 @@ export function HeroBannerBand() {
   const safeIndex = activeSlideIndex % slides.length;
   const activeSlide = slides[safeIndex] ?? slides[0];
   const [loaded, setLoaded] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    const root = campaign.current;
+    if (!root) return;
+    const media = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+    let frame = 0;
+    let box: DOMRect | undefined;
+    let x = 0, y = 0;
+    let magnet: HTMLElement | null = null;
+    const reset = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      root.style.removeProperty('--pan-x');
+      root.style.removeProperty('--pan-y');
+      magnet?.style.removeProperty('--attract');
+      magnet = null;
+      box = undefined;
+    };
+    const move = (event: PointerEvent) => {
+      if (!media.matches || event.pointerType !== 'mouse' || document.documentElement.hasAttribute('data-lite')) return;
+      x = event.clientX;
+      y = event.clientY;
+      const target = (event.target as Element).closest<HTMLElement>('.campaign-actions a');
+      if (target !== magnet) magnet?.style.removeProperty('--attract');
+      magnet = target;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        box ??= root.getBoundingClientRect();
+        const action = magnet?.getBoundingClientRect();
+        root.style.setProperty('--pan-x', ((x - box.left) / box.width - .5) * 20 + 'px');
+        root.style.setProperty('--pan-y', ((y - box.top) / box.height - .5) * 12 + 'px');
+        if (action) magnet?.style.setProperty('--attract', ((x - action.left) / action.width - .5) * 10 + 'px');
+      });
+    };
+    root.addEventListener('pointermove', move);
+    root.addEventListener('pointerleave', reset);
+    window.addEventListener('resize', reset);
+    window.addEventListener('scroll', reset, {passive:true});
+    media.addEventListener('change', reset);
+    return () => {
+      reset();
+      root.removeEventListener('pointermove', move);
+      root.removeEventListener('pointerleave', reset);
+      window.removeEventListener('resize', reset);
+      window.removeEventListener('scroll', reset);
+      media.removeEventListener('change', reset);
+    };
+  }, []);
+
   const stopped = paused || hovered || focused || reducedMotion || !visible || !loaded.has(activeSlide.src);
   useEffect(() => {
     let inView = true;
@@ -216,6 +272,7 @@ export function HeroBannerBand() {
     <section
       aria-label="VIDEYA Winter Campaign Hero"
       ref={campaign}
+      data-cover={!publishedCampaigns.length && safeIndex === 0}
       data-stopped={stopped}
       style={{ '--interval': HERO_ROTATION_INTERVAL_MS + 'ms' } as React.CSSProperties}
       onMouseEnter={() => setHovered(window.matchMedia('(hover: hover)').matches)}
@@ -243,10 +300,16 @@ export function HeroBannerBand() {
           setFocused(false);
         }
       }}
-      className="campaign relative w-full text-white overflow-hidden flex items-end"
+      className="campaign relative w-full overflow-hidden flex items-end"
     >
       {/* Full-Bleed Auto-Rotating Menswear Campaign Slides */}
-      <div aria-hidden="true" className="absolute inset-0 w-full h-full">
+      <div aria-hidden="true" className="campaign-film absolute inset-0 w-full h-full">
+        {!publishedCampaigns.length && (
+          <div className="cover-studio">
+            <img src="/videya-wordmark-ivory.png" alt="" />
+            <i className="cover-light" />
+          </div>
+        )}
         {slides.map((slide, index) => {
           const isActive = index === safeIndex;
           // Stacked slides share a viewport, so native lazy loading starts them all at once.
@@ -254,6 +317,9 @@ export function HeroBannerBand() {
           const settle = () => setLoaded(prev => prev.has(slide.src) ? prev : new Set(prev).add(slide.src));
           return (
             <picture key={slide.id}>
+              {slide === HERO_SLIDES[0] && (
+                <source media="(max-width: 639px)" type="image/webp" srcSet="/images/runway/look-05-cutout-512.webp" />
+              )}
               {shouldLoad && slide.mobileSrc && slide.mobileSrc !== slide.src && (
                 <source media="(max-width: 639px)" srcSet={slide.mobileSrc} />
               )}
@@ -269,7 +335,7 @@ export function HeroBannerBand() {
                 decoding="async"
                 data-hero-slide={slide.id}
                 data-active={isActive ? 'true' : 'false'}
-                className={`absolute inset-0 w-full h-full object-cover ${slide.objectPositionClass} select-none transition-[opacity,transform] duration-1000 ease-out will-change-[opacity,transform] ${
+                className={`absolute inset-0 w-full h-full object-cover ${slide.objectPositionClass} select-none transition-[opacity,transform] duration-1000 ease-out ${
                   isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.04]'
                 }`}
               />
@@ -279,80 +345,70 @@ export function HeroBannerBand() {
       </div>
 
       <div aria-hidden="true" className="campaign-shade" />
+      <div className="issue-edge" aria-hidden="true">
+        <span key={activeSlide.id}>{String(safeIndex + 1).padStart(2, '0')}</span>
+        <i /> VIDEYA · THE NEXT DIMENSION
+      </div>
 
       {/* Foreground Campaign Content */}
-      <div className="campaign-copy relative z-10 w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-16">
-        <div className="space-y-4 sm:space-y-6">
-          <div className="campaign-kicker">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--color-ice-blue)]">
-              AW26 // TRANSIT ARCHIVE
-            </span>
-          </div>
-
-          <h1 key={activeSlide.id} className="uppercase">
-            The State of{' '}
-            <span className="text-[var(--color-ice-blue)] block sm:inline">Being Ready.</span>
-          </h1>
-
-          <p className="text-xs sm:text-base text-[var(--color-ice-blue)]/95 max-w-xl leading-relaxed">
-            Minimalist luxury streetwear and contemporary tailoring engineered for continuous transit. Japanese wool-blends, sealed storm gabardine, and 520GSM organic interlock.
-          </p>
-
-          <div className="campaign-actions">
-            <Link
-              to="/collections/all"
-              className="group inline-flex items-center justify-center gap-2.5 min-h-[48px] px-7 py-3.5 bg-[var(--color-fuchsia)] hover:bg-white text-white hover:text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.18em] rounded-full shadow-md active:scale-[0.98] transition-all"
-            >
-              <span>Explore Collection</span>
-              <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
-            </Link>
-            <Link
-              to="/men-all-products"
-              className="inline-flex items-center justify-center gap-2.5 min-h-[48px] px-7 py-3.5 bg-[#134371]/70 backdrop-blur-md border border-[#D8E2EB]/60 text-white hover:bg-[#D8E2EB] hover:text-[#134371] font-mono text-xs font-semibold uppercase tracking-[0.18em] rounded-full active:scale-[0.98] transition-all"
-            >
-              Shop Men&apos;s Archive
-            </Link>
-          </div>
-
-          {/* Visual Editorial Winter Sale Campaign Banner — Entire Card Clickable -> /collections/deals */}
-          <Link
-            to={winterSaleOffer.destination}
-            data-testid="hero-winter-sale-banner"
-            aria-label={`${winterSaleOffer.eyebrow}: ${winterSaleOffer.headline}. ${winterSaleOffer.supportingLine}. ${winterSaleOffer.ctaLabel}`}
-            className="campaign-offer group"
-          >
-            {/* Campaign Garment Visual Background */}
-            <img
-              src={winterSaleOffer.bannerImageSrc}
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 w-full h-full object-cover object-[76%_24%] transition-transform duration-700 group-hover:scale-105 select-none pointer-events-none"
-            />
-            <div className="relative z-10 min-h-[72px] sm:min-h-[84px] lg:min-h-[92px] px-4 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3 sm:gap-5">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--color-fuchsia)] text-white font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.16em]">
-                    {winterSaleOffer.eyebrow}
-                  </span>
-                  <span className="font-editorial text-sm sm:text-base lg:text-lg font-bold uppercase tracking-wide text-white leading-tight">
-                    {winterSaleOffer.headline}
-                  </span>
-                </div>
-                <p className="text-[11px] sm:text-xs text-[var(--color-ice-blue)] line-clamp-1 sm:line-clamp-none">
-                  {winterSaleOffer.supportingLine}
-                </p>
-              </div>
-
-              <span className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 sm:px-4 py-1.5 rounded-full bg-white text-[var(--color-deep-blue)] group-hover:bg-[var(--color-fuchsia)] group-hover:text-white font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] shrink-0 shadow-sm transition-colors">
-                <span>{winterSaleOffer.ctaLabel}</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[var(--color-fuchsia)] group-hover:text-white transition-transform duration-300 group-hover:translate-x-0.5" />
-              </span>
+      <div className="campaign-copy relative z-10 w-full">
+        <div className="campaign-layout">
+          <div className="campaign-story">
+            <div className="campaign-kicker"><i /> THE NEXT DIMENSION <b>/</b> AW26</div>
+            <h1 className="uppercase">
+              <span><strong>The State of</strong></span>{' '}
+              <span><strong>Being Ready.</strong></span>
+              <svg viewBox="0 0 410 124" fill="none" aria-hidden="true">
+                <path pathLength="1" d="M375 20C264 -11 9 32 9 85C9 141 391 100 400 46C407 1 262 6 143 29M28 112Q184 89 346 100" />
+              </svg>
+            </h1>
+            <div className="campaign-actions">
+              <Link to="/collections/all"><span>Explore Collection</span><ArrowRight size={18} /></Link>
+              <Link to="/men-all-products"><span>Shop Men&apos;s Archive</span></Link>
             </div>
-          </Link>
+          </div>
+
+          <div className="campaign-notes">
+            <p>Streetwear in motion. Precision tailoring. <br/>Layers built for the city.</p>
+            <Link
+              to={winterSaleOffer.destination}
+              data-testid="hero-winter-sale-banner"
+              aria-label={`${winterSaleOffer.eyebrow}: ${winterSaleOffer.headline}. ${winterSaleOffer.supportingLine}. ${winterSaleOffer.ctaLabel}`}
+              className="campaign-offer ice-pane group"
+            >
+              {/* Campaign Garment Visual Background */}
+              <img
+                src={winterSaleOffer.bannerImageSrc}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover object-[76%_24%] transition-transform duration-700 group-hover:scale-105 select-none pointer-events-none"
+              />
+              <div className="relative z-10 min-h-[72px] sm:min-h-[84px] lg:min-h-[92px] px-4 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3 sm:gap-5">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--color-fuchsia)] text-white font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.16em]">
+                      {winterSaleOffer.eyebrow}
+                    </span>
+                    <span className="font-editorial text-sm sm:text-base lg:text-lg font-bold uppercase tracking-wide text-white leading-tight">
+                      {winterSaleOffer.headline}
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-[var(--color-ice-blue)] line-clamp-1 sm:line-clamp-none">
+                    {winterSaleOffer.supportingLine}
+                  </p>
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 sm:px-4 py-1.5 rounded-full bg-white text-[var(--color-deep-blue)] group-hover:bg-[var(--color-fuchsia)] group-hover:text-white font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] shrink-0 shadow-sm transition-colors">
+                  <span>{winterSaleOffer.ctaLabel}</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[var(--color-fuchsia)] group-hover:text-white transition-transform duration-300 group-hover:translate-x-0.5" />
+                </span>
+              </div>
+            </Link>
+          </div>
         </div>
 
         {/* Campaign Meta & Tactile Slide Indicators */}
-        <div className="campaign-nav mt-8 pt-3 border-t border-white/30 flex flex-wrap items-center justify-between gap-3">
+        <div className="campaign-nav">
           <div className="flex items-center gap-3.5 sm:gap-5 text-[11px] font-mono uppercase tracking-[0.16em] text-[var(--color-ice-blue)]/90">
             <span>AW26 CAMPAIGN</span>
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
@@ -376,7 +432,7 @@ export function HeroBannerBand() {
               {activeSlide.alt}
             </span>
             {!reducedMotion && slides.length > 1 && (
-              <button type="button" className="grid place-items-center"
+              <button type="button" className="rotation-switch grid place-items-center"
                 aria-label={paused ? 'Resume campaign rotation' : 'Pause campaign rotation'}
                 onClick={() => setPaused(value => !value)}>
                 {paused ? <Play size={15} /> : <Pause size={15} />}
@@ -392,7 +448,7 @@ export function HeroBannerBand() {
                     onClick={() => setActiveSlideIndex(index)}
                     aria-label={`Show slide ${index + 1} of ${slides.length}`}
                     aria-pressed={isActive}
-                    className="min-w-[28px] min-h-[36px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-full cursor-pointer"
+                    className="campaign-tab min-w-[28px] min-h-[36px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-full cursor-pointer"
                   >
                   <span className="campaign-track" />
                   </button>

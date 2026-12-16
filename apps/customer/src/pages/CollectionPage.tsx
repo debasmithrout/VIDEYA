@@ -385,7 +385,7 @@ export function CollectionPage({
   ];
 
   return (
-    <main className="min-h-screen bg-[var(--color-ice-blue)] pb-24 lg:pb-16">
+    <main className="collection-index min-h-screen bg-[var(--color-ice-blue)] pb-24 lg:pb-16">
       {/* Collection Header Banner */}
       <div className="bg-[var(--color-deep-blue)] text-white border-b border-white/15">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10">
@@ -500,6 +500,23 @@ export function CollectionPage({
           </div>
         )}
 
+        <MobileFilterDrawer
+          facets={facets}
+          filters={filters}
+          totalResults={total}
+          sortOptions={CATALOG_SORT_OPTIONS}
+          onChangeSort={handleChangeSort}
+          onToggleCategory={handleToggleCategory}
+          onToggleSize={handleToggleSize}
+          onToggleColor={handleToggleColor}
+          onToggleFit={handleToggleFit}
+          onToggleStyle={handleToggleStyle}
+          onToggleInStockOnly={handleToggleInStockOnly}
+          onSelectPriceRange={handleSelectPriceRange}
+          onApplyCustomPrice={handleApplyCustomPrice}
+          onClearAll={handleClearAll}
+        />
+
         {/* Content Split: Sticky Sidebar + Responsive Product Grid */}
         <div className="flex gap-8 items-start">
           <FilterSidebar
@@ -545,7 +562,7 @@ export function CollectionPage({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
+                <div className="edition-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
                   {products.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
@@ -582,24 +599,6 @@ export function CollectionPage({
           </div>
         </div>
       </div>
-
-      {/* Mobile Sticky Bottom SORT | FILTER Bar & Drawer */}
-      <MobileFilterDrawer
-        facets={facets}
-        filters={filters}
-        totalResults={total}
-        sortOptions={CATALOG_SORT_OPTIONS}
-        onChangeSort={handleChangeSort}
-        onToggleCategory={handleToggleCategory}
-        onToggleSize={handleToggleSize}
-        onToggleColor={handleToggleColor}
-        onToggleFit={handleToggleFit}
-        onToggleStyle={handleToggleStyle}
-        onToggleInStockOnly={handleToggleInStockOnly}
-        onSelectPriceRange={handleSelectPriceRange}
-        onApplyCustomPrice={handleApplyCustomPrice}
-        onClearAll={handleClearAll}
-      />
     </main>
   );
 }

@@ -151,7 +151,10 @@ export function CategoryGridBand() {
                 style={{ transitionDelay: `${Math.min(idx * 60, 280)}ms` }}
                 className={`group relative ${mobileSpan} ${desktopLayoutClass} bg-[var(--color-deep-blue)] border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] rounded-2xl overflow-hidden shadow-sm hover:shadow-[var(--shadow-card-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-fuchsia)] active:scale-[0.99] transition-all duration-300`}
               >
-                <CloudinaryImage
+                {idx === 3 ? (
+                  <img src="/images/runway/look-05.jpg" alt={cat.title} loading="lazy"
+                    className="absolute inset-0 w-full h-full object-cover object-[50%_22%] transition-transform duration-700 group-hover:scale-105" />
+                ) : <CloudinaryImage
                   publicId={cat.publicId}
                   alt={cat.title}
                   transforms={{ width: 720, crop: 'fill', aspectRatio: '4:5' }}
@@ -162,7 +165,7 @@ export function CategoryGridBand() {
                     tone: cat.tone,
                     silhouette: cat.silhouette,
                   }}
-                />
+                />}
 
                 {/* Strengthened Bottom Readability Scrim for both light & dark imagery */}
                 <div

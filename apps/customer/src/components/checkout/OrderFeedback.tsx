@@ -22,10 +22,17 @@ export function OrderFeedback({ state, cod, cancelled, verifying }: {
     : state === 'order_created_pending_confirm' ? 'Order created · Confirmation pending'
     : pending ? 'Payment verification pending'
     : cancelled ? 'Payment cancelled' : 'Payment failed';
-  return <div key={title} role={pending || paid || cod ? 'status' : 'alert'} className="flex items-center gap-4">
-    {paid ? <ConfirmationMark /> : pending || cod ? <Clock className="shrink-0" /> : <XCircle className="shrink-0" />}
+  const tone = cod ? 'delivery' : paid ? 'paid' : pending ? 'pending' : cancelled ? 'cancelled' : 'failed';
+  return <div data-outcome={tone} key={title} role={pending || paid || cod ? 'status' : 'alert'} className="flex items-center gap-4">
+    {paid ? <div className="paid-seal">
+      <ConfirmationMark />
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        {Array.from({length:12}, (_, i) => <path key={i} d="M50 3v10"
+          transform={`rotate(${i * 30} 50 50)`} />)}
+      </svg>
+    </div> : pending || cod ? <Clock className="shrink-0" /> : <XCircle className="shrink-0" />}
     <div>
-      <p className="eyebrow-label">VIDEYA / Checkout</p>
+      <p className="eyebrow-label">VIDEYA / {paid ? "Order receipt" : "Checkout"}</p>
       <h2 className="font-editorial text-2xl font-bold uppercase mt-1">{title}</h2>
     </div>
   </div>;

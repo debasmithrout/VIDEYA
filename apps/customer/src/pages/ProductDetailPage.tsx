@@ -25,6 +25,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { ProductCard } from '@/components/catalog/ProductCard';
+import { GarmentStudy } from '@/components/common/GarmentStudy';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { ProductReviewsSection } from '@/components/reviews/ProductReviewsSection';
 import { CompleteTheFitSection } from '@/components/pdp/CompleteTheFitSection';
@@ -289,7 +290,7 @@ export function ProductDetailPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] pb-24 lg:pb-12">
+    <main className="garment-page min-h-screen bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] pb-24 lg:pb-12">
       {/* Top Breadcrumb Bar */}
       <div className="bg-[var(--color-deep-blue)] text-white border-b border-white/15">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex items-center justify-between gap-4">
@@ -422,7 +423,7 @@ export function ProductDetailPage() {
                     }}
                     className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/35 overflow-hidden rounded-xl"
                   >
-                    <CloudinaryImage
+                    {!activeImage && /t-?shirt|tee\b|jacket|blazer|coat|dress|overshirt/i.test(product.title) ? <GarmentStudy title={product.title} /> : <CloudinaryImage
                       key={selectedImageIdx}
                       publicId={activeImage?.public_id ?? ''}
                       alt={activeImage?.alt ?? product.title}
@@ -436,7 +437,7 @@ export function ProductDetailPage() {
                         silhouette: activeImage?.silhouette ?? 'blazer',
                         variant: activeImage?.variant ?? 'front',
                       }}
-                    />
+                    />}
 
                     {product.badge && (
                       <span
