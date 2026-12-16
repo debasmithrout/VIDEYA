@@ -557,6 +557,15 @@ export class LookbookSceneManager {
     }
   }
 
+  public setVisible(visible: boolean) {
+    if (this.isDisposed) return;
+    if (visible && this.animationFrameId === null) this.renderLoop();
+    if (!visible && this.animationFrameId !== null) {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+  }
+
   private renderLoop = () => {
     if (this.isDisposed) return;
     this.animationFrameId = requestAnimationFrame(this.renderLoop);

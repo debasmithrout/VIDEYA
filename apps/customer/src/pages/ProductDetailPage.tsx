@@ -1,3 +1,4 @@
+import { BrandLoad } from '@/components/common/Feedback';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -28,7 +29,7 @@ import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { ProductReviewsSection } from '@/components/reviews/ProductReviewsSection';
 import { CompleteTheFitSection } from '@/components/pdp/CompleteTheFitSection';
 import { BackInStockNotifyCard } from '@/components/catalog/BackInStockNotifyCard';
-import { Garment360Viewer } from '@/components/showroom/Garment360Viewer';
+
 import { useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import { resolveProductFitProfile } from '@/lib/fitRecommendation';
@@ -45,6 +46,10 @@ import {
 import { getProductRatingSummary } from '@/services/reviewsService';
 import type { GarmentSize, Product } from '@/types/catalog';
 import type { ReviewRatingBreakdown } from '@/types/reviews';
+
+const Garment360Viewer = lazy(() =>
+  import('@/components/showroom/Garment360Viewer').then(m => ({ default: m.Garment360Viewer }))
+);
 
 const FitAssistantModal = lazy(() =>
   import('@/components/fit/FitAssistantModal').then((m) => ({
@@ -164,6 +169,7 @@ export function ProductDetailPage() {
     return (
       <main className="min-h-screen bg-[var(--color-ice-blue)] py-12 sm:py-16">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+          <BrandLoad label="Loading garment" />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7 aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl" />
             <div className="lg:col-span-5 h-[520px] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl" />
@@ -417,11 +423,12 @@ export function ProductDetailPage() {
                     className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/35 overflow-hidden rounded-xl"
                   >
                     <CloudinaryImage
+                      key={selectedImageIdx}
                       publicId={activeImage?.public_id ?? ''}
                       alt={activeImage?.alt ?? product.title}
                       loading="eager"
                       transforms={{ width: 900, crop: 'fill', aspectRatio: '4:5' }}
-                      className="w-full h-full object-cover transition-opacity duration-300"
+                      className="w-full h-full object-cover gallery-frame transition-opacity duration-300"
                       fallbackSpec={{
                         title: product.title,
                         code: product.sku_prefix,
@@ -493,7 +500,9 @@ export function ProductDetailPage() {
               </div>
             ) : (
               <div className="bg-white border border-[var(--border-subtle)] p-2 rounded-2xl pedestal-elevation">
-                <Garment360Viewer product={product} selectedColorHex={selectedColorHex} />
+                <Suspense fallback={<BrandLoad label="Loading garment viewer" />}>
+                  <Garment360Viewer product={product} selectedColorHex={selectedColorHex} />
+                </Suspense>
               </div>
             )}
           </div>

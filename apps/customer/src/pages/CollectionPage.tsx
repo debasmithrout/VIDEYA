@@ -518,7 +518,7 @@ export function CollectionPage({
 
           <div className="flex-1 min-w-0 space-y-8">
             {loading ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
+                <div role="status" aria-label="Loading collection" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
                 {Array.from({ length: 8 }).map((_, idx) => (
                   <div
                     key={idx}

@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import { Check, ShoppingBag } from 'lucide-react';
-import { VideyaLogo } from '@/components/common/VideyaLogo';
 
 interface FloatingShoppingBagProps {
   cartCount: number;
@@ -55,7 +53,8 @@ export const FloatingShoppingBag: React.FC<FloatingShoppingBagProps> = ({
           onDropProductId(productId);
         }
       }}
-      className={`transition-all duration-200 ${className}`}
+      data-caught={justDroppedPulse}
+      className={className}
     >
       <button
         type="button"
@@ -65,60 +64,32 @@ export const FloatingShoppingBag: React.FC<FloatingShoppingBagProps> = ({
             ? `Drop product here to add to VIDEYA shopping bag (${cartCount} items)`
             : `Open VIDEYA shopping bag (${cartCount} items)`
         }
-        className={`group flex items-center gap-2.5 ${
-          compact ? 'w-full justify-between px-3.5 py-2.5' : 'px-3.5 py-2.5'
-        } rounded-arch border transition-all duration-200 cursor-pointer shadow-md backdrop-blur-xs ${
-          isHighlightedOver
-            ? 'bg-[var(--color-fuchsia)] border-white text-white scale-[1.06] ring-4 ring-[var(--color-fuchsia)]/35 shadow-xl'
-            : isApproaching
-              ? 'bg-[var(--color-deep-blue)] border-[var(--color-fuchsia)] text-white scale-[1.03] ring-4 ring-[var(--color-fuchsia)]/25'
-              : isDraggingProduct
-                ? 'bg-[var(--color-deep-blue)] border-[var(--color-fuchsia)] text-white ring-2 ring-[var(--color-fuchsia)]/40'
-                : justDroppedPulse
-                  ? 'bg-[var(--color-deep-blue)] border-[var(--color-deep-blue)] text-white scale-[1.04] ring-2 ring-[var(--color-deep-blue)]/25'
-                  : 'bg-white/95 hover:bg-[var(--color-deep-blue)] border-[var(--color-deep-blue)]/25 text-[var(--color-deep-blue)] hover:text-white'
-        }`}
+        className={`flex items-center gap-4 px-4 py-2 bg-white text-black border shadow-sm transition-colors
+          ${compact ? 'w-full justify-between' : ''}
+          ${isHighlightedOver ? 'border-[var(--accent-blue)] ring-2 ring-[var(--accent-blue)]'
+          : isApproaching || isDraggingProduct ? 'border-[var(--accent-blue)]' : 'border-black/20 hover:border-black'}`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={`relative flex items-center justify-center w-8 h-8 rounded-sharp shrink-0 transition-colors ${
-              isHighlightedOver || isDraggingProduct || justDroppedPulse
-                ? 'bg-white/15'
-                : 'bg-[var(--color-ice-blue)]/65 group-hover:bg-white/15'
-            }`}
-          >
-            {(lastAddedNotice || justDroppedPulse) && !isDraggingProduct ? (
-              <Check
-                className={`w-4 h-4 ${
-                  justDroppedPulse ? 'text-white' : 'text-[var(--color-fuchsia)] group-hover:text-white'
-                }`}
-              />
-            ) : (
-              <ShoppingBag className="w-4 h-4" />
-            )}
-            <span
-              data-testid="lookbook-bag-count"
-              aria-hidden="true"
-              className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 font-mono text-[9px] font-bold flex items-center justify-center rounded-none transition-transform duration-200 ${
-                justDroppedPulse ? 'scale-125 bg-white text-[var(--color-deep-blue)]' : 'bg-[var(--color-fuchsia)] text-white'
-              }`}
-            >
-              {cartCount}
-            </span>
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="paper-bag" aria-hidden="true">
+            <svg viewBox="0 0 58 64" fill="none">
+              <path d="M19 24V13a9 9 0 0 1 18 0v11" stroke="#656565" strokeWidth="2" />
+              <path d="M6 18l6-3h40l-5 5Z" fill="#58595b" />
+              <path d="M47 18l5-3 4 43-7 4Z" fill="#424348" />
+              <path d="M6 18h41l3 44H2Z" fill="#101114" />
+              <path d="M15 22V14a10 10 0 1 1 20 0v8" stroke="#191a1c" strokeWidth="2.5" />
+              <path d="M6 18h41M2 61h48" stroke="#ffffff" opacity=".24" />
+            </svg>
+            <img src="/videya-logo-ivory.png" alt="" />
+            <span data-testid="lookbook-bag-count">{cartCount}</span>
           </div>
 
           <div className="text-left min-w-0">
             <div className="flex items-center gap-1.5">
-              <VideyaLogo
-                variant="mark"
-                surface={isHighlightedOver || isDraggingProduct || justDroppedPulse ? 'dark' : 'light'}
-                className="w-3.5 h-3.5 opacity-90 shrink-0"
-              />
               <span className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] opacity-85">
                 {isHighlightedOver ? 'DROP ZONE ACTIVE' : 'VIDEYA BAG'}
               </span>
             </div>
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] truncate max-w-[195px] mt-0.5">
+            <p role="status" className="font-mono text-[10px] font-semibold uppercase tracking-wider">
               {isHighlightedOver
                 ? 'Release to Add to Bag'
                 : isDraggingProduct

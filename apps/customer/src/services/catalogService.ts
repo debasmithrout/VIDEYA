@@ -634,6 +634,7 @@ function adaptProductToDealOffer(product: Product): DealOffer {
 function adaptDropRecordToWindow(drop: BackendDropRecord, idx: number): DropWindowItem {
   const formattedLaunch = drop.launchDateIst
     ? new Date(drop.launchDateIst).toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -642,6 +643,7 @@ function adaptDropRecordToWindow(drop: BackendDropRecord, idx: number): DropWind
 
   return {
     id: drop.id,
+    schedule: { phase: drop.phase, launch: drop.launchDateIst, end: drop.endDateIst },
     window_code: drop.code || `DROP-${String(idx + 1).padStart(2, '0')}`,
     edition_label:
       drop.phase === 'live'
@@ -651,7 +653,8 @@ function adaptDropRecordToWindow(drop: BackendDropRecord, idx: number): DropWind
           : 'UPCOMING WINDOW',
     title: drop.title,
     category_label: 'CURATED DROP',
-    deal_badge: drop.preOrderEnabled ? 'PRE-ORDER OPEN' : drop.phase.toUpperCase(),
+    deal_badge: drop.phase === 'past' ? 'COMPLETED' :
+      drop.preOrderEnabled ? 'PRE-ORDER OPEN' : drop.phase.toUpperCase(),
     fabric_spec: 'Archive Winterwear Edition',
     fit_notes: 'Tailored VIDEYA Block',
     offer_price_inr: 0,

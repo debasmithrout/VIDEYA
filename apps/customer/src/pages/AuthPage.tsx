@@ -1,3 +1,4 @@
+import { useConfirmation, registrationNotice } from '@/components/common/Feedback';
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -35,6 +36,7 @@ interface AuthPageProps {
 }
 
 export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
+  const announce = useConfirmation();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isAuthenticated, signIn, register, signOut, enterDevCustomerPreview } =
@@ -123,7 +125,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
         password: loginPassword,
       });
       setLoginPassword('');
-      setLoginNotice(`Signed in cleanly as ${signedInUser.fullName}.`);
+      announce(`Welcome back, ${signedInUser.fullName.split(' ')[0]}.`);
       navigate(safeRedirectTarget, { replace: true });
     } catch (err) {
       setLoginError(formatAuthError(err, 'POST /api/v1/auth/login'));
@@ -177,9 +179,11 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
       if (result.verificationRequired) {
         setRegVerifyTarget(result.user.email || regEmail);
         setRegPendingMessage(
-          `Account created for ${result.user.email}. Verification pending: enter the verification code or confirm the link sent by VIDEYA before signing in.`
+          'Verification pending. Enter your code or follow the verification link to finish setting up your account.'
         );
       } else {
+        const message = registrationNotice(result.user.fullName, result.verificationRequired);
+        if (message) announce(message);
         navigate(safeRedirectTarget, { replace: true });
       }
     } catch (err) {
@@ -459,7 +463,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
 
                 {/* MODE 1: CUSTOMER LOGIN */}
                 {mode === 'customer-login' && (
-                  <form onSubmit={handleCustomerLogin} className="space-y-5" noValidate>
+                  <form aria-busy={loginSubmitting} onSubmit={handleCustomerLogin} className="space-y-5" noValidate>
                     <div>
                       <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
                         CUSTOMER LOGIN
@@ -576,7 +580,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
 
                 {/* MODE 2: CUSTOMER REGISTRATION */}
                 {mode === 'customer-register' && (
-                  <form onSubmit={handleCustomerRegister} className="space-y-4" noValidate>
+                  <form aria-busy={regSubmitting || regOtpSubmitting} onSubmit={handleCustomerRegister} className="space-y-4" noValidate>
                     <div>
                       <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
                         NEW CLIENT ACCOUNT
@@ -761,14 +765,14 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                       <span>
                         I accept the{' '}
                         <Link
-                          to="/policies#terms"
+                          to="/policies#terms" style={{ display: 'inline-block' }}
                           className="text-[var(--color-deep-blue)] font-semibold underline hover:text-[var(--color-fuchsia)]"
                         >
                           Terms of Service
                         </Link>{' '}
                         and{' '}
                         <Link
-                          to="/policies#privacy"
+                          to="/policies#privacy" style={{ display: 'inline-block' }}
                           className="text-[var(--color-deep-blue)] font-semibold underline hover:text-[var(--color-fuchsia)]"
                         >
                           Privacy Policy
@@ -802,7 +806,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
 
                 {/* MODE 4: ADMIN ACCESS GATEWAY */}
                 {mode === 'admin-gateway' && (
-                  <form onSubmit={handleAdminGatewayLogin} className="space-y-5" noValidate>
+                  <form aria-busy={adminSubmitting} onSubmit={handleAdminGatewayLogin} className="space-y-5" noValidate>
                     <div className="border-b border-white/15 pb-4">
                       <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-fuchsia)]">
                         OWNER-PROVISIONED ACCESS ONLY

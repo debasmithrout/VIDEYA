@@ -1,4 +1,4 @@
-import { MouseEvent, useCallback, useState } from 'react';
+import { MouseEvent, useEffect, useRef, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, Rotate3d } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
@@ -11,81 +11,46 @@ interface DealsPedestalStripProps {
   loading?: boolean;
 }
 
-interface TiltState {
-  rotateX: number;
-  rotateY: number;
-  glareX: number;
-  glareY: number;
-  hovering: boolean;
-}
-
-const INITIAL_TILT: TiltState = {
-  rotateX: 0,
-  rotateY: 0,
-  glareX: 50,
-  glareY: 50,
-  hovering: false,
-};
-
 function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
   const [flipped, setFlipped] = useState(false);
-  const [tilt, setTilt] = useState<TiltState>(INITIAL_TILT);
-
-  const handleMouseMove = useCallback(
-    (e: MouseEvent<HTMLDivElement>) => {
-      if (flipped) return;
-      if (
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      ) {
-        return;
-      }
-
-      const rect = e.currentTarget.getBoundingClientRect();
-      const relX = (e.clientX - rect.left) / rect.width;
-      const relY = (e.clientY - rect.top) / rect.height;
-
-      const rotateY = (relX - 0.5) * 14;
-      const rotateX = (0.5 - relY) * 14;
-
-      setTilt({
-        rotateX,
-        rotateY,
-        glareX: relX * 100,
-        glareY: relY * 100,
-        hovering: true,
-      });
-    },
-    [flipped]
-  );
-
+  const stage = useRef<HTMLDivElement>(null);
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    if (flipped || !window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
+    const { clientX, clientY, currentTarget } = e;
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const rect = currentTarget.getBoundingClientRect();
+      const x = (clientX - rect.left) / rect.width - .5;
+      const y = (clientY - rect.top) / rect.height - .5;
+      if (stage.current) stage.current.style.transform =
+        `translateY(-4px) rotateX(${-y * 6}deg) rotateY(${x * 6}deg)`;
+    });
+  };
   const handleMouseLeave = useCallback(() => {
-    setTilt(INITIAL_TILT);
+    cancelAnimationFrame(frame.current);
+    stage.current?.style.removeProperty('transform');
   }, []);
-
   const handleFlipToggle = useCallback((e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    setTilt(INITIAL_TILT);
+    handleMouseLeave();
+    const card = e.currentTarget.closest('.winter-card');
+    requestAnimationFrame(() => card?.querySelector<HTMLButtonElement>('article[aria-hidden="false"] button')?.focus({preventScroll:true}));
     setFlipped((prev) => !prev);
-  }, []);
+  }, [handleMouseLeave]);
 
   return (
     <div
-      className="group relative flex flex-col perspective-stage"
+      className="winter-card group relative flex flex-col perspective-stage"
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
     >
       {/* 3D Tilt Wrapper */}
       <div
-        style={{
-          transform: flipped
-            ? 'translateY(-6px) rotateX(0deg) rotateY(0deg)'
-            : tilt.hovering
-              ? `translateY(-10px) rotateX(${tilt.rotateX.toFixed(2)}deg) rotateY(${tilt.rotateY.toFixed(2)}deg)`
-              : 'translateY(0px) rotateX(0deg) rotateY(0deg)',
-        }}
-        className="relative w-full h-[460px] sm:h-[510px] preserve-3d transition-transform duration-300 ease-out"
+        ref={stage}
+        className="relative w-full h-[510px] sm:h-[540px] preserve-3d transition-transform duration-300 ease-out"
       >
         {/* 180-Degree Flip Stage */}
         <div
@@ -102,15 +67,6 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
               flipped ? 'pointer-events-none z-0' : 'pointer-events-auto z-20'
             }`}
           >
-            {/* Specular 3D Glare Sheen (Neutral white sheen) */}
-            <div
-              aria-hidden="true"
-              style={{
-                background: `radial-gradient(circle at ${tilt.glareX}% ${tilt.glareY}%, rgba(255,255,255,0.28) 0%, rgba(216,226,235,0.10) 32%, transparent 68%)`,
-                opacity: tilt.hovering && !flipped ? 1 : 0,
-              }}
-              className="pointer-events-none absolute inset-0 z-20 transition-opacity duration-300"
-            />
 
             {/* Top Deep Blue Callout Strip */}
             <div className="relative z-10 px-3.5 py-2.5 bg-[var(--color-deep-blue)] border-b border-white/15 flex items-center justify-between gap-2">
@@ -134,6 +90,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
 
             {/* Natural Editorial Visual (Zero color tint overlay) */}
             <Link
+                tabIndex={flipped ? -1 : 0}
               to={deal.target_route}
               className="relative flex-1 flex flex-col overflow-hidden"
             >
@@ -142,7 +99,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
                   publicId={deal.public_id}
                   alt={deal.title}
                   transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
-                  className="w-full h-full object-cover transition-transform duration-700 transition-architectural group-hover:scale-105"
+                  className="w-full h-full object-cover transition-transform duration-700 transition-architectural "
                   fallbackSpec={{
                     title: deal.title,
                     code: `0${index + 1} // ${deal.code}`,
@@ -263,6 +220,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
               </div>
 
               <Link
+                tabIndex={flipped ? 0 : -1}
                 to={deal.target_route}
                 className="w-full min-h-[44px] py-3 px-4 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 active:scale-95 transition-all rounded-full"
               >
@@ -277,7 +235,7 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
       <div
         aria-hidden="true"
         className={`mx-3 h-2.5 border-x border-b transition-all duration-300 ${
-          flipped || tilt.hovering
+          flipped
             ? 'mx-1.5 bg-[var(--color-fuchsia)] border-[var(--color-fuchsia)]'
             : 'bg-[var(--color-deep-blue)] border-[var(--color-deep-blue)]'
         }`}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Pause, Play } from 'lucide-react';
 import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import { DEALS_PEDESTAL_FIXTURES } from '@/data/catalogFixtures';
 import {
@@ -63,6 +63,7 @@ export function deriveVerifiedWinterSaleOffer(
 export interface HeroSlide {
   id: string;
   src: string;
+  webpSrc?: string;
   mobileSrc?: string;
   alt: string;
   objectPositionClass: string;
@@ -78,18 +79,21 @@ export const HERO_SLIDES: HeroSlide[] = [
   {
     id: 'sale-campaign',
     src: '/images/hero-sale-campaign.jpg',
+    webpSrc: '/images/hero-sale-campaign.webp',
     alt: 'VIDEYA winter outerwear and structured wool tailoring campaign',
     objectPositionClass: 'object-[70%_14%] sm:object-[68%_15%] lg:object-[65%_15%]',
   },
   {
     id: 'transit-overcoats',
     src: '/images/hero-campaign-transit.jpg',
+    webpSrc: '/images/hero-campaign-transit.webp',
     alt: 'VIDEYA navy wool overcoats and storm gabardine in architectural courtyard',
     objectPositionClass: 'object-[70%_16%] sm:object-[70%_18%] lg:object-[72%_18%]',
   },
   {
     id: 'technical-streetwear',
     src: '/images/hero-campaign-streetwear.jpg',
+    webpSrc: '/images/hero-campaign-streetwear.webp',
     alt: 'VIDEYA heavyweight knitwear and technical trench coat transit campaign',
     objectPositionClass: 'object-[76%_14%] sm:object-[76%_15%] lg:object-[78%_15%]',
   },
@@ -110,7 +114,12 @@ function prefersReducedMotion(): boolean {
 
 export function HeroBannerBand() {
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const campaign = useRef<HTMLElement>(null);
+  const touchY = useRef(0);
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => prefersReducedMotion());
   const [publishedCampaigns, setPublishedCampaigns] = useState<HomepageCampaignSlide[]>([]);
   const [verifiedDeals, setVerifiedDeals] = useState<DealOffer[]>(DEALS_PEDESTAL_FIXTURES);
@@ -166,67 +175,97 @@ export function HeroBannerBand() {
     return () => mediaQuery.removeListener(syncPreference);
   }, []);
 
-  useEffect(() => {
-    if (isPaused || reducedMotion || slides.length <= 1) {
-      return;
-    }
-
-    const intervalId = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) {
-        return;
-      }
-      setActiveSlideIndex((prev) => (prev + 1) % slides.length);
-    }, HERO_ROTATION_INTERVAL_MS);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [isPaused, reducedMotion, slides.length]);
-
   const safeIndex = activeSlideIndex % slides.length;
   const activeSlide = slides[safeIndex] ?? slides[0];
+  const [loaded, setLoaded] = useState<ReadonlySet<string>>(() => new Set());
+  const stopped = paused || hovered || focused || reducedMotion || !visible || !loaded.has(activeSlide.src);
+  useEffect(() => {
+    let inView = true;
+    const sync = () => setVisible(inView && !document.hidden);
+    const observer = typeof IntersectionObserver === 'undefined' ? null :
+      new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); });
+    if (campaign.current) observer?.observe(campaign.current);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+
+  // Pause the progress rail and the timer at the same point.
+  const clock = useRef({ slide: 0, left: HERO_ROTATION_INTERVAL_MS });
+  useEffect(() => {
+    if (clock.current.slide !== activeSlideIndex) {
+      clock.current = { slide: activeSlideIndex, left: HERO_ROTATION_INTERVAL_MS };
+    }
+    if (stopped || slides.length < 2) return;
+    const start = performance.now();
+    const id = window.setTimeout(() => {
+      setActiveSlideIndex(i => (i + 1) % slides.length);
+    }, clock.current.left);
+    return () => {
+      window.clearTimeout(id);
+      clock.current.left = Math.max(0, clock.current.left - (performance.now() - start));
+    };
+  }, [stopped, slides.length, activeSlideIndex]);
+
   const winterSaleOffer = deriveVerifiedWinterSaleOffer(verifiedDeals, publishedCampaigns);
 
   return (
     <section
       aria-label="VIDEYA Winter Campaign Hero"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
+      ref={campaign}
+      data-stopped={stopped}
+      style={{ '--interval': HERO_ROTATION_INTERVAL_MS + 'ms' } as React.CSSProperties}
+      onMouseEnter={() => setHovered(window.matchMedia('(hover: hover)').matches)}
+      onMouseLeave={() => setHovered(false)}
+      onTouchCancel={() => { touchStartXRef.current = null; setHovered(false); }}
       onTouchStart={(e) => {
-        touchStartXRef.current = e.touches[0]?.clientX ?? null;
+        touchStartXRef.current = e.touches.length === 1 ? e.touches[0].clientX : null;
+        touchY.current = e.touches[0].clientY;
+        setHovered(true);
       }}
       onTouchEnd={(e) => {
+        setHovered(false);
         if (touchStartXRef.current === null || slides.length <= 1) return;
         const deltaX = (e.changedTouches[0]?.clientX ?? touchStartXRef.current) - touchStartXRef.current;
         touchStartXRef.current = null;
-        if (Math.abs(deltaX) >= 40) {
-          setIsPaused(true);
+        if (Math.abs(deltaX) >= 40 && Math.abs(deltaX) > Math.abs(e.changedTouches[0].clientY - touchY.current)) {
           setActiveSlideIndex((prev) =>
             deltaX < 0 ? (prev + 1) % slides.length : (prev - 1 + slides.length) % slides.length
           );
         }
       }}
-      onFocusCapture={() => setIsPaused(true)}
+      onFocusCapture={(event) => setFocused(event.target.matches(':focus-visible'))}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          setIsPaused(false);
+          setFocused(false);
         }
       }}
-      className="relative w-full min-h-[580px] sm:min-h-[620px] lg:min-h-[680px] bg-[var(--color-deep-blue)] text-white border-b border-[var(--border-subtle)] overflow-hidden flex items-end sm:items-center"
+      className="campaign relative w-full text-white overflow-hidden flex items-end"
     >
       {/* Full-Bleed Auto-Rotating Menswear Campaign Slides */}
       <div aria-hidden="true" className="absolute inset-0 w-full h-full">
         {slides.map((slide, index) => {
           const isActive = index === safeIndex;
+          // Stacked slides share a viewport, so native lazy loading starts them all at once.
+          const shouldLoad = index === 0 || isActive || loaded.has(slides[0].src);
+          const settle = () => setLoaded(prev => prev.has(slide.src) ? prev : new Set(prev).add(slide.src));
           return (
             <picture key={slide.id}>
-              {slide.mobileSrc && slide.mobileSrc !== slide.src && (
+              {shouldLoad && slide.mobileSrc && slide.mobileSrc !== slide.src && (
                 <source media="(max-width: 639px)" srcSet={slide.mobileSrc} />
               )}
+              {shouldLoad && slide.webpSrc && <source type="image/webp" srcSet={slide.webpSrc} />}
               <img
-                src={slide.src}
+                data-src={slide.src}
+                src={shouldLoad ? slide.src : undefined}
+                onLoad={settle}
+                onError={settle}
                 alt={isActive ? slide.alt : ''}
-                loading={index === 0 ? 'eager' : 'lazy'}
+                loading={isActive ? 'eager' : 'lazy'}
+                {...{ fetchpriority: isActive ? 'high' : 'low' }}
                 decoding="async"
                 data-hero-slide={slide.id}
                 data-active={isActive ? 'true' : 'false'}
@@ -239,31 +278,18 @@ export function HeroBannerBand() {
         })}
       </div>
 
-      {/* Responsive Editorial Scrims — Strong Bottom Scrim on Mobile, Asymmetric Left Scrim on Desktop */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-[#134371] via-[#134371]/80 via-55% to-[#134371]/25 lg:hidden pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#134371]/95 via-[#134371]/72 via-48% to-[#134371]/15 pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-[radial-gradient(circle_at_12%_88%,rgba(219,13,117,0.2),transparent_48%)] pointer-events-none"
-      />
+      <div aria-hidden="true" className="campaign-shade" />
 
       {/* Foreground Campaign Content */}
-      <div className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-24 pb-8 sm:py-16 lg:py-20">
-        <div className="max-w-2xl space-y-4 sm:space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
+      <div className="campaign-copy relative z-10 w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-16">
+        <div className="space-y-4 sm:space-y-6">
+          <div className="campaign-kicker">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--color-ice-blue)]">
               AW26 // TRANSIT ARCHIVE
             </span>
           </div>
 
-          <h1 className="editorial-heading text-[2.5rem] leading-[0.95] sm:text-6xl lg:text-7xl font-bold text-white uppercase drop-shadow-sm">
+          <h1 key={activeSlide.id} className="uppercase">
             The State of{' '}
             <span className="text-[var(--color-ice-blue)] block sm:inline">Being Ready.</span>
           </h1>
@@ -272,8 +298,7 @@ export function HeroBannerBand() {
             Minimalist luxury streetwear and contemporary tailoring engineered for continuous transit. Japanese wool-blends, sealed storm gabardine, and 520GSM organic interlock.
           </p>
 
-          {/* Touch-Friendly Rounded Pill CTAs */}
-          <div className="flex flex-col sm:flex-row gap-3 pt-1">
+          <div className="campaign-actions">
             <Link
               to="/collections/all"
               className="group inline-flex items-center justify-center gap-2.5 min-h-[48px] px-7 py-3.5 bg-[var(--color-fuchsia)] hover:bg-white text-white hover:text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.18em] rounded-full shadow-md active:scale-[0.98] transition-all"
@@ -294,7 +319,7 @@ export function HeroBannerBand() {
             to={winterSaleOffer.destination}
             data-testid="hero-winter-sale-banner"
             aria-label={`${winterSaleOffer.eyebrow}: ${winterSaleOffer.headline}. ${winterSaleOffer.supportingLine}. ${winterSaleOffer.ctaLabel}`}
-            className="group relative block w-full overflow-hidden rounded-2xl border border-white/25 border-l-4 border-l-[var(--color-fuchsia)] hover:border-[var(--color-fuchsia)] shadow-lg active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#134371] transition-all"
+            className="campaign-offer group"
           >
             {/* Campaign Garment Visual Background */}
             <img
@@ -303,16 +328,6 @@ export function HeroBannerBand() {
               aria-hidden="true"
               className="absolute inset-0 w-full h-full object-cover object-[76%_24%] transition-transform duration-700 group-hover:scale-105 select-none pointer-events-none"
             />
-            {/* Refined Deep Blue + Subtle Fuchsia Campaign Overlay */}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#134371]/96 via-[#134371]/86 to-[#134371]/45 pointer-events-none"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-[radial-gradient(circle_at_92%_50%,rgba(219,13,117,0.28),transparent_50%)] pointer-events-none"
-            />
-
             <div className="relative z-10 min-h-[72px] sm:min-h-[84px] lg:min-h-[92px] px-4 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3 sm:gap-5">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -337,7 +352,7 @@ export function HeroBannerBand() {
         </div>
 
         {/* Campaign Meta & Tactile Slide Indicators */}
-        <div className="mt-6 sm:mt-8 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
+        <div className="campaign-nav mt-8 pt-3 border-t border-white/30 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3.5 sm:gap-5 text-[11px] font-mono uppercase tracking-[0.16em] text-[var(--color-ice-blue)]/90">
             <span>AW26 CAMPAIGN</span>
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
@@ -352,7 +367,7 @@ export function HeroBannerBand() {
           <div
             role="group"
             aria-label="Hero campaign slides"
-            className="flex items-center gap-2.5"
+            className="flex items-center gap-2.5 flex-wrap"
           >
             <span className="font-mono text-[10px] tracking-[0.18em] text-[var(--color-ice-blue)]/85">
               {String(safeIndex + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
@@ -360,6 +375,13 @@ export function HeroBannerBand() {
             <span className="sr-only" aria-live="polite">
               {activeSlide.alt}
             </span>
+            {!reducedMotion && slides.length > 1 && (
+              <button type="button" className="grid place-items-center"
+                aria-label={paused ? 'Resume campaign rotation' : 'Pause campaign rotation'}
+                onClick={() => setPaused(value => !value)}>
+                {paused ? <Play size={15} /> : <Pause size={15} />}
+              </button>
+            )}
             <div className="flex items-center gap-1">
               {slides.map((slide, index) => {
                 const isActive = index === safeIndex;
@@ -372,13 +394,7 @@ export function HeroBannerBand() {
                     aria-pressed={isActive}
                     className="min-w-[28px] min-h-[36px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-full cursor-pointer"
                   >
-                    <span
-                      className={`block h-1.5 rounded-full transition-all duration-300 ${
-                        isActive
-                          ? 'w-7 bg-[var(--color-fuchsia)]'
-                          : 'w-2.5 bg-[#D8E2EB]/45 hover:bg-white/80'
-                      }`}
-                    />
+                  <span className="campaign-track" />
                   </button>
                 );
               })}

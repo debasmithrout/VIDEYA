@@ -143,7 +143,7 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
 
           {/* Desktop Quick-Size Bar on Hover */}
-          <div className="hidden sm:flex absolute inset-x-0 bottom-0 p-2.5 bg-[var(--color-deep-blue)]/95 backdrop-blur-xs border-t border-white/15 translate-y-full group-hover:translate-y-0 transition-transform duration-300 transition-architectural items-center justify-between gap-1.5 z-10">
+          <div className="hidden sm:flex absolute inset-x-0 bottom-0 p-2.5 bg-[var(--color-deep-blue)]/95 backdrop-blur-xs border-t border-white/15 translate-y-full group-hover:translate-y-0 group-focus-within:translate-y-0 transition-transform duration-300 transition-architectural items-center justify-between gap-1.5 z-10">
             <span className="font-mono text-[9px] tracking-[0.14em] text-[var(--color-ice-blue)] uppercase shrink-0">
               QUICK SIZE
             </span>
@@ -183,7 +183,7 @@ export function ProductCard({ product }: ProductCardProps) {
             </div>
 
             <Link to={`/products/${product.slug}`} className="block">
-              <h3 className="font-editorial text-sm sm:text-base font-bold text-[var(--color-deep-blue)] leading-snug line-clamp-1 group-hover:text-[var(--color-fuchsia)] transition-colors">
+              <h3 className="font-editorial text-sm sm:text-base font-bold text-[var(--color-deep-blue)] leading-snug line-clamp-2 group-hover:text-[var(--color-fuchsia)] transition-colors">
                 {product.title}
               </h3>
             </Link>
@@ -196,7 +196,7 @@ export function ProductCard({ product }: ProductCardProps) {
           {/* Mobile Touch Size Selector Strip */}
           {product.available_sizes.length > 0 && (
             <div className="sm:hidden flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
-              {product.available_sizes.slice(0, 5).map((sz) => {
+              {product.available_sizes.map((sz) => {
                 const active = selectedSize === sz;
                 return (
                   <button
@@ -205,7 +205,7 @@ export function ProductCard({ product }: ProductCardProps) {
                     onClick={() => setSelectedSize(sz)}
                     aria-label={`Select size ${sz} for ${product.title}`}
                     aria-pressed={active}
-                    className={`min-w-[30px] h-7 px-2 font-mono text-[10px] rounded-full border shrink-0 transition-colors cursor-pointer ${
+                    className={`min-w-[40px] h-10 px-2 font-mono text-[10px] rounded-full border shrink-0 transition-colors cursor-pointer ${
                       active
                         ? 'bg-[var(--color-deep-blue)] border-[var(--color-deep-blue)] text-white font-semibold'
                         : 'bg-[var(--color-ice-blue)]/35 border-[var(--border-subtle)] text-[var(--color-deep-blue)]'
@@ -218,7 +218,7 @@ export function ProductCard({ product }: ProductCardProps) {
             </div>
           )}
 
-          <div className="pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+          <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2 min-w-0">
               <span className="font-mono text-sm font-bold text-[var(--color-deep-blue)]">
                 {formatInr(product.price_inr)}
@@ -234,7 +234,7 @@ export function ProductCard({ product }: ProductCardProps) {
             <button
               type="button"
               onClick={() => handleQuickAdd(selectedSize)}
-              className={`inline-flex items-center justify-center gap-1 min-h-[40px] px-3 sm:px-3.5 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] rounded-full active:scale-95 transition-all shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1 min-h-[44px] px-3 sm:px-3.5 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] rounded-full active:scale-95 transition-all shrink-0 cursor-pointer ${
                 justAdded
                   ? 'bg-[var(--color-deep-blue)] text-white'
                   : 'bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white'

@@ -13,14 +13,12 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, ShoppingBag } from 'lucide-react';
-import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+import { startBagGesture } from './bagGesture';
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import { useStorefront } from '@/context/StorefrontContext';
-import { formatInr } from '@/services/catalogService';
-import type { GarmentSize, Product } from '@/types/catalog';
 import { FloatingShoppingBag } from './FloatingShoppingBag';
 import { InThisLookPanel, type StartProductDragPayload } from './InThisLookPanel';
 import {
-  isPointInDropZone,
   persistLookbookDragHintDismissed,
   readLookbookDragHintDismissed,
 } from './lookbookBagUtils';
@@ -32,21 +30,8 @@ interface LookbookStudioProps {
   className?: string;
 }
 
-interface ActiveDragSession {
-  product: Product;
-  selectedSize?: GarmentSize;
-  selectedColor: string;
-  x: number;
-  y: number;
-  pointerType: string;
-}
-
-const MOUSE_DRAG_THRESHOLD_PX = 6;
-const TOUCH_LONG_PRESS_MS = 220;
-const TOUCH_SCROLL_CANCEL_PX = 10;
-
 export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }) => {
-  const { cartCount, openDrawer } = useStorefront();
+  const { cartCount, openDrawer, activeDrawer } = useStorefront();
 
   const prefersReducedMotion =
     typeof window !== 'undefined'
@@ -68,7 +53,28 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
   }, []);
 
   // Drag & Drop Shopping Bag state
-  const [activeDrag, setActiveDrag] = useState<ActiveDragSession | null>(null);
+  const [activeDrag, setActiveDrag] = useState<StartProductDragPayload | null>(null);
+  const [desktop, setDesktop] = useState(() =>
+    typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches);
+  const studio = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(true);
+  const sheet = useDialogFocus(mobileDrawerOpen && !desktop && !activeDrawer);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const update = () => {
+      setDesktop(media.matches);
+      setDroppedProductTrigger(null);
+      setInvalidDropTrigger(null);
+      setMobileDrawerOpen(false);
+    };
+    media.addEventListener('change', update);
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    if (studio.current) observer.observe(studio.current);
+    return () => {
+      media.removeEventListener('change', update);
+      observer.disconnect();
+    };
+  }, []);
   const [isOverBag, setIsOverBag] = useState(false);
   const [isApproachingBag, setIsApproachingBag] = useState(false);
   const [lastAddedNotice, setLastAddedNotice] = useState<string | null>(null);
@@ -87,7 +93,8 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
   const noticeTimerRef = useRef<number | null>(null);
   const pulseTimerRef = useRef<number | null>(null);
   const activeGestureCleanupRef = useRef<(() => void) | null>(null);
-  const dropHandledRef = useRef<boolean>(false);
+  const dropNonce = useRef(0);
+  const nativeDropTime = useRef(-Infinity);
 
   const total = LOOKBOOK_OUTFITS.length;
   const activeOutfit = LOOKBOOK_OUTFITS[activeIndex] ?? LOOKBOOK_OUTFITS[0];
@@ -102,13 +109,13 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
 
   // Auto-presentation timer (cycles looks 01..06 smoothly while playing in lineup mode)
   useEffect(() => {
-    if (!isPlaying || viewMode === 'detail' || prefersReducedMotion || activeDrag) return;
+    if (!visible || !isPlaying || viewMode === 'detail' || prefersReducedMotion || activeDrag) return;
     const id = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % total);
       setSelectedProductId(null);
     }, 5200);
     return () => window.clearInterval(id);
-  }, [isPlaying, viewMode, total, prefersReducedMotion, activeDrag]);
+  }, [isPlaying, viewMode, total, prefersReducedMotion, activeDrag, visible]);
 
   const handleSelectIndex = useCallback((idx: number) => {
     setActiveIndex(idx);
@@ -175,182 +182,51 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
     }, 3000);
   }, []);
 
-  const hitTestDropZones = useCallback((clientX: number, clientY: number) => {
-    const rects = [
-      desktopBagRef.current?.getBoundingClientRect(),
-      mobileBagRef.current?.getBoundingClientRect(),
-    ];
-    const over = rects.some((rect) => isPointInDropZone(clientX, clientY, rect, 14));
-    const approaching =
-      over || rects.some((rect) => isPointInDropZone(clientX, clientY, rect, 44));
-    return { over, approaching };
-  }, []);
+  useEffect(() => {
+    activeGestureCleanupRef.current?.();
+    setDroppedProductTrigger(null);
+    setInvalidDropTrigger(null);
+  }, [activeIndex, viewMode, mobileDrawerOpen]);
 
-  const handleStartProductDrag = useCallback(
-    (payload: StartProductDragPayload) => {
-      activeGestureCleanupRef.current?.();
-      dropHandledRef.current = false;
-
-      const {
-        product,
-        selectedSize,
-        selectedColor,
-        clientX: startX,
-        clientY: startY,
-        pointerId,
-        pointerType,
-      } = payload;
-
-      const isTouch = pointerType === 'touch';
-      let isDraggingNow = false;
-      let latestX = startX;
-      let latestY = startY;
-      let longPressTimer: number | null = null;
-
-      const activateDrag = (x: number, y: number) => {
-        if (isDraggingNow) return;
-        isDraggingNow = true;
+  const handleStartProductDrag = useCallback((start: StartProductDragPayload) => {
+    const target = desktop ? desktopBagRef.current : mobileBagRef.current;
+    if (!target || activeGestureCleanupRef.current) return;
+    activeGestureCleanupRef.current = startBagGesture({
+      start, target,
+      onLift() {
         setIsPlaying(false);
-        dismissDragHint();
-        if (isTouch && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          try {
-            navigator.vibrate(12);
-          } catch {
-            // Ignore restricted vibration API
-          }
-        }
-        const hit = hitTestDropZones(x, y);
-        setIsOverBag(hit.over);
-        setIsApproachingBag(hit.approaching);
-        setActiveDrag({
-          product,
-          selectedSize,
-          selectedColor,
-          x,
-          y,
-          pointerType,
-        });
-      };
-
-      if (isTouch) {
-        longPressTimer = window.setTimeout(() => {
-          activateDrag(latestX, latestY);
-        }, TOUCH_LONG_PRESS_MS);
-      }
-
-      const cleanup = () => {
-        if (longPressTimer !== null) {
-          window.clearTimeout(longPressTimer);
-          longPressTimer = null;
-        }
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', onPointerUp);
-        window.removeEventListener('pointercancel', onPointerCancel);
-        window.removeEventListener('touchmove', onTouchMovePreventScroll);
-        window.removeEventListener('keydown', onKeyDownEscape);
+        setActiveDrag(start);
+      },
+      onZone(over, near) {
+        setIsOverBag(over);
+        setIsApproachingBag(near);
+      },
+      onEnd(valid) {
+        activeGestureCleanupRef.current = null;
         setActiveDrag(null);
         setIsOverBag(false);
         setIsApproachingBag(false);
-        activeGestureCleanupRef.current = null;
-      };
-
-      const onTouchMovePreventScroll = (te: TouchEvent) => {
-        if (isDraggingNow && te.cancelable) {
-          te.preventDefault();
-        }
-      };
-
-      const onPointerMove = (ev: PointerEvent) => {
-        if (ev.pointerId !== pointerId) return;
-        latestX = ev.clientX;
-        latestY = ev.clientY;
-        const dist = Math.hypot(latestX - startX, latestY - startY);
-
-        if (!isDraggingNow) {
-          if (isTouch) {
-            if (dist > TOUCH_SCROLL_CANCEL_PX) {
-              // User is scrolling normally; cancel long-press cleanly without interrupting scroll
-              cleanup();
-            }
-            return;
-          }
-          if (dist >= MOUSE_DRAG_THRESHOLD_PX) {
-            activateDrag(latestX, latestY);
-          }
-          return;
-        }
-
-        const hit = hitTestDropZones(latestX, latestY);
-        setIsOverBag(hit.over);
-        setIsApproachingBag(hit.approaching);
-        setActiveDrag((prev) => (prev ? { ...prev, x: latestX, y: latestY } : null));
-      };
-
-      const onPointerUp = (ev: PointerEvent) => {
-        if (ev.pointerId !== pointerId) return;
-        const wasDragging = isDraggingNow;
-        const finalX = ev.clientX;
-        const finalY = ev.clientY;
-        const hit = wasDragging ? hitTestDropZones(finalX, finalY) : { over: false, approaching: false };
-        cleanup();
-
-        if (!wasDragging || dropHandledRef.current) return;
-        dropHandledRef.current = true;
-
-        if (hit.over) {
-          setDroppedProductTrigger((prev) => ({
-            productId: product.id,
-            nonce: (prev?.nonce ?? 0) + 1,
-          }));
-        } else {
-          setInvalidDropTrigger((prev) => ({
-            productId: product.id,
-            nonce: (prev?.nonce ?? 0) + 1,
-          }));
-        }
-      };
-
-      const onPointerCancel = (ev: PointerEvent) => {
-        if (ev.pointerId !== pointerId) return;
-        cleanup();
-      };
-
-      const onKeyDownEscape = (kev: KeyboardEvent) => {
-        if (kev.key === 'Escape') {
-          cleanup();
-        }
-      };
-
-      window.addEventListener('pointermove', onPointerMove);
-      window.addEventListener('pointerup', onPointerUp);
-      window.addEventListener('pointercancel', onPointerCancel);
-      window.addEventListener('touchmove', onTouchMovePreventScroll, { passive: false });
-      window.addEventListener('keydown', onKeyDownEscape);
-      activeGestureCleanupRef.current = cleanup;
-    },
-    [hitTestDropZones]
-  );
+        if (valid === null) return;
+        dismissDragHint();
+        const notify = valid ? setDroppedProductTrigger : setInvalidDropTrigger;
+        notify({ productId: start.product.id, nonce: ++dropNonce.current });
+      },
+    });
+  }, [desktop, dismissDragHint]);
 
   const handleBagNativeDrop = useCallback((productId: string) => {
-    if (dropHandledRef.current) return;
-    dropHandledRef.current = true;
+    const now = performance.now();
+    if (activeGestureCleanupRef.current || now - nativeDropTime.current < 150) return;
+    nativeDropTime.current = now;
     dismissDragHint();
-    setDroppedProductTrigger((prev) => ({
-      productId,
-      nonce: (prev?.nonce ?? 0) + 1,
-    }));
-    window.setTimeout(() => {
-      dropHandledRef.current = false;
-    }, 100);
-  }, []);
+    setDroppedProductTrigger({ productId, nonce: ++dropNonce.current });
+  }, [dismissDragHint]);
 
   const progressPct = ((activeIndex + 1) / total) * 100;
-  const dragPrimaryImg = activeDrag
-    ? activeDrag.product.images.find((img) => img.is_primary) ?? activeDrag.product.images[0]
-    : null;
 
   return (
     <section
+      ref={studio}
       id="lookbook-studio"
       aria-label="VIDEYA Interactive Lookbook — Try The Look"
       className={`scroll-mt-24 py-8 sm:py-10 lg:py-10 bg-white text-[var(--color-deep-blue)] border-b border-[var(--border-subtle)] ${className}`}
@@ -398,7 +274,7 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
           <div
             className={`relative ${
               viewMode === 'detail'
-                ? 'lg:col-span-7 xl:col-span-8 transition-all duration-500'
+                  ? 'lg:col-span-7 xl:col-span-8 lg:sticky lg:top-20 transition-all duration-500'
                 : 'lg:col-span-12 transition-all duration-500'
             }`}
           >
@@ -432,7 +308,7 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
           </div>
 
           {/* Desktop Right-Side "IN THIS LOOK" Panel (Shown when a model/pin is selected) */}
-          {viewMode === 'detail' && (
+          {desktop && viewMode === 'detail' && (
             <div className="hidden lg:block lg:col-span-5 xl:col-span-4">
               <InThisLookPanel
                 outfit={activeOutfit}
@@ -556,9 +432,11 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
       </div>
 
       {/* Mobile Bottom Sheet Drawer for "IN THIS LOOK" + Docked Mobile Drop Zone */}
-      {mobileDrawerOpen && (
+      {!desktop && mobileDrawerOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end"
+          ref={sheet}
+          aria-hidden={!!activeDrawer}
+          className="lg:hidden fixed inset-0 z-[80] flex flex-col justify-end"
           role="dialog"
           aria-modal="true"
           aria-label="In This Look Mobile Drawer"
@@ -567,7 +445,7 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
             className="fixed inset-0 bg-[var(--color-deep-blue)]/55 backdrop-blur-xs"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <div className="relative z-10 w-full max-h-[88vh] overflow-y-auto rounded-t-2xl shadow-2xl bg-white pb-[env(safe-area-inset-bottom)]">
+          <div className="look-sheet relative z-10 w-full overflow-y-auto shadow-2xl bg-white pb-[env(safe-area-inset-bottom)]">
             <div className="sticky top-0 z-20 p-3 bg-white/95 backdrop-blur-xs border-b border-[var(--color-ice-blue)]">
               <FloatingShoppingBag
                 containerRef={mobileBagRef}
@@ -579,7 +457,7 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
                 lastAddedNotice={lastAddedNotice}
                 justDroppedPulse={justDroppedPulse}
                 onDropProductId={handleBagNativeDrop}
-                onOpenBag={() => openDrawer('cart')}
+                onOpenBag={() => { setMobileDrawerOpen(false); openDrawer('cart'); }}
               />
             </div>
 
@@ -600,49 +478,6 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
         </div>
       )}
 
-      {/* Floating Cursor / Finger Drag Preview Following Real Pointer Coordinates */}
-      {activeDrag && (
-        <div
-          role="presentation"
-          data-testid="lookbook-drag-ghost"
-          style={{
-            left: `${activeDrag.x}px`,
-            top: `${activeDrag.y}px`,
-          }}
-          className="fixed z-[90] -translate-x-1/2 -translate-y-1/2 pointer-events-none w-56 p-2.5 bg-white border-2 border-[var(--color-fuchsia)] rounded-arch shadow-2xl flex items-center gap-2.5"
-        >
-          <div className="w-11 h-14 bg-[var(--color-ice-blue)]/35 border border-[var(--color-ice-blue)] rounded-sharp overflow-hidden shrink-0">
-            <CloudinaryImage
-              publicId={dragPrimaryImg?.public_id ?? ''}
-              alt={activeDrag.product.title}
-              loading="eager"
-              transforms={{ width: 120, crop: 'fill', aspectRatio: '4:5' }}
-              className="w-full h-full object-cover"
-              fallbackSpec={{
-                title: activeDrag.product.title,
-                code: activeDrag.product.sku_prefix,
-                tone: dragPrimaryImg?.tone ?? 'ivory',
-                silhouette: dragPrimaryImg?.silhouette ?? 'blazer',
-              }}
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="font-editorial text-xs font-bold text-[var(--color-deep-blue)] truncate">
-              {activeDrag.product.title}
-            </p>
-            <p className="font-mono text-[10px] font-bold text-[var(--color-deep-blue)] mt-0.5">
-              {formatInr(activeDrag.product.price_inr)}
-            </p>
-            <span className="inline-block mt-1 px-1.5 py-0.5 bg-[var(--color-ice-blue)]/75 text-[var(--color-deep-blue)] font-mono text-[9px] font-semibold uppercase tracking-[0.08em] rounded-sharp">
-              {activeDrag.selectedSize
-                ? `SIZE ${activeDrag.selectedSize}`
-                : isOverBag
-                  ? 'PICK SIZE ON DROP'
-                  : 'DRAG TO BAG'}
-            </span>
-          </div>
-        </div>
-      )}
     </section>
   );
 };

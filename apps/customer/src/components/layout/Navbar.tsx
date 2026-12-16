@@ -87,7 +87,7 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)] transition-shadow">
       {/* Primary Header Bar */}
-      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 xl:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Mobile Menu + Brand Emblem & Wordmark */}
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           <button
@@ -102,7 +102,7 @@ export function Navbar() {
 
           <Link
             to="/"
-            className="flex items-center group py-1"
+            className="flex items-center group py-1 min-w-0"
             aria-label="VIDEYA Home"
           >
             <VideyaLogo variant="header" surface="light" />
