@@ -89,6 +89,8 @@ export function CheckoutPage() {
     moveSavedToCart,
     removeSavedItem,
     clearCart,
+    cartSyncError,
+    refreshServerCart,
   } = useStorefront();
   const { user, isAuthenticated, isDevPreview, enterDevCustomerPreview } = useCustomerAuth();
 
@@ -173,6 +175,18 @@ export function CheckoutPage() {
       }
     }
   }, [cart, isAuthenticated, isDevPreview]);
+
+  useEffect(() => {
+    if (isAuthenticated && !isDevPreview && refreshServerCart) {
+      void refreshServerCart();
+    }
+  }, [isAuthenticated, isDevPreview, refreshServerCart]);
+
+  useEffect(() => {
+    if (cartSyncError) {
+      setCartError(cartSyncError);
+    }
+  }, [cartSyncError]);
 
   useEffect(() => {
     void loadCartValidation();

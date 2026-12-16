@@ -7,7 +7,6 @@ import { Navbar } from '@/components/layout/Navbar';
 import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
 import { CustomerAuthProvider, useCustomerAuth } from '@/context/CustomerAuthContext';
 import { StorefrontProvider, useStorefront } from '@/context/StorefrontContext';
-import { syncGuestCartOnLogin } from '@/services/cartSyncService';
 import {
   CustomerSettingsPage,
   CustomerVipPlaceholderPage,
@@ -36,12 +35,11 @@ const CustomerAddressesPage = lazy(() => import('@/pages/account/CustomerAddress
 
 function AuthSessionSyncBridge() {
   const { user, isAuthenticated, isDevPreview } = useCustomerAuth();
-  const { cart, wishlistIds, replaceCartItems, setWishlistFromServer } = useStorefront();
+  const { wishlistIds, setWishlistFromServer, refreshServerCart } = useStorefront();
   const syncedUserIdRef = useRef<string | null>(null);
   const wishlistMergedRef = useRef<boolean>(false);
   const prevWishlistRef = useRef<Set<string>>(new Set(wishlistIds));
-  const cartRef = useRef(cart);
-  cartRef.current = cart;
+  const lastCartFocusSyncRef = useRef<number>(0);
   const wishlistRef = useRef(wishlistIds);
   wishlistRef.current = wishlistIds;
 
@@ -58,11 +56,6 @@ function AuthSessionSyncBridge() {
     wishlistMergedRef.current = false;
 
     let active = true;
-    void syncGuestCartOnLogin(cartRef.current).then((res) => {
-      if (active && res.merged && res.items) {
-        replaceCartItems(res.items);
-      }
-    });
     if (V1_CUSTOMER_SCOPE.enableWishlistDbSync) {
       void mergeGuestWishlist(wishlistRef.current).then((res) => {
         if (!active) return;
@@ -81,7 +74,25 @@ function AuthSessionSyncBridge() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, isDevPreview, user?.id, replaceCartItems, setWishlistFromServer]);
+  }, [isAuthenticated, isDevPreview, user?.id, setWishlistFromServer]);
+
+  // Cross-session freshness on tab focus / visibility return (throttled)
+  useEffect(() => {
+    if (!isAuthenticated || isDevPreview || !user?.id || !refreshServerCart) return;
+    const syncOnReturn = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastCartFocusSyncRef.current < 4000) return;
+      lastCartFocusSyncRef.current = now;
+      void refreshServerCart();
+    };
+    window.addEventListener('focus', syncOnReturn);
+    document.addEventListener('visibilitychange', syncOnReturn);
+    return () => {
+      window.removeEventListener('focus', syncOnReturn);
+      document.removeEventListener('visibilitychange', syncOnReturn);
+    };
+  }, [isAuthenticated, isDevPreview, user?.id, refreshServerCart]);
 
   useEffect(() => {
     if (

@@ -19,6 +19,7 @@ interface CustomerAuthContextValue {
   isDevPreview: boolean;
   simulateEmpty: boolean;
   isCheckingSession: boolean;
+  authEndReason?: 'logout' | 'expired' | null;
   signIn: (payload: CustomerLoginPayload) => Promise<CustomerUser>;
   register: (payload: CustomerRegisterPayload) => Promise<{
     user: CustomerUser;
@@ -41,6 +42,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   const [isDevPreview, setIsDevPreview] = useState<boolean>(false);
   const [simulateEmpty, setSimulateEmpty] = useState<boolean>(false);
   const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
+  const [authEndReason, setAuthEndReason] = useState<'logout' | 'expired' | null>(null);
 
   const refreshSession = useCallback(async () => {
     setIsCheckingSession(true);
@@ -49,6 +51,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       if (session?.user) {
         setUser(session.user);
         setIsDevPreview(false);
+        setAuthEndReason(null);
       } else {
         setUser(null);
       }
@@ -64,6 +67,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     setCustomerUnauthorizedHandler(() => {
       if (isDevPreview) return;
+      setAuthEndReason('expired');
       setUser(null);
       setIsDevPreview(false);
     });
@@ -74,6 +78,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     const res = await loginCustomer(payload);
     setUser(res.user);
     setIsDevPreview(false);
+    setAuthEndReason(null);
     return res.user;
   }, []);
 
@@ -82,6 +87,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     if (!res.verificationRequired) {
       setUser(res.user);
       setIsDevPreview(false);
+      setAuthEndReason(null);
     }
     return {
       user: res.user,
@@ -97,6 +103,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     } catch {
       // Clear local session state cleanly even if logout API is unreachable
     } finally {
+      setAuthEndReason('logout');
       setUser(null);
       setIsDevPreview(false);
       setSimulateEmpty(false);
@@ -130,6 +137,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       isDevPreview: (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevPreview,
       simulateEmpty,
       isCheckingSession,
+      authEndReason,
       signIn,
       register,
       signOut,
@@ -142,6 +150,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       isDevPreview,
       simulateEmpty,
       isCheckingSession,
+      authEndReason,
       signIn,
       register,
       signOut,
@@ -160,4 +169,8 @@ export function useCustomerAuth(): CustomerAuthContextValue {
     throw new Error('useCustomerAuth must be used inside CustomerAuthProvider');
   }
   return ctx;
+}
+
+export function useOptionalCustomerAuth(): CustomerAuthContextValue | null {
+  return useContext(CustomerAuthContext) ?? null;
 }

@@ -66,7 +66,7 @@ const ProductSizeChartModal = lazy(() =>
 export function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { addToCart, toggleWishlist, isWishlisted } = useStorefront();
+  const { addToCart, toggleWishlist, isWishlisted, cartSyncError } = useStorefront();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
@@ -97,6 +97,13 @@ export function ProductDetailPage() {
 
   const touchStartXRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (cartSyncError) {
+      setAddedFeedback(false);
+      setPurchaseError(cartSyncError);
+    }
+  }, [cartSyncError]);
 
   useEffect(() => {
     return () => {
@@ -248,9 +255,7 @@ export function ProductDetailPage() {
       );
       return false;
     }
-    for (let i = 0; i < quantity; i++) {
-      addToCart(product, selectedSize, selectedColor);
-    }
+    addToCart(product, selectedSize, selectedColor, quantity);
     return true;
   };
 
