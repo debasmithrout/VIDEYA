@@ -8,9 +8,24 @@ export type OutboxEventHandler = (
   event: OutboxEventRecord
 ) => Promise<{ providerRef?: string | null } | void>;
 
+export interface OutboxTransactionalDispatcher {
+  isDeliveryConfigured(): boolean;
+  handleOutboxEvent(event: OutboxEventRecord): Promise<{ providerRef?: string | null }>;
+  notifyFailedEmailDeadLetter?(params: {
+    eventId?: string;
+    eventType: string;
+    aggregateId: string;
+    dedupKey: string;
+    attempts: number;
+    errorMessage: string;
+  }): Promise<void>;
+}
+
 export interface OutboxRelayWorkerOptions {
   outboxRepo: OutboxRepositoryPort;
   notifications?: NotificationDispatcherPort;
+  transactionalEmail?: OutboxTransactionalDispatcher;
+  onDeadLetter?: (event: OutboxEventRecord, errorMessage: string) => Promise<void> | void;
   handlers?: Partial<Record<OutboxEventType, OutboxEventHandler>>;
   consumerName?: string;
   batchSize?: number;
@@ -79,6 +94,10 @@ export class OutboxRelayWorker {
     if (customHandler) {
       const res = await customHandler(event);
       return { providerRef: res?.providerRef ?? null };
+    }
+
+    if (this.options.transactionalEmail?.isDeliveryConfigured()) {
+      return this.options.transactionalEmail.handleOutboxEvent(event);
     }
 
     const notifications = this.options.notifications;
@@ -192,7 +211,25 @@ export class OutboxRelayWorker {
         nextAvailableAtIso: nextRetryIso,
         nowIso,
       });
-      return failResult.status === 'dead_letter' ? 'dead_lettered' : 'retried';
+      if (failResult.status === 'dead_letter') {
+        if (this.options.onDeadLetter) {
+          await Promise.resolve(this.options.onDeadLetter(event, safeError)).catch(() => undefined);
+        }
+        if (this.options.transactionalEmail?.notifyFailedEmailDeadLetter) {
+          await this.options.transactionalEmail
+            .notifyFailedEmailDeadLetter({
+              eventId: event.id,
+              eventType: event.eventType,
+              aggregateId: event.aggregateId,
+              dedupKey: event.dedupKey,
+              attempts: failResult.attempts,
+              errorMessage: safeError,
+            })
+            .catch(() => undefined);
+        }
+        return 'dead_lettered';
+      }
+      return 'retried';
     }
 
     // Step 3: Record consumer receipt ONLY AFTER external provider acceptance
@@ -222,7 +259,11 @@ export class OutboxRelayWorker {
     const hasCustomHandlers = Boolean(
       this.options.handlers && Object.keys(this.options.handlers).length > 0
     );
-    if (!hasCustomHandlers && (!this.options.notifications || !this.options.notifications.isConfigured())) {
+    const hasConfiguredNotificationDispatch =
+      Boolean(this.options.notifications?.isConfigured()) ||
+      Boolean(this.options.transactionalEmail?.isDeliveryConfigured());
+
+    if (!hasCustomHandlers && !hasConfiguredNotificationDispatch) {
       this.options.logger?.warn(
         'OutboxRelayWorker skipped polling because notification dispatcher is unconfigured'
       );

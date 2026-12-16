@@ -18,6 +18,7 @@ import type { IdempotencyRepositoryPort, OrderRepositoryPort, ReserveOrderItemIn
 import type { OrderBillingSnapshot } from '../orders/types.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from '../payments/ports.js';
 import type { ShippingProviderPort } from '../shipping/ports.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { CouponRepositoryPort } from './ports.js';
 import type {
   CheckoutBillingQuoteDto,
@@ -59,6 +60,7 @@ export interface CheckoutServiceDeps {
   shippingProvider: ShippingProviderPort;
   taxRepo: ProductTaxRepositoryPort;
   couponRepo: CouponRepositoryPort;
+  transactionalEmail?: TransactionalEmailService;
 }
 
 function generateOrderNumber(): string {
@@ -946,6 +948,13 @@ export class CheckoutService {
           createdOrder.id,
           responsePayload as unknown as Record<string, unknown>
         );
+
+        await this.deps.transactionalEmail
+          ?.notifyOrderConfirmedWithInvoice({
+            order: createdOrder,
+            customer: params.customer,
+          })
+          .catch(() => undefined);
 
         return { statusCode: 201, data: responsePayload };
       }

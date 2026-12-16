@@ -11,6 +11,7 @@ import {
 import type { AuthModuleDependencies } from '../auth/ports.js';
 import type { CustomerAddressRepositoryPort } from '../customer-addresses/ports.js';
 import type { OrderRepositoryPort } from '../orders/ports.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import { CustomerProfileService } from './service.js';
 import { UpdateCustomerProfileBodySchema } from './validators.js';
 
@@ -65,6 +66,7 @@ export interface CustomerProfileRoutesOptions {
   guards: AuthGuards;
   orderRepo?: OrderRepositoryPort;
   addressRepo?: CustomerAddressRepositoryPort;
+  transactionalEmail?: TransactionalEmailService;
 }
 
 /**
@@ -79,7 +81,8 @@ export async function customerProfileRoutes(
     options.env,
     options.deps,
     options.orderRepo,
-    options.addressRepo
+    options.addressRepo,
+    options.transactionalEmail
   );
 
   typedApp.get(

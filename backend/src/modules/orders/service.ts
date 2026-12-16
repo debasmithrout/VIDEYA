@@ -6,6 +6,7 @@ import {
 } from '../../utils/errors.js';
 import { paiseToRoundedInr } from '../gst/service.js';
 import type { ReviewsRepositoryPort } from '../reviews/ports.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { OrderRepositoryPort } from './ports.js';
 import {
   assertValidOrderTransition,
@@ -154,7 +155,8 @@ export function toOrderInvoiceSummaryDto(record: OrderRecord): OrderInvoiceSumma
 export class OrderService {
   constructor(
     private readonly orderRepo: OrderRepositoryPort,
-    private readonly reviewsRepo?: ReviewsRepositoryPort
+    private readonly reviewsRepo?: ReviewsRepositoryPort,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   private async loadReviewIdMapSafely(
@@ -310,6 +312,13 @@ export class OrderService {
           description: 'Cancelled by customer prior to delivery; inventory and coupon released.',
         },
       });
+      await this.transactionalEmail
+        ?.notifyOrderCancelled({
+          order: released.order,
+          cancelledBy: 'customer',
+          reason: 'Cancelled by customer prior to dispatch',
+        })
+        .catch(() => undefined);
       return toCustomerOrderDto(released.order);
     }
 
@@ -324,6 +333,14 @@ export class OrderService {
       nextReservationStatus: 'released',
       releaseReservedStock: shouldReleaseStock,
     });
+
+    await this.transactionalEmail
+      ?.notifyOrderCancelled({
+        order: updated,
+        cancelledBy: 'customer',
+        reason: 'Cancelled by customer',
+      })
+      .catch(() => undefined);
 
     return toCustomerOrderDto(updated);
   }
@@ -391,6 +408,13 @@ export class OrderService {
       });
       if (result.expired) {
         expiredCount += 1;
+        await this.transactionalEmail
+          ?.notifyOrderCancelled({
+            order: result.order ?? order,
+            cancelledBy: 'system',
+            reason: 'Online payment session expired prior to completion.',
+          })
+          .catch(() => undefined);
       }
     }
 

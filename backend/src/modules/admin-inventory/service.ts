@@ -2,6 +2,7 @@ import { ValidationError } from '../../utils/errors.js';
 import { recordAdminMutationLog } from '../../utils/adminAudit.js';
 import type { AdminAuditLogRepositoryPort } from '../auth/ports.js';
 import type { AdminStaffRecord } from '../auth/types.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type {
   AdminInventoryRepositoryPort,
   InventoryListFilter,
@@ -17,7 +18,8 @@ import type {
 export class AdminInventoryService {
   constructor(
     private readonly repo: AdminInventoryRepositoryPort,
-    private readonly auditRepo: AdminAuditLogRepositoryPort
+    private readonly auditRepo: AdminAuditLogRepositoryPort,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   async listInventory(filter: InventoryListFilter): Promise<{
@@ -100,6 +102,17 @@ export class AdminInventoryService {
           movementId: result.movement.id,
         },
       });
+
+      if (result.variant.stockQty <= result.variant.lowStockThreshold) {
+        await this.transactionalEmail
+          ?.notifyAdminLowStock({
+            variantId: result.variant.variantId,
+            sku: result.variant.sku,
+            stockQty: result.variant.stockQty,
+            lowStockThreshold: result.variant.lowStockThreshold,
+          })
+          .catch(() => undefined);
+      }
     }
 
     return result;

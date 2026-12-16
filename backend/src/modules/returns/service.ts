@@ -19,6 +19,7 @@ import type { OrderRepositoryPort } from '../orders/ports.js';
 import type { OrderRecord } from '../orders/types.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from '../payments/ports.js';
 import type { ShippingProviderPort } from '../shipping/ports.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import { ACTIVE_NON_TERMINAL_RETURN_STATUSES, assertValidReturnTransition } from './stateMachine.js';
 import type { ReturnListFilter, ReturnPolicyPort, ReturnRepositoryPort } from './ports.js';
 import type {
@@ -59,7 +60,8 @@ export class ReturnsService {
     private readonly shippingProvider: ShippingProviderPort,
     private readonly paymentProvider: PaymentProviderPort,
     private readonly paymentRepo: PaymentRepositoryPort,
-    private readonly auditRepo: AdminAuditLogRepositoryPort
+    private readonly auditRepo: AdminAuditLogRepositoryPort,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   private async requireConfiguredPolicy(): Promise<ReturnPolicyConfig> {
@@ -383,6 +385,13 @@ export class ReturnsService {
           reason: params.reason,
         },
       });
+
+      await this.transactionalEmail
+        ?.notifyReturnRequested({
+          returnRequest: result.record,
+          customer,
+        })
+        .catch(() => undefined);
     }
 
     return { returnRequest: result.record, replayed: result.replayed };
@@ -520,6 +529,14 @@ export class ReturnsService {
       afterValue: { status: updated.status, approvedByItemId },
     });
 
+    await this.transactionalEmail
+      ?.notifyReturnDecision({
+        returnRequest: updated,
+        decision: 'Approved',
+        reason: input?.note?.trim() || undefined,
+      })
+      .catch(() => undefined);
+
     return updated;
   }
 
@@ -561,6 +578,14 @@ export class ReturnsService {
       beforeValue: { status: ret.status },
       afterValue: { status: updated.status, reason: trimmed },
     });
+
+    await this.transactionalEmail
+      ?.notifyReturnDecision({
+        returnRequest: updated,
+        decision: 'Rejected',
+        reason: trimmed,
+      })
+      .catch(() => undefined);
 
     return updated;
   }
@@ -641,6 +666,15 @@ export class ReturnsService {
       requestId: actor.requestId,
       afterValue: { awbCode: pickupRes.awbCode, courierName: pickupRes.courierName },
     });
+
+    await this.transactionalEmail
+      ?.notifyReturnPickup({
+        returnRequest: updated,
+        courierName: pickupRes.courierName,
+        awbCode: pickupRes.awbCode,
+        status: 'scheduled',
+      })
+      .catch(() => undefined);
 
     return { returnRequest: updated, created: true };
   }
@@ -723,6 +757,16 @@ export class ReturnsService {
           }
         : undefined,
     });
+
+    await this.transactionalEmail
+      ?.notifyReturnPickup({
+        returnRequest: updated,
+        courierName: updated.pickup?.courierName ?? ret.pickup.courierName,
+        awbCode: params.payload.awbCode,
+        status: params.payload.event,
+        note: params.payload.note,
+      })
+      .catch(() => undefined);
 
     return { processed: true, returnRequest: updated };
   }
@@ -1211,6 +1255,18 @@ export class ReturnsService {
       },
     });
 
+    await this.transactionalEmail
+      ?.notifyRefundStatus({
+        stage: isConfirmed ? 'completed' : 'initiated',
+        order,
+        returnNumber: ret.returnNumber,
+        refundId: gatewayRes.refundId,
+        cfRefundId: gatewayRes.cfRefundId,
+        amountPaise: gatewayRes.refundAmountPaise || totalRefundPaise,
+        settledAtIst: isConfirmed ? nowIst : undefined,
+      })
+      .catch(() => undefined);
+
     return updatedReturn;
   }
 
@@ -1337,6 +1393,18 @@ export class ReturnsService {
       requestId: actor.requestId,
       afterValue: { refundId: ret.refund.refundId, status: 'completed' },
     });
+
+    await this.transactionalEmail
+      ?.notifyRefundStatus({
+        stage: 'completed',
+        order,
+        returnNumber: ret.returnNumber,
+        refundId: ret.refund.refundId,
+        cfRefundId: gwStatus.cfRefundId || ret.refund.cfRefundId,
+        amountPaise: ret.refund.totalRefundPaise,
+        settledAtIst: nowIst,
+      })
+      .catch(() => undefined);
 
     return updatedReturn;
   }

@@ -11,6 +11,7 @@ import {
 import type { OrderRepositoryPort } from '../orders/ports.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from './ports.js';
 import type { ReturnRepositoryPort } from '../returns/ports.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import { PaymentService } from './service.js';
 
 declare module 'fastify' {
@@ -54,6 +55,7 @@ export interface PaymentRoutesOptions {
   paymentProvider: PaymentProviderPort;
   returnRepo?: ReturnRepositoryPort;
   guards: AuthGuards;
+  transactionalEmail?: TransactionalEmailService;
 }
 
 /**
@@ -68,7 +70,8 @@ export async function paymentRoutes(
     options.orderRepo,
     options.paymentRepo,
     options.paymentProvider,
-    options.returnRepo
+    options.returnRepo,
+    options.transactionalEmail
   );
 
   // Authenticated Customer payment endpoints

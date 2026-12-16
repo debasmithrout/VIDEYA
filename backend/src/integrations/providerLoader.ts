@@ -12,7 +12,10 @@ import {
   createUnconfiguredNotificationDispatcher,
   type CustomerRepositoryPort,
   type NotificationDispatcherPort,
+  type TransactionalEmailPayload,
+  type TransactionalEmailResult,
 } from '../modules/auth/ports.js';
+import { sendResendTransactionalEmail } from '../modules/notifications/resendTransport.js';
 import {
   createUnconfiguredShippingProvider,
   type ShippingProviderPort,
@@ -261,7 +264,11 @@ function bridgeShippingAdapter(adapter: ShippingProviderPort): ShippingProviderP
   };
 }
 
-function bridgeNotificationAdapter(adapter: NotificationDispatcherPort): NotificationDispatcherPort {
+function bridgeNotificationAdapter(
+  adapter: NotificationDispatcherPort,
+  env: AppEnv,
+  logger?: FastifyBaseLogger
+): NotificationDispatcherPort {
   return {
     isConfigured: () => adapter.isConfigured(),
     sendCustomerRecoveryOtp: (params) =>
@@ -295,6 +302,18 @@ function bridgeNotificationAdapter(adapter: NotificationDispatcherPort): Notific
             wrapIntegrationAsync(() => adapter.sendOrderRefundRequiredNotice!(params)),
         }
       : {}),
+    sendTransactionalEmail: async (
+      payload: TransactionalEmailPayload
+    ): Promise<TransactionalEmailResult> => {
+      const enrichedPayload: TransactionalEmailPayload = {
+        ...payload,
+        replyTo: payload.replyTo ?? env.notifications.supportEmail,
+      };
+      if (adapter.sendTransactionalEmail) {
+        return wrapIntegrationAsync(() => adapter.sendTransactionalEmail!(enrichedPayload));
+      }
+      return sendResendTransactionalEmail(env, enrichedPayload, { logger });
+    },
   };
 }
 
@@ -371,7 +390,7 @@ export async function loadNotificationDispatcher(
     logger: options.logger,
     ...(resolveCustomerContact ? { resolveCustomerContact } : {}),
   });
-  return bridgeNotificationAdapter(rawAdapter);
+  return bridgeNotificationAdapter(rawAdapter, env, options.logger);
 }
 
 export async function loadMediaStorageProvider(

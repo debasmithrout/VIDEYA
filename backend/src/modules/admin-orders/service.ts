@@ -16,6 +16,7 @@ import { assertValidOrderTransition } from '../orders/stateMachine.js';
 import type { InternalOrderStatus, OrderRecord, OrderTrackingStageKey } from '../orders/types.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from '../payments/ports.js';
 import type { ShippingProviderPort } from '../shipping/ports.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { AdminOrdersRepositoryPort } from './ports.js';
 import type {
   AdminOrderDetailDto,
@@ -81,7 +82,8 @@ export class AdminOrdersService {
     private readonly shippingProvider: ShippingProviderPort,
     private readonly paymentProvider: PaymentProviderPort,
     private readonly paymentRepo: PaymentRepositoryPort,
-    private readonly auditRepo: AdminAuditLogRepositoryPort
+    private readonly auditRepo: AdminAuditLogRepositoryPort,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   async listOrders(filter: AdminOrderFilter): Promise<{
@@ -176,6 +178,15 @@ export class AdminOrdersService {
       beforeValue: { orderStatus: order.orderStatus },
       afterValue: { orderStatus: updated.orderStatus, note: input.note },
     });
+
+    if (updated.orderStatus === 'packed' || updated.orderStatus === 'shipped') {
+      await this.transactionalEmail
+        ?.notifyOrderShipmentMilestone({
+          order: updated,
+          milestone: updated.orderStatus,
+        })
+        .catch(() => undefined);
+    }
 
     return updated;
   }
@@ -311,6 +322,14 @@ export class AdminOrdersService {
         reason,
       },
     });
+
+    await this.transactionalEmail
+      ?.notifyOrderCancelled({
+        order: updated,
+        cancelledBy: `Admin (${actor.staff.name})`,
+        reason,
+      })
+      .catch(() => undefined);
 
     return { order: updated, stockReleasedNow: shouldReleaseStock };
   }
@@ -502,6 +521,17 @@ export class AdminOrdersService {
       },
     });
 
+    await this.transactionalEmail
+      ?.notifyRefundStatus({
+        stage: isConfirmed ? 'completed' : 'initiated',
+        order: updatedOrder,
+        refundId: refundRecord.refundId,
+        cfRefundId: refundRecord.cfRefundId,
+        amountPaise: refundRecord.amountPaise,
+        settledAtIst: isConfirmed ? toIstIsoTimestamp() : undefined,
+      })
+      .catch(() => undefined);
+
     return { order: updatedOrder, refund: refundRecord };
   }
 
@@ -644,6 +674,16 @@ export class AdminOrdersService {
       },
     });
 
+    await this.transactionalEmail
+      ?.notifyOrderShipmentMilestone({
+        order: updatedOrder,
+        milestone: targetStatus === 'shipped' ? 'shipped' : 'packed',
+        courierName: shipment.courierName,
+        awbCode: shipment.awbCode,
+        trackingUrl: shipment.trackingUrl,
+      })
+      .catch(() => undefined);
+
     return { shipment, order: updatedOrder, created: true };
   }
 
@@ -692,7 +732,7 @@ export class AdminOrdersService {
     const eventKey = `${params.payload.awbCode}:${params.payload.event}:${params.payload.occurredAt ?? payloadHash.slice(0, 16)}`;
 
     if (this.adminOrdersRepo.processShiprocketForwardWebhookAtomic) {
-      return this.adminOrdersRepo.processShiprocketForwardWebhookAtomic({
+      const atomicRes = await this.adminOrdersRepo.processShiprocketForwardWebhookAtomic({
         awbCode: params.payload.awbCode,
         event: params.payload.event,
         location: params.payload.location,
@@ -708,6 +748,16 @@ export class AdminOrdersService {
           locationOrHub: params.payload.location ?? null,
         },
       });
+      if (atomicRes.processed) {
+        await this.dispatchShiprocketWebhookEmailSafely(
+          params.payload.event,
+          atomicRes.order,
+          atomicRes.shipment,
+          eventTimestamp,
+          params.payload.location
+        );
+      }
+      return atomicRes;
     }
 
     const shipment = await this.adminOrdersRepo.findShipmentByAwb(params.payload.awbCode);
@@ -826,6 +876,70 @@ export class AdminOrdersService {
       }
     }
 
+    await this.dispatchShiprocketWebhookEmailSafely(
+      params.payload.event,
+      updatedOrder,
+      updatedShipment,
+      eventTimestamp,
+      params.payload.location
+    );
+
     return { processed: true, shipment: updatedShipment, order: updatedOrder };
+  }
+
+  private async dispatchShiprocketWebhookEmailSafely(
+    event: 'in_transit' | 'out_for_delivery' | 'delivered' | 'rto',
+    order: OrderRecord,
+    shipment: AdminShipmentRecord,
+    eventTimestamp: string,
+    location?: string
+  ): Promise<void> {
+    if (!this.transactionalEmail) return;
+    if (event === 'in_transit') {
+      await this.transactionalEmail
+        .notifyOrderShipmentMilestone({
+          order,
+          milestone: 'shipped',
+          courierName: shipment.courierName,
+          awbCode: shipment.awbCode,
+          trackingUrl: shipment.trackingUrl,
+          location,
+        })
+        .catch(() => undefined);
+    } else if (event === 'out_for_delivery') {
+      await this.transactionalEmail
+        .notifyOrderShipmentMilestone({
+          order,
+          milestone: 'out_for_delivery',
+          courierName: shipment.courierName,
+          awbCode: shipment.awbCode,
+          location,
+        })
+        .catch(() => undefined);
+    } else if (event === 'delivered') {
+      await this.transactionalEmail
+        .notifyOrderDelivered({
+          order,
+          verifiedAtIst: eventTimestamp,
+        })
+        .catch(() => undefined);
+    } else if (event === 'rto') {
+      await this.transactionalEmail
+        .notifyAdminRtoAlert({
+          order,
+          awbCode: shipment.awbCode,
+          location,
+        })
+        .catch(() => undefined);
+      await this.transactionalEmail
+        .notifyOrderCancelled({
+          order,
+          cancelledBy: 'courier (RTO)',
+          reason: location
+            ? `Shipment returned to origin (${location})`
+            : 'Shipment returned to origin (RTO)',
+        })
+        .catch(() => undefined);
+    }
   }
 }
