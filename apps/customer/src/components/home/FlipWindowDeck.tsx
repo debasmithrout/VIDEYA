@@ -1,3 +1,4 @@
+import { ReleaseClock } from './ReleaseClock';
 import { KeyboardEvent, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Layers, Sparkles } from 'lucide-react';
@@ -109,6 +110,9 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
           </div>
         </div>
 
+        <div className="release-track" aria-hidden="true">
+          <span style={{ transform: `scaleX(${(activeIndex + 1) / total})` }} />
+        </div>
         {/* Main Split Stage: Left 3D Layered Deck | Right Detail Inspector */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left: Layered Stacked 3D Perspective Cards */}
@@ -150,6 +154,8 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                   <button
                     key={item.id}
                     type="button"
+                    tabIndex={isActive ? 0 : -1}
+                    aria-hidden={!isActive}
                     onClick={() => (isActive ? goNext() : jumpTo(idx))}
                     aria-label={
                       isActive
@@ -204,7 +210,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                         </h3>
                         <div className="flex items-center justify-between mt-1.5">
                           <span className="font-mono text-sm font-bold text-[var(--color-deep-blue)]">
-                            {formatInr(item.offer_price_inr)}
+                        {item.offer_price_inr > 0 ? formatInr(item.offer_price_inr) : item.release_date_label}
                           </span>
                           <span className="font-mono text-[10px] font-semibold tracking-[0.16em] text-[var(--color-fuchsia)] uppercase">
                             {isActive ? 'CLICK CARD TO ADVANCE →' : 'SELECT WINDOW'}
@@ -218,7 +224,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
             </div>
 
             {/* Deck Controls: PREV / Step Bars / NEXT WINDOW */}
-            <div className="max-w-[440px] mx-auto mt-6 sm:mt-7 flex items-center justify-between gap-3">
+              <div className="max-w-[440px] mx-auto mt-6 flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={goPrev}
@@ -227,7 +233,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                 <ArrowLeft className="w-3.5 h-3.5" /> PREV
               </button>
 
-              <div className="flex items-center gap-1.5" role="tablist" aria-label="Window steps">
+                <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Window steps">
                 {windows.map((win, idx) => (
                   <button
                     key={win.id}
@@ -257,7 +263,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
 
           {/* Right: Garment / Deal Detail Inspector */}
           <div className="lg:col-span-6">
-            <div className="p-5 sm:p-8 lg:p-10 bg-white text-[var(--color-deep-blue)] border border-white/20 rounded-2xl deck-elevation space-y-5 sm:space-y-6">
+            <div key={activeItem.id} className="release-inspector p-5 sm:p-8 lg:p-10 bg-white text-[var(--color-deep-blue)] border border-white/20 rounded-2xl deck-elevation space-y-5 sm:space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-[var(--border-subtle)]">
                 <div>
                   <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
@@ -274,6 +280,7 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
               </div>
 
               {/* Pricing Block */}
+              {activeItem.offer_price_inr > 0 && (
               <div className="flex flex-wrap items-baseline gap-4">
                 <span className="font-editorial text-3xl sm:text-4xl font-bold text-[var(--color-deep-blue)]">
                   {formatInr(activeItem.offer_price_inr)}
@@ -286,9 +293,10 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                     SAVE {formatInr(savingsInr)}
                   </span>
                 )}
-              </div>
+              </div>)}
 
               {/* Technical Fabric & Fit Specifications */}
+              {!activeItem.schedule && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="p-4 bg-[var(--color-ice-blue)]/65 border border-[var(--border-subtle)] rounded-arch">
                   <p className="eyebrow-label text-[var(--ink-muted)]">FABRIC SPEC</p>
@@ -303,10 +311,11 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                     {activeItem.fit_notes}
                   </p>
                 </div>
-              </div>
+              </div>)}
 
               {/* Sizes + Release Timing */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+                {!activeItem.schedule && (
                 <div>
                   <p className="eyebrow-label text-[var(--ink-muted)] mb-2">
                     ALLOCATED SIZES
@@ -321,13 +330,14 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
                       </span>
                     ))}
                   </div>
-                </div>
+                </div>)}
 
                 <div className="sm:text-right">
                   <p className="eyebrow-label text-[var(--ink-muted)]">RELEASE WINDOW</p>
                   <p className="font-mono text-xs font-semibold text-[var(--color-deep-blue)] mt-1.5">
                     {activeItem.release_date_label}
                   </p>
+                  <ReleaseClock item={activeItem} />
                 </div>
               </div>
 

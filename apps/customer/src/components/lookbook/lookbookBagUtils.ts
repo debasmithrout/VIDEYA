@@ -37,9 +37,7 @@ export function getVariantStock(
     const exactMatch = product.variants.find(
       (v) => v.size === size && v.color_name.trim().toLowerCase() === normalizedColor
     );
-    if (exactMatch) {
-      return exactMatch.stock_qty;
-    }
+    return exactMatch?.stock_qty ?? 0;
   }
 
   const sizeMatches = product.variants.filter((v) => v.size === size);
@@ -92,6 +90,9 @@ export function evaluateAndAddProductToCart(params: {
     product.available_colors?.[0]?.name ??
     'Default';
 
+  if (product.available_colors.length && !product.available_colors.some(c => c.name === resolvedColor)) {
+    return { ok: false, reason: 'INVALID_VARIANT', message: 'Select an available colour.', resolvedColor };
+  }
   const requiresSize = doesProductRequireSize(product);
 
   if (requiresSize) {

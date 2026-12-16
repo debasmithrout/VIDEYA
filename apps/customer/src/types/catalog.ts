@@ -167,6 +167,7 @@ export interface DealOffer {
 }
 
 export interface DropWindowItem {
+  schedule?: { phase: 'upcoming' | 'live' | 'past'; launch: string; end?: string | null };
   id: string;
   window_code: string;
   edition_label: string;
