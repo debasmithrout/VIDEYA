@@ -65,7 +65,15 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
   onDismissDragHint,
   className = '',
 }) => {
-  const { cart, addToCart, openDrawer } = useStorefront();
+  const { cart, addToCart, openDrawer, cartSyncError } = useStorefront();
+
+  useEffect(() => {
+    if (cartSyncError) {
+      setAddedFullLook(false);
+      setAddedItemMap({});
+      setPanelFeedback({ type: 'error', message: cartSyncError });
+    }
+  }, [cartSyncError]);
 
   const [selectedSizes, setSelectedSizes] = useState<Record<string, GarmentSize>>({});
   const [selectedColors, setSelectedColors] = useState<Record<string, string>>({});

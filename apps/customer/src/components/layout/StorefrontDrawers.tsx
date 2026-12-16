@@ -30,6 +30,9 @@ export function StorefrontDrawers() {
     wishlistProducts,
     toggleWishlist,
     addToCart,
+    cartSyncError,
+    cartSyncPending,
+    clearCartSyncError,
   } = useStorefront();
 
   const dialog = useDialogFocus(Boolean(activeDrawer));
@@ -105,6 +108,29 @@ export function StorefrontDrawers() {
         {activeDrawer === 'cart' && (
           <>
             <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-5 space-y-4">
+              {cartSyncError && (
+                <div
+                  role="alert"
+                  className="p-3 bg-[var(--color-fuchsia)]/10 border-l-4 border-[var(--color-fuchsia)] text-xs text-[var(--color-deep-blue)] flex items-start justify-between gap-2 rounded-r-arch"
+                >
+                  <span>{cartSyncError}</span>
+                  {clearCartSyncError && (
+                    <button
+                      type="button"
+                      onClick={clearCartSyncError}
+                      aria-label="Dismiss bag sync error"
+                      className="text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {cartSyncPending && (
+                <p role="status" className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                  Syncing bag...
+                </p>
+              )}
               {cart.length === 0 ? (
                 <div className="py-16 text-center bg-white border border-dashed border-[var(--border-strong)] p-6 rounded-arch">
                   <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">BAG IS EMPTY</p>
