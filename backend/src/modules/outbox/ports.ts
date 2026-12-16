@@ -1,8 +1,14 @@
 import { ServiceUnavailableError } from '../../utils/errors.js';
-import type { OutboxEventRecord, OutboxEventStatus } from './types.js';
+import type {
+  EnqueueOutboxEventInput,
+  EnqueueOutboxEventResult,
+  OutboxEventRecord,
+  OutboxEventStatus,
+} from './types.js';
 
 export interface OutboxRepositoryPort {
   isConfigured(): boolean;
+  enqueueEvent?(input: EnqueueOutboxEventInput): Promise<EnqueueOutboxEventResult>;
   claimEvents(params: {
     limit: number;
     leaseSeconds: number;
@@ -49,6 +55,7 @@ export function createUnconfiguredOutboxRepository(): OutboxRepositoryPort {
   };
   return {
     isConfigured: () => false,
+    enqueueEvent: fail,
     claimEvents: fail,
     completeEvent: fail,
     failEvent: fail,

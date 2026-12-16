@@ -12,6 +12,8 @@ import {
 import type { CustomerRecord, CustomerUser } from '../auth/types.js';
 import { normalizeCustomerIdentifier } from '../auth/validators.js';
 
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
+
 export function toCustomerUser(record: CustomerRecord): CustomerUser {
   return {
     id: record.id,
@@ -27,7 +29,8 @@ export function toCustomerUser(record: CustomerRecord): CustomerUser {
 export class CustomerAuthService {
   constructor(
     private readonly env: AppEnv,
-    private readonly deps: AuthModuleDependencies
+    private readonly deps: AuthModuleDependencies,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   private assertIdentityConfigured(): void {
@@ -175,6 +178,19 @@ export class CustomerAuthService {
         this.env.auth.lockoutSeconds
       );
       if (failureState.lockedUntil) {
+        await this.transactionalEmail
+          ?.notifySecurityAlert({
+            portal: 'customer',
+            actorId: customer.id,
+            recipientEmail: customer.email,
+            recipientName: customer.fullName,
+            alertTitle: 'Customer Account Temporarily Locked',
+            alertDescription:
+              'Multiple unsuccessful sign-in attempts triggered temporary lockout protection on your VIDEYA account.',
+            category: 'account_lockout',
+            dedupKey: `cust-lockout:${customer.id}:${failureState.lockedUntil}`,
+          })
+          .catch(() => undefined);
         assertAccountNotLocked(failureState.lockedUntil);
       }
       throw new UnauthorizedError(
@@ -291,6 +307,15 @@ export class CustomerAuthService {
     await this.deps.customers.resetFailedLogin(customer.id);
     await this.deps.sessions.revokeAllForPrincipal('customer', customer.id);
 
+    await this.transactionalEmail
+      ?.notifyPasswordChanged({
+        portal: 'customer',
+        actorId: customer.id,
+        email: customer.email,
+        recipientName: customer.fullName,
+      })
+      .catch(() => undefined);
+
     return {
       message: 'Password updated cleanly. Please sign in with your new credentials.',
     };
@@ -319,6 +344,12 @@ export class CustomerAuthService {
     });
 
     const updated = await this.deps.customers.markContactVerified(principalId, parsed.kind);
+    if (updated.emailVerified || parsed.kind === 'email') {
+      const customer = await this.deps.customers.findById(principalId).catch(() => null);
+      if (customer) {
+        await this.transactionalEmail?.notifyCustomerWelcome(customer).catch(() => undefined);
+      }
+    }
     return {
       verified: true,
       emailVerified: updated.emailVerified,

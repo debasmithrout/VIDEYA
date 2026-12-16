@@ -1,11 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { InternalServerError } from '../../utils/errors.js';
 import type { OutboxRepositoryPort } from './ports.js';
-import type { OutboxEventRecord, OutboxEventStatus, OutboxEventType } from './types.js';
+import type {
+  EnqueueOutboxEventInput,
+  EnqueueOutboxEventResult,
+  OutboxAggregateType,
+  OutboxEventRecord,
+  OutboxEventStatus,
+  OutboxEventType,
+} from './types.js';
 
 interface DbOutboxEventRow {
   id: string;
-  aggregate_type: 'order' | 'payment';
+  aggregate_type: OutboxAggregateType;
   aggregate_id: string;
   event_type: OutboxEventType;
   dedup_key: string;
@@ -44,7 +51,7 @@ function mapOutboxRow(row: DbOutboxEventRow): OutboxEventRecord {
 }
 
 /**
- * Supabase adapter for durable transactional outbox claiming, lease completion/retry,
+ * Supabase adapter for durable transactional outbox enqueueing, claiming, lease completion/retry,
  * and post-acceptance consumer idempotency receipts.
  */
 export class SupabaseOutboxRepository implements OutboxRepositoryPort {
@@ -52,6 +59,55 @@ export class SupabaseOutboxRepository implements OutboxRepositoryPort {
 
   public isConfigured(): boolean {
     return true;
+  }
+
+  /**
+   * Enqueues an idempotent outbox event via Sadar's `enqueue_outbox_event_atomic` RPC (migration 0011).
+   * If migration 0011 has not yet been deployed (missing RPC or pre-0011 CHECK constraint), returns
+   * `{ enqueued: false, unsupportedBySchema: true }` cleanly so callers can fall back to non-blocking
+   * direct dispatch without failing business mutations.
+   */
+  public async enqueueEvent(input: EnqueueOutboxEventInput): Promise<EnqueueOutboxEventResult> {
+    const { data, error } = await this.client.rpc('enqueue_outbox_event_atomic', {
+      p_aggregate_type: input.aggregateType,
+      p_aggregate_id: input.aggregateId,
+      p_event_type: input.eventType,
+      p_dedup_key: input.dedupKey,
+      p_payload: input.payload,
+      p_max_attempts: input.maxAttempts ?? 5,
+    });
+
+    if (error) {
+      const code = (error as { code?: string }).code ?? '';
+      const msg = error.message ?? '';
+      if (
+        code === '42883' ||
+        code === 'PGRST202' ||
+        code === '23514' ||
+        /enqueue_outbox_event_atomic|schema cache|check constraint/i.test(msg)
+      ) {
+        return {
+          enqueued: false,
+          deduplicated: false,
+          unsupportedBySchema: true,
+        };
+      }
+      throw new InternalServerError('Failed to enqueue transactional outbox event.');
+    }
+
+    const row = Array.isArray(data) ? data[0] : data;
+    const rec = (row && typeof row === 'object' ? row : {}) as {
+      enqueued?: boolean;
+      deduplicated?: boolean;
+      event_id?: string;
+      eventId?: string;
+    };
+
+    return {
+      enqueued: rec.enqueued ?? true,
+      deduplicated: Boolean(rec.deduplicated),
+      ...(rec.event_id || rec.eventId ? { eventId: rec.event_id ?? rec.eventId } : {}),
+    };
   }
 
   public async claimEvents(params: {

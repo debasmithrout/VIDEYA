@@ -20,6 +20,7 @@ import {
   AdminStaffStatusUpdateBodySchema,
 } from '../auth/validators.js';
 import { AdminAuthService, toAdminSessionPayload } from './service.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 
 const AdminRoleSchema = z.enum([
   'OWNER',
@@ -84,6 +85,7 @@ export interface AdminAuthRoutesOptions {
   env: AppEnv;
   deps: AuthModuleDependencies;
   guards: AuthGuards;
+  transactionalEmail?: TransactionalEmailService;
 }
 
 /**
@@ -95,7 +97,7 @@ export async function adminAuthRoutes(
   options: AdminAuthRoutesOptions
 ): Promise<void> {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
-  const service = new AdminAuthService(options.env, options.deps);
+  const service = new AdminAuthService(options.env, options.deps, options.transactionalEmail);
 
   typedApp.post(
     '/admin/auth/login',

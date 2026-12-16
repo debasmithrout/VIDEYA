@@ -15,6 +15,7 @@ import type { AdminStaffRecord } from '../auth/types.js';
 import type { OrderRepositoryPort } from '../orders/ports.js';
 import { assertValidOrderTransition } from '../orders/stateMachine.js';
 import type { ShippingProviderPort } from '../shipping/ports.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { DeliveryOtpRepositoryPort } from './ports.js';
 import type { CustomerDeliveryOtpStatusDto } from './types.js';
 
@@ -30,7 +31,8 @@ export class DeliveryOtpService {
     private readonly adminOrdersRepo: AdminOrdersRepositoryPort,
     private readonly notifications: NotificationDispatcherPort,
     private readonly shippingProvider: ShippingProviderPort,
-    private readonly auditRepo: AdminAuditLogRepositoryPort
+    private readonly auditRepo: AdminAuditLogRepositoryPort,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   private requireOtpHashSecret(): string {
@@ -139,6 +141,15 @@ export class DeliveryOtpService {
         expiresAt,
       },
     });
+
+    if (!params.isResend) {
+      await this.transactionalEmail
+        ?.notifyOrderShipmentMilestone({
+          order,
+          milestone: 'out_for_delivery',
+        })
+        .catch(() => undefined);
+    }
 
     return {
       challengeId: challenge.id,
@@ -445,6 +456,13 @@ export class DeliveryOtpService {
         // Post-delivery notice failure must not revert or 500 an already committed delivery.
       }
     }
+
+    await this.transactionalEmail
+      ?.notifyOrderDelivered({
+        order: consumeRes.order ?? order,
+        verifiedAtIst,
+      })
+      .catch(() => undefined);
 
     await this.auditRepo.appendLog({
       adminId: 'SYSTEM_COURIER_VERIFY',

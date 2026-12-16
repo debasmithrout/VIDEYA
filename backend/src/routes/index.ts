@@ -59,6 +59,7 @@ import {
 } from '../modules/outbox/ports.js';
 import { SupabaseOutboxRepository } from '../modules/outbox/supabaseRepository.js';
 import { OutboxRelayWorker } from '../modules/outbox/worker.js';
+import { TransactionalEmailService } from '../modules/notifications/transactionalEmailService.js';
 import { CashfreeHttpAdapter } from '../modules/payments/cashfreeAdapter.js';
 import {
   createUnconfiguredPaymentProvider,
@@ -378,6 +379,15 @@ export async function registerApiRoutes(
   });
   const phase6Deps = resolvePhase6Dependencies(env, options.phase6Dependencies);
 
+  const transactionalEmail = new TransactionalEmailService({
+    env,
+    notifications: authDeps.notifications,
+    customers: authDeps.customers,
+    orderRepo: phase4Deps.orderRepo,
+    outboxRepo: phase4Deps.outboxRepo,
+    logger: app.log,
+  });
+
   const adminCatalogService = new AdminCatalogService(
     phase5Deps.adminCatalogRepo,
     phase5Deps.mediaProvider,
@@ -386,16 +396,22 @@ export async function registerApiRoutes(
   const adminDashboardService = new AdminDashboardService(phase5Deps.dashboardDataSource);
   const adminInventoryService = new AdminInventoryService(
     phase5Deps.adminInventoryRepo,
-    authDeps.adminAuditLogs
+    authDeps.adminAuditLogs,
+    transactionalEmail
   );
-  const customerOrderService = new OrderService(phase4Deps.orderRepo, phase6Deps.reviewsRepo);
+  const customerOrderService = new OrderService(
+    phase4Deps.orderRepo,
+    phase6Deps.reviewsRepo,
+    transactionalEmail
+  );
   const adminOrdersService = new AdminOrdersService(
     phase5Deps.adminOrdersRepo,
     phase4Deps.orderRepo,
     phase4Deps.shippingProvider,
     phase4Deps.paymentProvider,
     phase4Deps.paymentRepo,
-    authDeps.adminAuditLogs
+    authDeps.adminAuditLogs,
+    transactionalEmail
   );
   const adminCollectionsService = new AdminCollectionsService(
     phase5Deps.adminCollectionsRepo,
@@ -420,7 +436,8 @@ export async function registerApiRoutes(
     phase4Deps.shippingProvider,
     phase4Deps.paymentProvider,
     phase4Deps.paymentRepo,
-    authDeps.adminAuditLogs
+    authDeps.adminAuditLogs,
+    transactionalEmail
   );
   const deliveryOtpService = new DeliveryOtpService(
     env,
@@ -429,7 +446,8 @@ export async function registerApiRoutes(
     phase5Deps.adminOrdersRepo,
     authDeps.notifications,
     phase4Deps.shippingProvider,
-    authDeps.adminAuditLogs
+    authDeps.adminAuditLogs,
+    transactionalEmail
   );
   const reviewsService = new ReviewsService(
     phase6Deps.reviewsRepo,
@@ -448,11 +466,13 @@ export async function registerApiRoutes(
         env,
         deps: authDeps,
         guards: authGuards,
+        transactionalEmail,
       });
       await v1App.register(adminAuthRoutes, {
         env,
         deps: authDeps,
         guards: authGuards,
+        transactionalEmail,
       });
       await v1App.register(customerProfileRoutes, {
         env,
@@ -460,6 +480,7 @@ export async function registerApiRoutes(
         guards: authGuards,
         orderRepo: phase4Deps.orderRepo,
         addressRepo: phase3Deps.addressRepo,
+        transactionalEmail,
       });
       await v1App.register(catalogRoutes, {
         catalogRepo: phase3Deps.catalogRepo,
@@ -485,6 +506,7 @@ export async function registerApiRoutes(
           shippingProvider: phase4Deps.shippingProvider,
           taxRepo: phase4Deps.taxRepo,
           couponRepo: phase4Deps.couponRepo,
+          transactionalEmail,
         },
         guards: authGuards,
       });
@@ -492,6 +514,7 @@ export async function registerApiRoutes(
         orderRepo: phase4Deps.orderRepo,
         reviewsRepo: phase6Deps.reviewsRepo,
         guards: authGuards,
+        transactionalEmail,
       });
       await v1App.register(paymentRoutes, {
         orderRepo: phase4Deps.orderRepo,
@@ -499,6 +522,7 @@ export async function registerApiRoutes(
         paymentProvider: phase4Deps.paymentProvider,
         returnRepo: phase6Deps.returnRepo,
         guards: authGuards,
+        transactionalEmail,
       });
       await v1App.register(adminDashboardRoutes, {
         service: adminDashboardService,
@@ -567,10 +591,19 @@ export async function createPhase4BackgroundRunners(
     logger,
   });
   const phase4Deps = resolvePhase4Dependencies(env);
-  const orderService = new OrderService(phase4Deps.orderRepo);
+  const transactionalEmail = new TransactionalEmailService({
+    env,
+    notifications,
+    customers: authDeps.customers,
+    orderRepo: phase4Deps.orderRepo,
+    outboxRepo: phase4Deps.outboxRepo,
+    logger,
+  });
+  const orderService = new OrderService(phase4Deps.orderRepo, undefined, transactionalEmail);
   const outboxWorker = new OutboxRelayWorker({
     outboxRepo: phase4Deps.outboxRepo ?? createUnconfiguredOutboxRepository(),
     notifications,
+    transactionalEmail,
     logger,
   });
 

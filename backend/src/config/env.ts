@@ -98,6 +98,9 @@ const rawEnvSchema = z
     MSG91_DELIVERY_CONFIRMED_TEMPLATE_ID: optionalNonEmptyString,
     MSG91_ORDER_CONFIRMED_TEMPLATE_ID: optionalNonEmptyString,
     OPS_ALERT_EMAIL: optionalNonEmptyString,
+    SUPPORT_EMAIL: optionalNonEmptyString,
+    CUSTOMER_APP_URL: optionalNonEmptyString,
+    ADMIN_APP_URL: optionalNonEmptyString,
     NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).optional(),
     PYTHON_SERVICE_URL: optionalNonEmptyString,
   })
@@ -279,6 +282,39 @@ const rawEnvSchema = z
         message: 'OPS_ALERT_EMAIL must be a valid email address',
       });
     }
+
+    if (
+      isConfiguredValue(data.SUPPORT_EMAIL) &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.SUPPORT_EMAIL as string)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SUPPORT_EMAIL'],
+        message: 'SUPPORT_EMAIL must be a valid email address',
+      });
+    }
+
+    for (const appUrlField of ['CUSTOMER_APP_URL', 'ADMIN_APP_URL'] as const) {
+      const candidate = data[appUrlField];
+      if (isConfiguredValue(candidate)) {
+        try {
+          const parsedUrl = new URL(candidate as string);
+          if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: [appUrlField],
+              message: `${appUrlField} must use http:// or https://`,
+            });
+          }
+        } catch {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [appUrlField],
+            message: `${appUrlField} must be a valid URL`,
+          });
+        }
+      }
+    }
   });
 
 export interface AppEnv {
@@ -364,6 +400,9 @@ export interface AppEnv {
     msg91DeliveryConfirmedTemplateId?: string;
     msg91OrderConfirmedTemplateId?: string;
     opsAlertEmail?: string;
+    supportEmail: string;
+    customerAppUrl: string;
+    adminAppUrl: string;
     timeoutMs?: number;
     configured: boolean;
   };
@@ -580,6 +619,17 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
         ? v.MSG91_ORDER_CONFIRMED_TEMPLATE_ID
         : undefined,
       opsAlertEmail: isConfiguredValue(v.OPS_ALERT_EMAIL) ? v.OPS_ALERT_EMAIL : undefined,
+      supportEmail: isConfiguredValue(v.SUPPORT_EMAIL)
+        ? (v.SUPPORT_EMAIL as string)
+        : 'videyastore@gmail.com',
+      customerAppUrl: (isConfiguredValue(v.CUSTOMER_APP_URL)
+        ? (v.CUSTOMER_APP_URL as string)
+        : 'http://localhost:5173'
+      ).replace(/\/+$/, ''),
+      adminAppUrl: (isConfiguredValue(v.ADMIN_APP_URL)
+        ? (v.ADMIN_APP_URL as string)
+        : 'http://localhost:5174'
+      ).replace(/\/+$/, ''),
       timeoutMs: v.NOTIFICATION_TIMEOUT_MS,
       configured: notificationsConfigured,
     },

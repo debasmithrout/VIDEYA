@@ -17,6 +17,7 @@ import {
   CustomerRegisterBodySchema,
   CustomerVerifyContactBodySchema,
 } from '../auth/validators.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import { CustomerAuthService, toCustomerUser } from './service.js';
 
 const CustomerUserSchema = z.object({
@@ -64,6 +65,7 @@ export interface CustomerAuthRoutesOptions {
   env: AppEnv;
   deps: AuthModuleDependencies;
   guards: AuthGuards;
+  transactionalEmail?: TransactionalEmailService;
 }
 
 /**
@@ -74,7 +76,7 @@ export async function customerAuthRoutes(
   options: CustomerAuthRoutesOptions
 ): Promise<void> {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
-  const service = new CustomerAuthService(options.env, options.deps);
+  const service = new CustomerAuthService(options.env, options.deps, options.transactionalEmail);
 
   typedApp.post(
     '/auth/register',

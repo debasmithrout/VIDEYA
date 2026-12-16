@@ -1,7 +1,9 @@
 import type { AppEnv } from '../../config/env.js';
 import { ConflictError, ServiceUnavailableError } from '../../utils/errors.js';
 import type { AuthModuleDependencies, UpdateCustomerProfilePatch } from '../auth/ports.js';
+import { createOtpChallenge } from '../auth/sessionService.js';
 import type { CustomerRecord } from '../auth/types.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { CustomerAddressRepositoryPort } from '../customer-addresses/ports.js';
 import type { CustomerAddressRecord } from '../customer-addresses/types.js';
 import type { OrderRepositoryPort } from '../orders/ports.js';
@@ -67,10 +69,11 @@ export function toCustomerProfileDto(customer: CustomerRecord): CustomerProfileD
 
 export class CustomerProfileService {
   constructor(
-    _env: AppEnv,
+    private readonly env: AppEnv,
     private readonly deps: AuthModuleDependencies,
     private readonly orderRepo?: OrderRepositoryPort,
-    private readonly addressRepo?: CustomerAddressRepositoryPort
+    private readonly addressRepo?: CustomerAddressRepositoryPort,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   private assertConfigured(): void {
@@ -135,6 +138,25 @@ export class CustomerProfileService {
     }
 
     const updated = await this.deps.customers.updateProfile(customer.id, patch);
+
+    if (patch.email && this.transactionalEmail && this.env.auth.secretsConfigured) {
+      try {
+        const challenge = await createOtpChallenge(this.env, this.deps, {
+          purpose: 'contact_verify',
+          normalizedIdentifier: updated.email,
+          principalId: updated.id,
+        });
+        await this.transactionalEmail.notifyEmailChangeVerificationOtp({
+          customer: updated,
+          newEmail: updated.email,
+          otpCode: challenge.rawCode,
+          expiresInMinutes: challenge.expiresInMinutes,
+        });
+      } catch {
+        // Re-verification OTP dispatch failure must not undo profile email update.
+      }
+    }
+
     return toCustomerProfileDto(updated);
   }
 

@@ -162,6 +162,30 @@ export interface AdminAuditLogRepositoryPort {
   listRecentLogs(limit?: number): Promise<AdminAuditLogEntry[]>;
 }
 
+export interface EmailAttachment {
+  filename: string;
+  contentBase64: string;
+  contentType: string;
+}
+
+export interface TransactionalEmailPayload {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string;
+  idempotencyKey?: string;
+  attachments?: EmailAttachment[];
+  tags?: Array<{ name: string; value: string }>;
+}
+
+export interface TransactionalEmailResult {
+  provider: 'resend';
+  messageId: string | null;
+  delivered: boolean;
+  deduplicated?: boolean;
+}
+
 /**
  * Integration boundary for Sadar's `integrations/notifications` email/SMS delivery adapters.
  * Never logs plaintext OTP codes or temporary tokens.
@@ -228,6 +252,7 @@ export interface NotificationDispatcherPort {
     duplicatePayment?: boolean;
     idempotencyKey?: string;
   }): Promise<{ providerRef?: string | null } | void>;
+  sendTransactionalEmail?(payload: TransactionalEmailPayload): Promise<TransactionalEmailResult>;
 }
 
 export interface AuthModuleDependencies {
@@ -274,6 +299,12 @@ export function createUnconfiguredNotificationDispatcher(): NotificationDispatch
     },
     sendDeliveryConfirmedNotice: async () => {
       throw unconfiguredNotificationsError();
+    },
+    sendTransactionalEmail: async () => {
+      throw new ServiceUnavailableError(
+        'Resend transactional email provider is not configured yet.',
+        'NOTIFICATION_SERVICE_UNCONFIGURED'
+      );
     },
   };
 }

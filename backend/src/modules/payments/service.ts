@@ -13,6 +13,7 @@ import type { OrderRepositoryPort } from '../orders/ports.js';
 import { mapInternalToCustomerOrderStatus, mapOrderPaymentStatusForCustomer } from '../orders/stateMachine.js';
 import type { OrderRecord } from '../orders/types.js';
 import type { ReturnRepositoryPort } from '../returns/ports.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from './ports.js';
 import type { CashfreeVerifiedPaymentState } from './types.js';
 
@@ -82,7 +83,8 @@ export class PaymentService {
     private readonly orderRepo: OrderRepositoryPort,
     private readonly paymentRepo: PaymentRepositoryPort,
     private readonly paymentProvider: PaymentProviderPort,
-    private readonly returnRepo?: ReturnRepositoryPort
+    private readonly returnRepo?: ReturnRepositoryPort,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   private assertConfigured(): void {
@@ -496,6 +498,18 @@ export class PaymentService {
                 nextPaymentStatus: 'refunded',
               });
             }
+
+            await this.transactionalEmail
+              ?.notifyRefundStatus({
+                stage: 'completed',
+                order,
+                returnNumber: ret.returnNumber,
+                refundId,
+                cfRefundId: cfRefundId ?? ret.refund.cfRefundId,
+                amountPaise: refundAmountPaise,
+                settledAtIst,
+              })
+              .catch(() => undefined);
           } else {
             await this.returnRepo.recordRefundAtomic({
               returnId: ret.id,
@@ -546,6 +560,19 @@ export class PaymentService {
             locationOrHub: 'Cashfree PG',
           },
         });
+
+        if (refund.refund_status === 'SUCCESS') {
+          await this.transactionalEmail
+            ?.notifyRefundStatus({
+              stage: 'completed',
+              order,
+              refundId,
+              cfRefundId,
+              amountPaise: refundAmountPaise,
+              settledAtIst,
+            })
+            .catch(() => undefined);
+        }
       }
 
       // Record webhook deduplication ONLY AFTER atomic refund settlement succeeds.

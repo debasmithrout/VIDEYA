@@ -19,6 +19,7 @@ import {
   verifyAndConsumeOtpChallenge,
 } from '../auth/sessionService.js';
 import type { AdminAuditLogEntry, AdminRole, AdminSessionPayload, AdminStaffRecord } from '../auth/types.js';
+import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import { isValidAdminRole } from '../rbac/permissions.js';
 
 export function toAdminSessionPayload(
@@ -39,7 +40,8 @@ export function toAdminSessionPayload(
 export class AdminAuthService {
   constructor(
     private readonly env: AppEnv,
-    private readonly deps: AuthModuleDependencies
+    private readonly deps: AuthModuleDependencies,
+    private readonly transactionalEmail?: TransactionalEmailService
   ) {}
 
   private assertIdentityConfigured(): void {
@@ -99,6 +101,19 @@ export class AdminAuthService {
       });
 
       if (failure.lockedUntil) {
+        await this.transactionalEmail
+          ?.notifySecurityAlert({
+            portal: 'admin',
+            actorId: staff.id,
+            recipientEmail: staff.email,
+            recipientName: staff.name,
+            alertTitle: 'Admin Account Temporarily Locked',
+            alertDescription:
+              'Repeated unsuccessful Admin sign-in attempts locked this account temporarily.',
+            category: 'account_lockout',
+            dedupKey: `adm-lockout:${staff.id}:${failure.lockedUntil}`,
+          })
+          .catch(() => undefined);
         assertAccountNotLocked(failure.lockedUntil);
       }
 
@@ -258,6 +273,15 @@ export class AdminAuthService {
       resourceLabel: staff.id,
     });
 
+    await this.transactionalEmail
+      ?.notifyPasswordChanged({
+        portal: 'admin',
+        actorId: staff.id,
+        email: staff.email,
+        recipientName: staff.name,
+      })
+      .catch(() => undefined);
+
     return {
       message: 'Admin password updated cleanly. Please sign in with your new credentials.',
     };
@@ -381,6 +405,18 @@ export class AdminAuthService {
 
     if (!params.active) {
       await this.deps.sessions.revokeAllForPrincipal('admin', params.staffId);
+      await this.transactionalEmail
+        ?.notifySecurityAlert({
+          portal: 'admin',
+          actorId: updated.id,
+          recipientEmail: updated.email,
+          recipientName: updated.name,
+          alertTitle: 'Admin Staff Account Deactivated',
+          alertDescription: `Admin account ${updated.id} was deactivated by ${params.actor.name} (${params.actor.role}) and all active sessions were revoked.`,
+          category: 'staff_deactivated',
+          dedupKey: `adm-deactivated:${updated.id}:${updated.updatedAt}`,
+        })
+        .catch(() => undefined);
     }
 
     await this.deps.adminAuditLogs.appendLog({
