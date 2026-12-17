@@ -4,7 +4,7 @@
 
 ## Scope and architecture
 
-Vishal owns Customer and Admin presentation and QA. Dev owns backend contracts and authentication. This handover authorizes practical testing only. Sadar owns PostgreSQL migrations, seed approvals, RLS and RPC grants. Escalate to the relevant owner before changing a contract or permission. Keep main and deployments untouched. Phase 7 and the cart fix are integrated. Phase 8 is frozen on its own branch. Keep V1.1, preview and fixtures off.
+Vishal owns Customer and Admin presentation and QA. Dev is authorized for testing and reporting only. Send defects to Vishal for assignment. Sadar owns PostgreSQL migrations, seed approvals, RLS and RPC grants. Escalate to the relevant owner before changing a contract or permission. Keep main and deployments untouched. Phase 7 and the cart fix are integrated. Phase 8 is frozen on its own branch. Keep V1.1, preview and fixtures off.
 
 Customer and Admin are separate Vite applications. They call the Fastify TypeScript API at http://localhost:5000/api/v1. Supabase supplies Auth and PostgreSQL. The backend enforces sessions, role permissions, stock, prices, GST and order transitions. Never expose service-role credentials to Vite. Use JSON, cookie credentials and the correct browser Origin and Referer for mutations. Preserve validation errors and rate limits. Check backend/src/routes and backend/src/modules/*/routes.ts for schemas before replaying a request. Search uses q. POST /checkout/quote returns server totals. Never infer payment from a redirect.
 
@@ -61,17 +61,7 @@ supabase migration list --local --workdir $wd
 ```
 
 4. Require local migrations 202612110001 through 202612110010. For a fresh empty instance only, apply pending migrations with `supabase migration up --local --workdir $wd` if necessary. Never reset. Review all public tables for RLS (historical 52/52) and verify zero unintended SECURITY DEFINER execute grants for anon or authenticated per the recovery guide.
-5. Request the Dev-only encrypted package through an authenticated private channel and its password separately. Compare SHA-256 against the owner's record. On a private machine outside the clone, use GnuPG with interactive passphrase entry. The following writes only the eight allowed seed files and a local secret fragment into a new directory.
-
-```powershell
-gpg --output dev-private.json --decrypt DEV-1217.json.gpg
-if ($LASTEXITCODE) { throw 'Decryption failed' }
-$bundle = Get-Content dev-private.json -Raw | ConvertFrom-Json
-$dest = New-Item -ItemType Directory -Path ./dev-private
-foreach ($name in (@('backend-local.env') + (0..7 | ForEach-Object { "approved-$_.sql" }))) {
-  [IO.File]::WriteAllBytes((Join-Path $dest.FullName $name),[Convert]::FromBase64String($bundle.$name))
-}
-```
+5. Follow [package receipt and verification](DEV_TESTING.md#1-receive-and-validate-the-package) once in a private folder outside the repository. Return here after extracting the nine permitted files.
 
 6. Review the synthetic seller tax settings, return policy, categories, products, variants and tax rules. Use a private local PostgreSQL connection with interactive password entry. On the new database only, run the following from the private folder containing dev-private. Confirm the target and verify seeded products and variants. Never import staff identities.
 
@@ -98,6 +88,8 @@ node apps/admin/node_modules/vite/bin/vite.js apps/admin --host localhost --port
 
 ## Live checks after authorization
 
+Use the [automated browser checks and practical test cases](DEV_TESTING.md) after the following initial smoke test.
+
 Run this automated read-only smoke check in PowerShell with the stack healthy. It fails on a non-200 response or invalid JSON. The previous full Phase 10 harness depends on private machine state and privileged accounts. Do not copy it into the repository. The smoke check covers only public endpoints.
 
 ```powershell
@@ -109,7 +101,7 @@ foreach ($route in 'health','products?q=tee') {
 }
 ```
 
-**Account gate.** Before retrying the interrupted setup, the OWNER must check the intended test email privately in auth.users and public.admin_staff, matching auth_user_id, role and activation. If either row exists, reconcile that identity through authorized administration before any creation. For a new test stack the owner provisions one synthetic login through the approved staff workflow. Choose INVENTORY_STAFF, ORDER_STAFF or CONTENT_STAFF for the assigned checks. MANAGER includes wider write and finance access. Require separate permission for this role or OWNER workflows. Have the owner run privileged tests. Deliver temporary credentials privately, rotate at first use and revoke at the end.
+**Account gate.** Before retrying the interrupted setup, the OWNER must check the intended test email privately in auth.users and public.admin_staff, matching auth_user_id, role and activation. If either row exists, reconcile that identity through authorized administration before any creation. For a new test stack the owner provisions one synthetic login through the approved staff workflow. Obtain explicit owner approval before provisioning. Review backend/src/modules/rbac/permissions.ts for the narrowest suitable role. Even INVENTORY_STAFF, ORDER_STAFF and CONTENT_STAFF include writes. If none fits, use owner-supervised checks. Dev must not exercise staff writes. MANAGER includes wider write and finance access. Require separate permission for this role or OWNER workflows. Have the owner run privileged tests. Deliver temporary credentials privately, rotate at first use and revoke at the end.
 
 | Phase 10 practical matrix | Expected outcome |
 |---|---|

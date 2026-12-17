@@ -32,7 +32,7 @@ Local feature/fe-videya-logo-brand, feature/fe-videya-storefront and feature/fe-
 
 ## Publication record
 
-The only publication scope is docs/handover/README.md, ENVIRONMENT.md, loader.mjs and this report on testing. To verify the published commit from a fresh fetch, run the following from the repository root. The post-push receipt is held separately in project memory so it can include the report commit's own SHA.
+The first publication (f29fd60fe5153c910551f0e0a22c560eefe9cc05) included docs/handover/README.md, ENVIRONMENT.md, loader.mjs and this report on testing. To verify the published commit from a fresh fetch, run the following from the repository root. The post-push receipt is held separately in project memory so it can include the report commit's own SHA.
 
 ```powershell
 git fetch origin testing
@@ -41,4 +41,22 @@ git diff --name-status b7239d165e31195964075dee36762041dca4edff origin/testing
 git ls-remote origin refs/heads/testing
 ```
 
-Outstanding work is private off-machine custody, an authenticated separate channel for password delivery, live identity reconciliation and the authorized live tests. DPAPI files are bound to the original Windows user. They are unsuitable for transfer. If this PC becomes unavailable before recovery passwords are secured separately, local archives may become inaccessible.
+## Offline follow-up • 17 December 2026
+
+The [Dev acceptance guide](DEV_TESTING.md) covers independent receipt, read-only browser automation, practical and responsive testing, authorization, cart timeouts and rate limiting. Dev tests and reports only. Provider scenarios remain gated.
+
+| Check | Verified result |
+|---|---|
+| Local custody | Both encrypted files found. Each SHA-256 matched the original private receipt. GnuPG returned success and verified integrity for both in a fresh keyring with symmetric caching disabled. Independent passwords were recovered using the original profile. |
+| Dev package | 2,821 encrypted bytes. Eight seed scripts matched the approved inputs with synthetic seller substitution. The ninth file has two distinct local secrets. Dev supplies stack-specific Supabase values and synthetic configuration. No personal login is needed. |
+| Private recovery | 871,768 encrypted bytes. All 22 entries matched the eight sanitized seeds, ten migrations and four backup inputs. Restricted to Vishal. No current live snapshot or isolated restore. |
+| Off-machine custody | Owner selected removable storage and public-key encryption for independent password recovery. No verified destination or recipient key available at this checkpoint. No external copy, encrypted key envelopes or second-device recovery confirmed. DPAPI alone cannot recover these files on another profile. |
+| Dev receipt | Transfer, independent decryption, database import and end-to-end acceptance remain unconfirmed. No staff credential issued. |
+| Testing | Prior 222/222 result retained. Browser instructions prepared for an authorized stack. No new live run. Docker remains offline. |
+
+### Required acceptance sequence
+
+1. Match the removable volume and full encryption-key fingerprint with Vishal's independent records. Confirm possession of the private key on a separate device. Encrypt each password independently to that recipient. Keep passwords out of command arguments and logs. Copy only encrypted material to the approved destination without overwriting earlier copies. Re-read both archives and both envelopes from the drive and compare SHA-256 values. Keep private keys separate.
+2. On a second trusted device verify recovery of each archive with its corresponding envelope. Record only date, file identifier, checksum result and decryption outcome. Keep original copies until verified. Share only the Dev package via the separate process in the guide.
+3. After explicit startup approval, check Docker health and use the hardened wrapper. Verify migrations, RLS and actual effective RPC privileges. Take a fresh encrypted consistent backup with matching ACLs and globals. Rehearse restoration on an isolated instance and compare counts, access tests and privileges. Never restore onto the source.
+4. Before any account creation, reconcile the intended Auth identity against staff records. Require separate owner approval for a narrowly scoped login. Check allowed and denied actions and logout. Deliver temporary credentials privately and revoke after testing. Keep OWNER access with Vishal.
