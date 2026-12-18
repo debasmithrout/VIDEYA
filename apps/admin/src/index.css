@@ -7,15 +7,15 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: var(--color-ice-blue);
-    color: var(--color-deep-blue);
+    background-color: var(--admin-canvas);
+    color: var(--admin-text);
   }
 
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: var(--color-ice-blue);
-    color: var(--color-deep-blue);
+    background-color: var(--admin-canvas);
+    color: var(--admin-text);
     overflow-x: hidden;
   }
 
@@ -32,11 +32,88 @@
   .eyebrow-label {
     font-family: var(--font-mono);
     font-size: 0.6875rem;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
   }
 
   .card-elevation {
     box-shadow: var(--shadow-card);
+  }
+
+  .admin-card {
+    background-color: var(--admin-card);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+
+  .admin-card-interactive {
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  }
+
+  .admin-card-interactive:hover {
+    box-shadow: var(--shadow-card-hover);
+    border-color: #CBD5E1;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @keyframes adminFadeUp {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes adminShimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+
+  @keyframes adminChartDraw {
+    from {
+      stroke-dashoffset: 1200;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .admin-enter {
+    animation: adminFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .admin-skeleton {
+    background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+    background-size: 200% 100%;
+    animation: adminShimmer 1.4s ease-in-out infinite;
+  }
+
+  .admin-line-reveal {
+    stroke-dasharray: 1200;
+    stroke-dashoffset: 0;
+    animation: adminChartDraw 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-enter,
+  .admin-line-reveal,
+  .admin-skeleton {
+    animation: none !important;
+  }
+
+  .admin-card-interactive {
+    transition: none !important;
   }
 }

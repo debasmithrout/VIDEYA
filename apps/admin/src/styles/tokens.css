@@ -1,24 +1,40 @@
 :root {
-  /* ── VIDEYA Approved Three-Color Design System ── */
-  --color-ice-blue: #D8E2EB;
-  --color-deep-blue: #134371;
-  --color-fuchsia: #DB0D75;
+  /* ── VIDEYA Admin Command Center Palette ── */
+  --admin-canvas: #F5F7FA;
+  --admin-card: #FFFFFF;
+  --admin-sidebar: #101820;
+  --admin-accent: #0A84FF;
+  --admin-text: #111827;
+  --admin-text-secondary: #64748B;
+  --admin-border: #E2E8F0;
+  --admin-success: #16A34A;
+  --admin-warning: #D97706;
+  --admin-error: #DC2626;
+
+  /* ── Brand Continuity Tokens ── */
+  --color-ice-blue: #F5F7FA;
+  --color-deep-blue: #111827;
+  --color-fuchsia: #0A84FF;
   --color-white: #FFFFFF;
 
-  --surface-primary: var(--color-ice-blue);
-  --surface-white: var(--color-white);
-  --surface-deep: var(--color-deep-blue);
+  --surface-primary: var(--admin-canvas);
+  --surface-white: var(--admin-card);
+  --surface-deep: var(--admin-sidebar);
 
-  --ink-primary: var(--color-deep-blue);
-  --ink-secondary: rgba(19, 67, 113, 0.84);
-  --ink-muted: rgba(19, 67, 113, 0.65);
+  --ink-primary: var(--admin-text);
+  --ink-secondary: var(--admin-text-secondary);
+  --ink-muted: #64748B;
 
-  --border-subtle: rgba(19, 67, 113, 0.16);
-  --border-strong: rgba(19, 67, 113, 0.34);
+  --border-subtle: var(--admin-border);
+  --border-strong: #CBD5E1;
 
-  --font-editorial: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-editorial: 'Space Grotesk', 'Inter', system-ui, -apple-system, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  --shadow-card: 0 12px 28px -14px rgba(19, 67, 113, 0.22);
+  --radius-card: 12px;
+  --radius-control: 8px;
+
+  --shadow-card: 0 1px 2px rgba(16, 24, 32, 0.04), 0 8px 20px -12px rgba(16, 24, 32, 0.08);
+  --shadow-card-hover: 0 4px 12px rgba(16, 24, 32, 0.06), 0 12px 28px -12px rgba(10, 132, 255, 0.14);
 }
