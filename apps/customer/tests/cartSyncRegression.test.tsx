@@ -26,12 +26,23 @@ Object.defineProperty(globalThis, 'window', {
 });
 
 import { ApiClientError, setCustomerUnauthorizedHandler } from '@/lib/apiClient';
-import { addCartVariantItem, type CartItem } from '@/context/StorefrontContext';
+import {
+  addCartVariantItem,
+  canCommitCartSessionOutcome,
+  type CartItem,
+  formatCartMutationError,
+} from '@/context/StorefrontContext';
 import {
   addServerCartItem,
+  CART_MUTATION_TIMEOUT_MS,
+  CART_READ_TIMEOUT_MS,
+  CART_SYNC_TIMEOUT_MS,
   clearServerCart,
+  fetchServerCart,
   reconcileAuthenticatedCart,
+  recoverCartFromMutationFailure,
   removeServerCartItem,
+  syncGuestCartOnLogin,
   updateServerCartItemQuantity,
 } from '@/services/cartSyncService';
 import type { Product } from '@/types/catalog';
@@ -275,4 +286,292 @@ test('CartSync 6: Multi-unit addCartVariantItem applies exact quantity cleanly i
   const incremented = addCartVariantItem(updated, sampleProduct, 'M', 'Obsidian', 2);
   assert.equal(incremented.length, 1);
   assert.equal(incremented[0]?.quantity, 5);
+});
+
+test('CartSync 7: Default timeout budgets are >= 12000ms across read, CRUD, and login sync paths', async () => {
+  assert.ok(CART_READ_TIMEOUT_MS >= 12_000);
+  assert.ok(CART_MUTATION_TIMEOUT_MS >= 15_000);
+  assert.ok(CART_SYNC_TIMEOUT_MS >= 15_000);
+
+  const originalFetch = globalThis.fetch;
+  const originalSetTimeout = window.setTimeout;
+  const observedTimeouts: number[] = [];
+
+  window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+    if (typeof ms === 'number') observedTimeouts.push(ms);
+    return originalSetTimeout(fn, ms, ...(args as []));
+  }) as typeof window.setTimeout;
+
+  globalThis.fetch = (async () =>
+    jsonRes({ success: true, data: { items: [sampleItem] }, error: null }, 200)) as typeof fetch;
+
+  try {
+    await fetchServerCart();
+    await addServerCartItem({ productId: 'prod-local-test-tee', size: 'M', colorName: 'Obsidian', quantity: 1 });
+    await updateServerCartItemQuantity('line-1', 2);
+    await removeServerCartItem('line-1');
+    await clearServerCart();
+    await syncGuestCartOnLogin([sampleItem]);
+
+    assert.ok(observedTimeouts.length >= 6);
+    assert.equal(
+      observedTimeouts.every((ms) => ms >= 12_000),
+      true,
+      `Expected all cart timeouts >= 12000ms, got: ${observedTimeouts.join(', ')}`
+    );
+  } finally {
+    window.setTimeout = originalSetTimeout;
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('CartSync 8: 408 timeout after server commit reconciles from GET /cart with zero duplicate POST across reload', async () => {
+  const originalFetch = globalThis.fetch;
+  const serverCommittedItems: CartItem[] = [];
+  let postCount = 0;
+  let getCount = 0;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    const method = init?.method ?? 'GET';
+    if (method === 'POST' && path === '/api/v1/cart/items') {
+      postCount += 1;
+      // Server actually commits the item, then client aborts with AbortError (simulated timeout)
+      serverCommittedItems.push({ ...sampleItem, quantity: 1 });
+      const err = new Error('The operation was aborted.');
+      Object.defineProperty(err, 'name', { value: 'AbortError' });
+      Object.setPrototypeOf(err, DOMException.prototype);
+      throw err;
+    }
+    if (method === 'GET' && path === '/api/v1/cart') {
+      getCount += 1;
+      return jsonRes({ success: true, data: { items: serverCommittedItems }, error: null });
+    }
+    return jsonRes({ success: false, data: null }, 500);
+  }) as typeof fetch;
+
+  try {
+    // Guest -> Auth reconciliation hits aborted POST (408) after server commit
+    const firstSync = await reconcileAuthenticatedCart({
+      userId: 'cust-timeout-1',
+      currentItems: [{ ...sampleItem, quantity: 1 }],
+      prevSyncedUserId: null,
+    });
+    assert.equal(firstSync.merged, true);
+    assert.equal(firstSync.items?.length, 1);
+    assert.equal(firstSync.items?.[0]?.quantity, 1);
+    assert.equal(postCount, 1, 'Must NOT retry additive POST /cart/items after server-committed 408');
+    assert.equal(getCount, 1);
+
+    // Next page reload with owner persisted must ONLY fetch GET /cart
+    const reloadSync = await reconcileAuthenticatedCart({
+      userId: 'cust-timeout-1',
+      currentItems: firstSync.items ?? [],
+      prevSyncedUserId: 'cust-timeout-1',
+    });
+    assert.equal(reloadSync.merged, true);
+    assert.equal(reloadSync.items?.[0]?.quantity, 1);
+    assert.equal(postCount, 1);
+
+    // Also verify direct syncGuestCartOnLogin avoids retrying committed POST on 408
+    postCount = 0;
+    serverCommittedItems.length = 0;
+    const directRes = await syncGuestCartOnLogin([{ ...sampleItem, quantity: 1 }]);
+    assert.equal(directRes.merged, true);
+    assert.equal(directRes.items?.[0]?.quantity, 1);
+    assert.equal(postCount, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('CartSync 9: 408 timeout when follow-up GET /cart also fails preserves guest bag without unhandled rejection', async () => {
+  const originalFetch = globalThis.fetch;
+  let postCount = 0;
+
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') === 'POST') postCount += 1;
+    const err = new Error('Timed out');
+    Object.defineProperty(err, 'name', { value: 'AbortError' });
+    Object.setPrototypeOf(err, DOMException.prototype);
+    throw err;
+  }) as typeof fetch;
+
+  try {
+    const res1 = await reconcileAuthenticatedCart({
+      userId: 'cust-timeout-2',
+      currentItems: [sampleItem],
+      prevSyncedUserId: null,
+    });
+    assert.equal(res1.merged, false);
+    assert.equal(res1.items, null);
+    assert.ok(res1.statusMessage);
+    assert.equal(postCount, 1);
+
+    postCount = 0;
+    const res2 = await syncGuestCartOnLogin([sampleItem]);
+    assert.equal(res2.merged, false);
+    assert.equal(res2.items, null);
+    assert.ok(res2.statusMessage);
+    assert.equal(postCount, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('CartSync 10: Concurrent reconcileAuthenticatedCart calls for same user share single-flight sync (1 POST only)', async () => {
+  const originalFetch = globalThis.fetch;
+  let postCount = 0;
+
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') === 'POST') {
+      postCount += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      return jsonRes({ success: true, data: { items: [{ ...sampleItem, quantity: 2 }] }, error: null }, 201);
+    }
+    return jsonRes({ success: true, data: { items: [{ ...sampleItem, quantity: 2 }] }, error: null }, 200);
+  }) as typeof fetch;
+
+  try {
+    const [a, b] = await Promise.all([
+      reconcileAuthenticatedCart({
+        userId: 'cust-concurrent-1',
+        currentItems: [{ ...sampleItem, quantity: 2 }],
+        prevSyncedUserId: null,
+      }),
+      reconcileAuthenticatedCart({
+        userId: 'cust-concurrent-1',
+        currentItems: [{ ...sampleItem, quantity: 2 }],
+        prevSyncedUserId: null,
+      }),
+    ]);
+    assert.equal(postCount, 1);
+    assert.equal(a.merged, true);
+    assert.equal(b.merged, true);
+    assert.equal(a.items?.[0]?.quantity, 2);
+    assert.equal(b.items?.[0]?.quantity, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('CartSync 11: recoverCartFromMutationFailure adopts server state when GET /cart succeeds after 408', async () => {
+  const originalFetch = globalThis.fetch;
+  const staleSnapshot: CartItem[] = [{ ...sampleItem, quantity: 1 }];
+  const committedServerCart: CartItem[] = [{ ...sampleItem, quantity: 2 }];
+
+  globalThis.fetch = (async () =>
+    jsonRes({ success: true, data: { items: committedServerCart }, error: null }, 200)) as typeof fetch;
+
+  try {
+    const timeoutErr = new ApiClientError('API request timed out', 408, 'REQUEST_TIMEOUT');
+    const recovered = await recoverCartFromMutationFailure(timeoutErr, staleSnapshot);
+    assert.equal(recovered.isServerAuthoritative, true);
+    assert.equal(recovered.recoveredFromTimeout, true);
+    assert.equal(recovered.items[0]?.quantity, 2);
+
+    globalThis.fetch = (async () => {
+      throw new ApiClientError('API request timed out', 408, 'REQUEST_TIMEOUT');
+    }) as typeof fetch;
+    const failed = await recoverCartFromMutationFailure(timeoutErr, staleSnapshot);
+    assert.equal(failed.isServerAuthoritative, false);
+    assert.equal(failed.recoveredFromTimeout, false);
+    assert.equal(failed.items[0]?.quantity, 1);
+
+    const unconfirmedErrMsg = formatCartMutationError(timeoutErr);
+    assert.ok(unconfirmedErrMsg.includes('before server state could be confirmed'));
+    assert.equal(unconfirmedErrMsg.includes('reconciled'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('CartSync 12: 408 timeout when GET /cart returns empty never re-POSTs timed-out item (prevents in-flight race duplicates)', async () => {
+  const originalFetch = globalThis.fetch;
+  let postCount = 0;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    const method = init?.method ?? 'GET';
+    if (method === 'POST' && path === '/api/v1/cart/items') {
+      postCount += 1;
+      const err = new Error('Timed out');
+      Object.defineProperty(err, 'name', { value: 'AbortError' });
+      Object.setPrototypeOf(err, DOMException.prototype);
+      throw err;
+    }
+    return jsonRes({ success: true, data: { items: [] }, error: null }, 200);
+  }) as typeof fetch;
+
+  try {
+    const res1 = await reconcileAuthenticatedCart({
+      userId: 'cust-inflight-race-1',
+      currentItems: [sampleItem],
+      prevSyncedUserId: null,
+    });
+    assert.equal(res1.merged, false);
+    assert.equal(res1.items, null);
+    assert.equal(postCount, 1, 'Must NEVER re-POST timed-out item when GET /cart shows empty');
+
+    postCount = 0;
+    const res2 = await syncGuestCartOnLogin([sampleItem]);
+    assert.equal(res2.merged, false);
+    assert.equal(res2.items, null);
+    assert.equal(postCount, 1, 'syncGuestCartOnLogin must NEVER re-POST timed-out item when GET /cart shows empty');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('CartSync 13: Late server cart mutation completion after logout or account switch is discarded cleanly (SC13)', async () => {
+  const originalFetch = globalThis.fetch;
+  let resolveSlowPost!: (res: Response) => void;
+
+  globalThis.fetch = (async () =>
+    new Promise<Response>((resolve) => {
+      resolveSlowPost = resolve;
+    })) as typeof fetch;
+
+  try {
+    // Capture epoch/user at mutation start
+    const captured = { userId: 'cust-sc13-a', epoch: 1 };
+    let currentUserId: string | null = 'cust-sc13-a';
+    let currentEpoch = 1;
+    let appliedToUi = false;
+
+    const mutationPromise = addServerCartItem({
+      productId: sampleItem.productId,
+      size: sampleItem.size,
+      colorName: sampleItem.colorName,
+      quantity: 1,
+    }).then((items) => {
+      if (canCommitCartSessionOutcome(captured, currentUserId, currentEpoch)) {
+        appliedToUi = items.length > 0;
+      }
+    });
+
+    // Simulate logout before POST /cart/items finishes
+    currentUserId = null;
+    currentEpoch += 1;
+
+    resolveSlowPost(jsonRes({ success: true, data: { items: [sampleItem] }, error: null }, 201));
+    await mutationPromise;
+    assert.equal(appliedToUi, false, 'Late 201 after logout must NOT write into signed-out UI cart');
+
+    // Simulate re-login as same OR different account before an even earlier epoch resolves
+    currentUserId = 'cust-sc13-a';
+    currentEpoch += 1;
+    assert.equal(
+      canCommitCartSessionOutcome(captured, currentUserId, currentEpoch),
+      false,
+      'Previous session epoch must stay invalidated even if the same customer logs back in'
+    );
+    assert.equal(
+      canCommitCartSessionOutcome(captured, 'cust-sc13-b', 1),
+      false,
+      'Different customer userId must never commit previous account cart response'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

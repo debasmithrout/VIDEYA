@@ -15,7 +15,9 @@ import {
   addServerCartItem,
   clearServerCart,
   fetchServerCart,
+  isCartTimeoutError,
   reconcileAuthenticatedCart,
+  recoverCartFromMutationFailure,
   removeServerCartItem,
   updateServerCartItemQuantity,
 } from '@/services/cartSyncService';
@@ -386,10 +388,13 @@ function mergeServerCartMetadata(serverItems: CartItem[], referenceItems: CartIt
   });
 }
 
-function formatCartMutationError(err: unknown): string {
+export function formatCartMutationError(err: unknown): string {
   if (err instanceof ApiClientError) {
     if (err.status === 401) {
       return 'Your session expired. Sign in again to save shopping bag changes.';
+    }
+    if (isCartTimeoutError(err)) {
+      return 'Shopping bag sync timed out before server state could be confirmed. Please refresh and try again.';
     }
     if (err.status === 0) {
       return 'Network unavailable. Your shopping bag could not be updated on the server.';
@@ -399,6 +404,27 @@ function formatCartMutationError(err: unknown): string {
   return err instanceof Error && err.message
     ? err.message
     : 'Unable to update your shopping bag.';
+}
+
+export interface CartSessionSnapshot {
+  userId: string | null;
+  epoch: number;
+}
+
+/**
+ * Verifies before committing any awaited server-cart response or failure recovery that the
+ * active customer session has neither signed out nor switched accounts/epochs.
+ */
+export function canCommitCartSessionOutcome(
+  captured: CartSessionSnapshot,
+  currentUserId: string | null,
+  currentEpoch: number
+): boolean {
+  return (
+    Boolean(captured.userId) &&
+    captured.userId === currentUserId &&
+    captured.epoch === currentEpoch
+  );
 }
 
 export function StorefrontProvider({ children }: { children: React.ReactNode }) {
@@ -434,7 +460,28 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   const prevAuthUserIdRef = useRef<string | null>(null);
   const authUserIdRef = useRef<string | null>(authUserId);
   authUserIdRef.current = authUserId;
+  const cartSessionEpochRef = useRef(0);
+  const prevEpochUserIdRef = useRef<string | null>(authUserId);
+  if (prevEpochUserIdRef.current !== authUserId) {
+    prevEpochUserIdRef.current = authUserId;
+    cartSessionEpochRef.current += 1;
+  }
   const productSizesCacheRef = useRef<Map<string, GarmentSize[]>>(new Map());
+
+  const captureCartSession = useCallback((): CartSessionSnapshot => {
+    return {
+      userId: authUserIdRef.current,
+      epoch: cartSessionEpochRef.current,
+    };
+  }, []);
+
+  const isSameCartSession = useCallback((captured: CartSessionSnapshot): boolean => {
+    return canCommitCartSessionOutcome(
+      captured,
+      authUserIdRef.current,
+      cartSessionEpochRef.current
+    );
+  }, []);
 
   const applyCartState = useCallback((nextItems: CartItem[], isServerAuthoritative = false) => {
     const withMeta = mergeServerCartMetadata(nextItems, [
@@ -469,49 +516,56 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const resolveServerLineId = useCallback(
-    async (productId: string, size: GarmentSize, colorName?: string): Promise<CartItem | null> => {
+    async (
+      productId: string,
+      size: GarmentSize,
+      colorName?: string,
+      expectedSession?: CartSessionSnapshot
+    ): Promise<CartItem | null> => {
       const fromServerSnapshot = serverSnapshotRef.current.find((i) =>
         isMatchingCartVariant(i, productId, size, colorName)
       );
       if (fromServerSnapshot?.id) return fromServerSnapshot;
 
       const latestItems = await fetchServerCart();
+      if (expectedSession && !isSameCartSession(expectedSession)) {
+        return null;
+      }
       applyCartState(latestItems, true);
       return (
         latestItems.find((i) => isMatchingCartVariant(i, productId, size, colorName)) ?? null
       );
     },
-    [applyCartState]
+    [applyCartState, isSameCartSession]
   );
 
   const reconcileFromServerOnFailure = useCallback(
-    async (err: unknown, fallbackSnapshot: CartItem[]) => {
-      setCartSyncError(formatCartMutationError(err));
-      if (err instanceof ApiClientError && (err.status === 401 || err.status === 0)) {
-        applyCartState(fallbackSnapshot, err.status === 0);
+    async (err: unknown, fallbackSnapshot: CartItem[], expectedSession?: CartSessionSnapshot) => {
+      if (expectedSession && !isSameCartSession(expectedSession)) {
         return;
       }
-      try {
-        const authoritative = await fetchServerCart();
-        applyCartState(authoritative, true);
-      } catch {
-        applyCartState(fallbackSnapshot, false);
+      const recovery = await recoverCartFromMutationFailure(err, fallbackSnapshot);
+      if (expectedSession && !isSameCartSession(expectedSession)) {
+        return;
       }
+      applyCartState(recovery.items, recovery.isServerAuthoritative);
+      setCartSyncError(recovery.recoveredFromTimeout ? null : formatCartMutationError(err));
     },
-    [applyCartState]
+    [applyCartState, isSameCartSession]
   );
 
   const refreshServerCart = useCallback(async () => {
     if (!authUserIdRef.current || pendingOpsRef.current > 0) return;
+    const sessionSnapshot = captureCartSession();
     try {
       const items = await fetchServerCart();
-      if (pendingOpsRef.current === 0 && authUserIdRef.current) {
+      if (pendingOpsRef.current === 0 && isSameCartSession(sessionSnapshot)) {
         applyCartState(items, true);
       }
     } catch {
       // Keep current cart state cleanly on background refresh errors
     }
-  }, [applyCartState]);
+  }, [applyCartState, captureCartSession, isSameCartSession]);
 
   useEffect(() => {
     try {
@@ -585,15 +639,18 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     reconciledUserIdRef.current = authUserId;
     setCartSyncError(null);
 
+    const sessionSnapshot = captureCartSession();
     const prevSyncedUserId = readCartSyncOwner();
     const initialLocalItems = sanitizePersistedCart(readStorage<unknown>(CART_STORAGE_KEY, cartRef.current));
 
     void enqueueCartMutation(async () => {
+      if (!isSameCartSession(sessionSnapshot)) return;
       const result = await reconcileAuthenticatedCart({
         userId: authUserId,
         currentItems: initialLocalItems,
         prevSyncedUserId,
       });
+      if (!isSameCartSession(sessionSnapshot)) return;
       if (result.merged && result.items) {
         writeCartSyncOwner(authUserId);
         applyCartState(result.items, true);
@@ -602,7 +659,15 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
         setCartSyncError(result.statusMessage);
       }
     });
-  }, [authUserId, authEndReason, isCheckingSession, enqueueCartMutation, applyCartState]);
+  }, [
+    authUserId,
+    authEndReason,
+    isCheckingSession,
+    enqueueCartMutation,
+    applyCartState,
+    captureCartSession,
+    isSameCartSession,
+  ]);
 
   const openDrawer = useCallback(
     (drawer: ActiveDrawer) => {
@@ -643,7 +708,9 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       applyCartState(addCartVariantItem(cartRef.current, product, resolvedSize, resolvedColor, safeQty));
       setActiveDrawer('cart');
 
+      const sessionSnapshot = captureCartSession();
       void enqueueCartMutation(async () => {
+        if (!isSameCartSession(sessionSnapshot)) return;
         const snapshot = serverSnapshotRef.current;
         try {
           const serverItems = await addServerCartItem({
@@ -652,13 +719,20 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
             colorName: resolvedColor,
             quantity: safeQty,
           });
+          if (!isSameCartSession(sessionSnapshot)) return;
           applyCartState(serverItems, true);
         } catch (err) {
-          await reconcileFromServerOnFailure(err, snapshot);
+          await reconcileFromServerOnFailure(err, snapshot, sessionSnapshot);
         }
       });
     },
-    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure]
+    [
+      applyCartState,
+      captureCartSession,
+      enqueueCartMutation,
+      isSameCartSession,
+      reconcileFromServerOnFailure,
+    ]
   );
 
   const updateCartQuantity = useCallback(
@@ -671,10 +745,18 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       setCartSyncError(null);
       applyCartState(updateCartVariantQty(cartRef.current, productId, size, delta, colorName));
 
+      const sessionSnapshot = captureCartSession();
       void enqueueCartMutation(async () => {
+        if (!isSameCartSession(sessionSnapshot)) return;
         const snapshot = serverSnapshotRef.current;
         try {
-          const serverLine = await resolveServerLineId(productId, size, colorName);
+          const serverLine = await resolveServerLineId(
+            productId,
+            size,
+            colorName,
+            sessionSnapshot
+          );
+          if (!isSameCartSession(sessionSnapshot)) return;
           if (!serverLine?.id) {
             applyCartState(snapshot, true);
             return;
@@ -684,13 +766,21 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
             nextQty <= 0
               ? await removeServerCartItem(serverLine.id)
               : await updateServerCartItemQuantity(serverLine.id, nextQty);
+          if (!isSameCartSession(sessionSnapshot)) return;
           applyCartState(serverItems, true);
         } catch (err) {
-          await reconcileFromServerOnFailure(err, snapshot);
+          await reconcileFromServerOnFailure(err, snapshot, sessionSnapshot);
         }
       });
     },
-    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure, resolveServerLineId]
+    [
+      applyCartState,
+      captureCartSession,
+      enqueueCartMutation,
+      isSameCartSession,
+      reconcileFromServerOnFailure,
+      resolveServerLineId,
+    ]
   );
 
   const removeFromCart = useCallback(
@@ -703,22 +793,38 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       setCartSyncError(null);
       applyCartState(removeCartVariantItem(cartRef.current, productId, size, colorName));
 
+      const sessionSnapshot = captureCartSession();
       void enqueueCartMutation(async () => {
+        if (!isSameCartSession(sessionSnapshot)) return;
         const snapshot = serverSnapshotRef.current;
         try {
-          const serverLine = await resolveServerLineId(productId, size, colorName);
+          const serverLine = await resolveServerLineId(
+            productId,
+            size,
+            colorName,
+            sessionSnapshot
+          );
+          if (!isSameCartSession(sessionSnapshot)) return;
           if (!serverLine?.id) {
             applyCartState(snapshot, true);
             return;
           }
           const serverItems = await removeServerCartItem(serverLine.id);
+          if (!isSameCartSession(sessionSnapshot)) return;
           applyCartState(serverItems, true);
         } catch (err) {
-          await reconcileFromServerOnFailure(err, snapshot);
+          await reconcileFromServerOnFailure(err, snapshot, sessionSnapshot);
         }
       });
     },
-    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure, resolveServerLineId]
+    [
+      applyCartState,
+      captureCartSession,
+      enqueueCartMutation,
+      isSameCartSession,
+      reconcileFromServerOnFailure,
+      resolveServerLineId,
+    ]
   );
 
   const updateCartItemVariant = useCallback(
@@ -768,10 +874,18 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
         )
       );
 
+      const sessionSnapshot = captureCartSession();
       void enqueueCartMutation(async () => {
+        if (!isSameCartSession(sessionSnapshot)) return;
         const snapshot = serverSnapshotRef.current;
         try {
-          const oldLine = await resolveServerLineId(productId, oldSize, oldColorName);
+          const oldLine = await resolveServerLineId(
+            productId,
+            oldSize,
+            oldColorName,
+            sessionSnapshot
+          );
+          if (!isSameCartSession(sessionSnapshot)) return;
           if (!oldLine?.id) {
             applyCartState(snapshot, true);
             return;
@@ -783,14 +897,23 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
             colorName: resolvedColor,
             quantity: oldLine.quantity,
           });
+          if (!isSameCartSession(sessionSnapshot)) return;
           const serverItems = await removeServerCartItem(oldLine.id);
+          if (!isSameCartSession(sessionSnapshot)) return;
           applyCartState(serverItems, true);
         } catch (err) {
-          await reconcileFromServerOnFailure(err, snapshot);
+          await reconcileFromServerOnFailure(err, snapshot, sessionSnapshot);
         }
       });
     },
-    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure, resolveServerLineId]
+    [
+      applyCartState,
+      captureCartSession,
+      enqueueCartMutation,
+      isSameCartSession,
+      reconcileFromServerOnFailure,
+      resolveServerLineId,
+    ]
   );
 
   const saveItemForLater = useCallback(
@@ -825,23 +948,41 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       setSavedForLater(nextSaved);
       applyCartState(nextCart);
 
+      const sessionSnapshot = captureCartSession();
       void enqueueCartMutation(async () => {
+        if (!isSameCartSession(sessionSnapshot)) return;
         const snapshot = serverSnapshotRef.current;
         try {
-          const serverLine = await resolveServerLineId(productId, size, colorName);
+          const serverLine = await resolveServerLineId(
+            productId,
+            size,
+            colorName,
+            sessionSnapshot
+          );
+          if (!isSameCartSession(sessionSnapshot)) return;
           if (!serverLine?.id) {
             applyCartState(snapshot, true);
             return;
           }
           const serverItems = await removeServerCartItem(serverLine.id);
+          if (!isSameCartSession(sessionSnapshot)) return;
           applyCartState(serverItems, true);
         } catch (err) {
-          setSavedForLater(prevSavedSnapshot);
-          await reconcileFromServerOnFailure(err, snapshot);
+          if (isSameCartSession(sessionSnapshot)) {
+            setSavedForLater(prevSavedSnapshot);
+          }
+          await reconcileFromServerOnFailure(err, snapshot, sessionSnapshot);
         }
       });
     },
-    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure, resolveServerLineId]
+    [
+      applyCartState,
+      captureCartSession,
+      enqueueCartMutation,
+      isSameCartSession,
+      reconcileFromServerOnFailure,
+      resolveServerLineId,
+    ]
   );
 
   const moveSavedToCart = useCallback(
@@ -876,7 +1017,9 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       setSavedForLater(nextSaved);
       applyCartState(nextCart);
 
+      const sessionSnapshot = captureCartSession();
       void enqueueCartMutation(async () => {
+        if (!isSameCartSession(sessionSnapshot)) return;
         const snapshot = serverSnapshotRef.current;
         try {
           const serverItems = await addServerCartItem({
@@ -885,14 +1028,23 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
             colorName: target.colorName,
             quantity: target.quantity,
           });
+          if (!isSameCartSession(sessionSnapshot)) return;
           applyCartState(serverItems, true);
         } catch (err) {
-          setSavedForLater(prevSavedSnapshot);
-          await reconcileFromServerOnFailure(err, snapshot);
+          if (isSameCartSession(sessionSnapshot)) {
+            setSavedForLater(prevSavedSnapshot);
+          }
+          await reconcileFromServerOnFailure(err, snapshot, sessionSnapshot);
         }
       });
     },
-    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure]
+    [
+      applyCartState,
+      captureCartSession,
+      enqueueCartMutation,
+      isSameCartSession,
+      reconcileFromServerOnFailure,
+    ]
   );
 
   const removeSavedItem = useCallback(
@@ -918,15 +1070,24 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     setCartSyncError(null);
     applyCartState([], true);
 
+    const sessionSnapshot = captureCartSession();
     void enqueueCartMutation(async () => {
+      if (!isSameCartSession(sessionSnapshot)) return;
       try {
         const cleared = await clearServerCart();
+        if (!isSameCartSession(sessionSnapshot)) return;
         applyCartState(cleared, true);
       } catch (err) {
-        await reconcileFromServerOnFailure(err, serverSnapshotRef.current);
+        await reconcileFromServerOnFailure(err, serverSnapshotRef.current, sessionSnapshot);
       }
     });
-  }, [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure]);
+  }, [
+    applyCartState,
+    captureCartSession,
+    enqueueCartMutation,
+    isSameCartSession,
+    reconcileFromServerOnFailure,
+  ]);
 
   const setWishlistFromServer = useCallback((ids: string[], snapshots?: Product[]) => {
     setWishlistIds(Array.from(new Set(ids)));
