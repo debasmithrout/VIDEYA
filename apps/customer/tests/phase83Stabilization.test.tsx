@@ -45,14 +45,16 @@ test('Phase 8.3: CampaignFilm scopes error fallback to last <source> and non-Abo
   assert.doesNotMatch(filmTsx, /<source[^>]*\bmedia=/);
 });
 
-test('Phase 8.3: Hero video CSS crop breakpoint aligns with 760px hero still crop and index.html splash uses inline dark SVG', () => {
+test('Phase 8.3: Hero video CSS crop breakpoint aligns with 760px hero still crop and index.html splash uses dark inline approved VIDEYA emblem', () => {
   const css = fs.readFileSync(path.join(CUSTOMER_ROOT, 'src/styles/after-dark.css'), 'utf8');
   assert.match(css, /@media\(max-width:760px\)\s*\{\s*\.campaign-film video\s*\{top:var\(--vd-head\);height:66%\}/);
 
   const html = fs.readFileSync(path.join(CUSTOMER_ROOT, 'index.html'), 'utf8');
   assert.match(html, /role="status"[^>]*background:#08090c/);
-  assert.match(html, /<svg\b/);
-  assert.doesNotMatch(html, /<img[^>]*videya-mark\.png/);
+  assert.match(html, /src="data:image\/webp;base64,/);
+  assert.match(html, /alt="Loading VIDEYA"/);
+  assert.doesNotMatch(html, /<svg\b/);
+  assert.doesNotMatch(html, /src="\/videya-mark\.png"/);
 });
 
 test('Phase 8.3: Navbar interactive icons/CTA meet 44px minimum height target and reproducible test runner is local to apps/customer', () => {
