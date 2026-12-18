@@ -25,8 +25,11 @@
   </head>
   <body class="bg-ice-blue text-deep-blue antialiased selection:bg-fuchsia selection:text-white">
     <div id="root">
-      <div role="status" style="display:grid;place-items:center;min-height:100svh;background:#D8E2EB">
-        <img src="/videya-mark.png" alt="Loading VIDEYA" width="52" height="52" />
+      <div role="status" aria-label="Loading VIDEYA" style="display:grid;place-items:center;min-height:100svh;background:#08090c">
+        <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+          <path d="M8 10L22 36L36 10" stroke="#F4F1EA" stroke-width="2.2" stroke-linecap="square" />
+          <path d="M16 10L22 22L28 10" stroke="#DB0D75" stroke-width="1.6" stroke-linecap="square" />
+        </svg>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

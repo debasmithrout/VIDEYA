@@ -289,7 +289,7 @@ body:has(.vd-header [role=dialog]) [data-testid=mobile-bottom-nav] {visibility:h
 }
 
 .campaign-film video {object-position:50% 35%}
-@media(max-width:639px) {
+@media(max-width:760px) {
   .campaign-film video {top:var(--vd-head);height:66%}
 }
 .vd-media:has(img[data-fixture])::after,

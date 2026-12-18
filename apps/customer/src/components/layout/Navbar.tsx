@@ -120,7 +120,7 @@ export function Navbar() {
 
           <Link
             to="/"
-            className="flex items-center group py-1 min-w-0"
+            className="flex items-center group py-1 min-h-[44px] min-w-0"
             aria-label="VIDEYA Home"
           >
             <VideyaLogo variant="header" surface="dark" />
@@ -222,7 +222,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => openDrawer('account')}
-            className="hidden lg:inline-flex min-w-[40px] min-h-[40px] items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
+            className="hidden lg:inline-flex min-w-[44px] min-h-[44px] items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
             aria-label="Account"
             title="Account"
           >
@@ -232,7 +232,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => openDrawer('wishlist')}
-            className="hidden lg:inline-flex relative min-w-[40px] min-h-[40px] items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
+            className="hidden lg:inline-flex relative min-w-[44px] min-h-[44px] items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
             aria-label={`Wishlist (${wishlistIds.length} items)`}
             title="Wishlist"
           >
@@ -251,7 +251,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => openDrawer('cart')}
-            className={`relative flex items-center gap-1.5 min-h-[40px] px-3.5 sm:px-4 py-2 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white rounded-full font-semibold shadow-sm whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition-all ${
+            className={`relative flex items-center gap-1.5 min-h-[44px] px-3.5 sm:px-4 py-2 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white rounded-full font-semibold shadow-sm whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition-all ${
               bagPulse ? 'animate-bag-bounce ring-2 ring-[var(--color-fuchsia)]/35' : ''
             }`}
             aria-label={`Shopping bag (${cartCount} items)`}
