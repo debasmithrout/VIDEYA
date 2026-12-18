@@ -121,17 +121,17 @@ interface AdminStoreContextValue {
   settings: StoreSettings;
 
   // Actions
-  saveProduct: (product: AdminProduct, isNew: boolean) => void;
-  setProductStatus: (productId: string, status: ProductStatus) => void;
-  duplicateProduct: (productId: string) => AdminProduct | null;
+  saveProduct: (product: AdminProduct, isNew: boolean) => Promise<void>;
+  setProductStatus: (productId: string, status: ProductStatus) => Promise<void>;
+  duplicateProduct: (productId: string) => Promise<AdminProduct | null>;
   adjustVariantStock: (
     productId: string,
     variantId: string,
     newQty: number,
     lowThreshold: number,
     reason: string
-  ) => void;
-  updateOrderStatus: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
+  ) => Promise<void>;
+  updateOrderStatus: (orderId: string, nextStatus: OrderStatus, note?: string) => Promise<void>;
   cancelOrder: (orderId: string, reason: string) => Promise<void>;
   refundOrder: (orderId: string, reason: string, amountPaise?: number) => Promise<void>;
   fulfillOrder: (
@@ -420,24 +420,23 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const saveProduct = useCallback(
-    (product: AdminProduct, isNew: boolean) => {
+    async (product: AdminProduct, isNew: boolean): Promise<void> => {
       requirePermission('products:write');
       const updated = { ...product, updatedAt: new Date().toISOString() };
-      setProducts((prev) => {
-        if (isNew) return [updated, ...prev];
-        return prev.map((p) => (p.id === product.id ? updated : p));
-      });
       if (!usingDevFixtures) {
-        const req = isNew ? createAdminProduct(updated) : updateAdminProduct(updated);
-        void req
-          .then((persisted) => {
-            setProducts((prev) =>
-              prev.map((p) => (p.id === updated.id || p.id === persisted.id ? persisted : p))
-            );
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Product save failed.');
-          });
+        const persisted = isNew
+          ? await createAdminProduct(updated)
+          : await updateAdminProduct(updated);
+        setProducts((prev) => {
+          if (isNew) return [persisted, ...prev];
+          return prev.map((p) => (p.id === updated.id || p.id === persisted.id ? persisted : p));
+        });
+        setLiveSyncError(null);
+      } else {
+        setProducts((prev) => {
+          if (isNew) return [updated, ...prev];
+          return prev.map((p) => (p.id === product.id ? updated : p));
+        });
       }
       appendLog(
         isNew ? 'Product created' : 'Product updated',
@@ -451,8 +450,15 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const setProductStatus = useCallback(
-    (productId: string, status: ProductStatus) => {
+    async (productId: string, status: ProductStatus): Promise<void> => {
       requirePermission('products:write');
+      if (!usingDevFixtures) {
+        const persisted = await updateAdminProductStatus(productId, status);
+        setProducts((prev) => prev.map((p) => (p.id === productId ? persisted : p)));
+        setLiveSyncError(null);
+        appendLog('Product visibility updated', 'product', persisted.name, undefined, status);
+        return;
+      }
       setProducts((prev) =>
         prev.map((p) => {
           if (p.id !== productId) return p;
@@ -460,24 +466,22 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           return { ...p, status, updatedAt: new Date().toISOString() };
         })
       );
-      if (!usingDevFixtures) {
-        void updateAdminProductStatus(productId, status)
-          .then((persisted) => {
-            setProducts((prev) => prev.map((p) => (p.id === productId ? persisted : p)));
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Status update failed.');
-          });
-      }
     },
     [appendLog, requirePermission, usingDevFixtures]
   );
 
   const duplicateProduct = useCallback(
-    (productId: string): AdminProduct | null => {
+    async (productId: string): Promise<AdminProduct | null> => {
       requirePermission('products:write');
       const source = products.find((p) => p.id === productId);
       if (!source) return null;
+      if (!usingDevFixtures) {
+        const persisted = await duplicateAdminProduct(productId);
+        setProducts((prev) => [persisted, ...prev]);
+        setLiveSyncError(null);
+        appendLog('Product duplicated as draft', 'product', persisted.name, source.name, persisted.skuPrefix);
+        return persisted;
+      }
       const suffix = Math.floor(100 + Math.random() * 899);
       const copy: AdminProduct = {
         ...source,
@@ -495,15 +499,6 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
       setProducts((prev) => [copy, ...prev]);
-      if (!usingDevFixtures) {
-        void duplicateAdminProduct(productId)
-          .then((persisted) => {
-            setProducts((prev) => prev.map((p) => (p.id === copy.id ? persisted : p)));
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Product duplicate failed.');
-          });
-      }
       appendLog('Product duplicated as draft', 'product', copy.name, source.name, copy.skuPrefix);
       return copy;
     },
@@ -511,13 +506,13 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const adjustVariantStock = useCallback(
-    (
+    async (
       productId: string,
       variantId: string,
       newQty: number,
       lowThreshold: number,
       reason: string
-    ) => {
+    ): Promise<void> => {
       requirePermission('inventory:write');
       const safeQty = Math.max(0, Math.floor(newQty));
       const cleanReason = reason.trim();
@@ -526,32 +521,26 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       }
 
       if (!usingDevFixtures) {
-        void adjustAdminInventoryVariant(variantId, {
+        const { variant, movement: apiMovement } = await adjustAdminInventoryVariant(variantId, {
           newQty: safeQty,
           lowStockThreshold: Math.max(0, lowThreshold),
           reason: cleanReason,
-        })
-          .then(({ variant, movement: apiMovement }) => {
-            setProducts((prev) =>
-              prev.map((prod) =>
-                prod.id === productId
-                  ? {
-                      ...prod,
-                      variants: prod.variants.map((v) => (v.id === variantId ? variant : v)),
-                      updatedAt: new Date().toISOString(),
-                    }
-                  : prod
-              )
-            );
-            if (apiMovement) {
-              setStockMovements((prev) => [apiMovement, ...prev]);
-            }
-          })
-          .catch((err) => {
-            setLiveSyncError(
-              err instanceof Error ? err.message : 'Inventory adjustment API request failed.'
-            );
-          });
+        });
+        setProducts((prev) =>
+          prev.map((prod) =>
+            prod.id === productId
+              ? {
+                  ...prod,
+                  variants: prod.variants.map((v) => (v.id === variantId ? variant : v)),
+                  updatedAt: new Date().toISOString(),
+                }
+              : prod
+          )
+        );
+        if (apiMovement) {
+          setStockMovements((prev) => [apiMovement, ...prev]);
+        }
+        setLiveSyncError(null);
         return;
       }
 
@@ -594,22 +583,16 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [appendLog, requirePermission, session.adminId, session.name, session.role]
+    [appendLog, requirePermission, session.adminId, session.name, session.role, usingDevFixtures]
   );
 
   const updateOrderStatus = useCallback(
-    (orderId: string, nextStatus: OrderStatus, note?: string) => {
+    async (orderId: string, nextStatus: OrderStatus, note?: string): Promise<void> => {
       requirePermission('orders:write');
       if (!usingDevFixtures) {
-        void updateAdminOrderStatus(orderId, nextStatus, note)
-          .then((updatedOrder) => {
-            setOrders((prev) => prev.map((ord) => (ord.id === orderId ? updatedOrder : ord)));
-          })
-          .catch((err) => {
-            setLiveSyncError(
-              err instanceof Error ? err.message : 'Order status update API failed.'
-            );
-          });
+        const updatedOrder = await updateAdminOrderStatus(orderId, nextStatus, note);
+        setOrders((prev) => prev.map((ord) => (ord.id === orderId ? updatedOrder : ord)));
+        setLiveSyncError(null);
         return;
       }
 
@@ -653,7 +636,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     async (orderId: string, reason: string) => {
       requirePermission('orders:write');
       if (usingDevFixtures) {
-        updateOrderStatus(orderId, 'cancelled', reason);
+        await updateOrderStatus(orderId, 'cancelled', reason);
         return;
       }
       const updated = await cancelAdminOrder(orderId, reason);
@@ -681,7 +664,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     ) => {
       requirePermission('orders:write');
       if (usingDevFixtures) {
-        updateOrderStatus(orderId, 'shipped', 'Dev fixture fulfillment');
+        await updateOrderStatus(orderId, 'shipped', 'Dev fixture fulfillment');
         return;
       }
       const res = await fulfillAdminOrder(orderId, payload);
