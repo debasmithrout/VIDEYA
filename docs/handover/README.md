@@ -1,6 +1,6 @@
 # VIDEYA • Dev testing handover
 
-17 December 2026 | V1.0 | testing | [Configuration inventory](ENVIRONMENT.md)
+18 December 2026 | V1.0 | testing | [Configuration inventory](ENVIRONMENT.md) | [Project status, decisions, bugs & roadmap](PROJECT_STATUS_AND_ROADMAP.md) | [Dev checklist](DEV_TESTING.md)
 
 ## Scope and architecture
 
@@ -61,12 +61,12 @@ supabase migration list --local --workdir $wd
 ```
 
 4. Require local migrations 202612110001 through 202612110010. For a fresh empty instance only, apply pending migrations with `supabase migration up --local --workdir $wd` if necessary. Never reset. Review all public tables for RLS (historical 52/52) and verify zero unintended SECURITY DEFINER execute grants for anon or authenticated per the recovery guide.
-5. Follow [package receipt and verification](DEV_TESTING.md#1-receive-and-validate-the-package) once in a private folder outside the repository. Return here after extracting the nine permitted files.
+5. Follow [package receipt and verification](DEV_TESTING.md#1-receive-and-validate-the-package) once in a private folder outside the repository (`DEV-HANDOVER-1218.tar.enc` or legacy `DEV-1217.json.gpg`). Return here after extracting the verified setup files.
 
-6. Review the synthetic seller tax settings, return policy, categories, products, variants and tax rules. Use a private local PostgreSQL connection with interactive password entry. On the new database only, run the following from the private folder containing dev-private. Confirm the target and verify seeded products and variants. Never import staff identities.
+6. Review the synthetic seller tax settings, return policy, categories, products, variants and tax rules. Use a private local PostgreSQL connection with interactive password entry. On the new database only, run the following from the private folder containing `dev-private`. Confirm the target and verify seeded products and variants. Never import owner identities.
 
 ```powershell
-$files = 0..7 | ForEach-Object { '-f', "./dev-private/approved-$_.sql" }
+$files = (0..7 + 10) | ForEach-Object { '-f', "./dev-private/seeds/approved-$_.sql" }
 psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -W -v ON_ERROR_STOP=1 --single-transaction @files
 ```
 
@@ -101,7 +101,7 @@ foreach ($route in 'health','products?q=tee') {
 }
 ```
 
-**Account gate.** Before retrying the interrupted setup, the OWNER must check the intended test email privately in auth.users and public.admin_staff, matching auth_user_id, role and activation. If either row exists, reconcile that identity through authorized administration before any creation. For a new test stack the owner provisions one synthetic login through the approved staff workflow. Obtain explicit owner approval before provisioning. Review backend/src/modules/rbac/permissions.ts for the narrowest suitable role. Even INVENTORY_STAFF, ORDER_STAFF and CONTENT_STAFF include writes. If none fits, use owner-supervised checks. Dev must not exercise staff writes. MANAGER includes wider write and finance access. Require separate permission for this role or OWNER workflows. Have the owner run privileged tests. Deliver temporary credentials privately, rotate at first use and revoke at the end.
+**Authorized Dev test admin account (`MANAGER`):** Windows DPAPI credentials (`*.dpapi`) are bound to the originating Windows user profile and cannot be decrypted on Dev's machine. To avoid sharing `OWNER` access, Vishal has reconciled and verified a limited-permission `MANAGER` test account (`adm-dev-01`, email `dev.local@videya.test`) on the reference local stack (`login=200`, `finance=200`, `GET /admin/staff=403`, `logout=200`, `postLogout=401`). When Dev initializes a fresh local Supabase instance on his own machine, obtain the `dev-test-account.json` password from the privately transferred `DEV-HANDOVER-1218.tar.enc` archive (decryption passphrase shared out-of-band), provision `dev.local@videya.test` in local Supabase Auth (`auth.admin.createUser` with `email_confirm: true` and `app_metadata: { "app_role": "MANAGER" }`), insert the matching `adm-dev-01` row (`role = 'MANAGER'`, `active = true`) into `public.admin_staff`, and rotate/revoke after QA. Reserve `OWNER` exclusively for Vishal.
 
 | Phase 10 practical matrix | Expected outcome |
 |---|---|

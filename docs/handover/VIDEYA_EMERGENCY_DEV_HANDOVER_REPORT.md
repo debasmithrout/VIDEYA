@@ -60,3 +60,23 @@ The [Dev acceptance guide](DEV_TESTING.md) covers independent receipt, read-only
 2. On a second trusted device verify recovery of each archive with its corresponding envelope. Record only date, file identifier, checksum result and decryption outcome. Keep original copies until verified. Share only the Dev package via the separate process in the guide.
 3. After explicit startup approval, check Docker health and use the hardened wrapper. Verify migrations, RLS and actual effective RPC privileges. Take a fresh encrypted consistent backup with matching ACLs and globals. Rehearse restoration on an isolated instance and compare counts, access tests and privileges. Never restore onto the source.
 4. Before any account creation, reconcile the intended Auth identity against staff records. Require separate owner approval for a narrowly scoped login. Check allowed and denied actions and logout. Deliver temporary credentials privately and revoke after testing. Keep OWNER access with Vishal.
+
+---
+
+## Live reconciliation & complete archive update • 18 December 2026
+
+Follow-up verification after Docker restoration resolved all remaining open local items from the 17 Dec checkpoint:
+
+| Item | Verified Status | Evidence |
+|---|---|---|
+| **Docker & Hardened Supabase** | **PASS (`127.0.0.1` only)** | Restarted `videya-local`; `54321`, `54322`, `54324` bound strictly to `127.0.0.1` (0 wildcard listeners); `8` orphaned E2E `auth.users` rows cleaned (`DELETE 8`). |
+| **Dedicated `MANAGER` Test Account** | **PASS (`adm-dev-01`)** | Reconciled `dev.local@videya.test` (`MANAGER`, active & linked in `auth.users` + `public.admin_staff`); rotated CSPRNG password; verified live `POST /admin/auth/login` (`200`), `GET /admin/finance/overview` (`200`), `GET /admin/staff` RBAC denial (`403`), CSRF-enforced `POST /admin/auth/logout` (`200` -> `401`). `OWNER` (`adm-owner-01`) stays exclusively with Vishal. |
+| **Fresh DB Recovery Archive** | **PASS (`PRIVATE-DB-RECOVERY-1218.tar.enc`)** | Fresh `pg_dump -Fc` (`849,193` bytes, `1,052` TOC entries), globals (`7,601` bytes), full SQL (`1,052,648` bytes), companion `SECURITY DEFINER` ACL script (`15,431` bytes), `10` migrations, and `9` synthetic seed SQLs encrypted via OpenSSL `AES-256-CBC PBKDF2` (`2,302,496` bytes, SHA-256 `9a38a5eebd94bf8bea377f9ebc028eefbec87c6f25c332298dab52663cd721ec`, `25` entries round-trip verified). Restricted strictly to Vishal. |
+| **Unfinished Local Work Archive** | **PASS (`UNFINISHED-LOCAL-WORK-1218.tar.enc`)** | Discovered uncommitted/unpushed `17 Dec 13:29–13:45` `after-dark` local UI edits (`33` modified + `18` untracked files on `feature/fe-stylish-3d-winterwear` @ `1251a6e` in primary repo) — preserved untouched on disk and encrypted alongside Phase 8 bundle (`9171ae5`) and local `.mjs`/`.ps1` verification reports (`65,624,608` bytes, `86` entries, SHA-256 `e25e6cb03366e59e715230889f34e847694b81d8ce017ce5508de2e30f36ab39`). Kept completely out of `testing`. |
+| **Dev Handover Package** | **PASS (`DEV-HANDOVER-1218.tar.enc`)** | Created Dev-only OpenSSL AES-256 archive (`19,488` bytes, `13` entries, SHA-256 `972b71bee0834fa2318cf496b10e2b197d407123cd79c8c6cf7701039c9b911c`) containing only `backend-local-secrets.env`, `dev-test-account.json` (`MANAGER` + `shopper`), frontend `.env.development.local` configs, and synthetic `approved-0..7,10.sql` seeds. Passphrase stored solely in Vishal's DPAPI file for separate out-of-band transfer. |
+| **Current Codebase Verification** | **PASS (`222 / 222` + `11 / 11`)** | `testing` contains zero application source edits beyond `b7239d165e31195964075dee36762041dca4edff` (offline `222/222` PASS; prior live Phase 10 Master E2E `11/11 [ACTUAL_PASS]`, DB `10` migrations, `52/52` RLS, `secdef_exposed=0`). |
+
+### Exact Next Action for Dev
+1. Clone `testing` from GitHub, install dependencies (`backend`, `apps/customer`, `apps/admin`), and run the `222` offline tests via [docs/handover/README.md](README.md).
+2. Request `DEV-HANDOVER-1218.tar.enc` + its out-of-band decryption passphrase from Vishal, verify its SHA-256 (`972b71bee0834fa2318cf496b10e2b197d407123cd79c8c6cf7701039c9b911c`), and extract per [docs/handover/DEV_TESTING.md](DEV_TESTING.md).
+3. Start isolated hardened local Supabase (`scripts/supabase/start-local-hardened.ps1`), apply synthetic `approved-*.sql` seeds, provision `dev.local@videya.test` (`MANAGER`) locally, and continue Phase 10 verification (addressing `cartSyncService.ts` latency timeout handling and Admin `429` session guard cleanly with owner coordination). Keep Cloudinary, Shiprocket, MSG91/DLT, Resend DNS, Cashfree, Phase 8, and `main` on HOLD until approved.

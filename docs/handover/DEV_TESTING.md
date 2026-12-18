@@ -4,9 +4,24 @@ Dev tests and reports findings only. Leave application code, fixes, roles, secur
 
 ## 1. Receive and validate the package
 
-1. Vishal confirms Dev's identity privately. Send **only DEV-1217.json.gpg** via an approved access-controlled channel. Use a different authenticated channel for its unique password, such as a single-recipient vault share. Never send an owner recovery archive, key file, database dump, Windows profile material or a personal password.
-2. From a second computer use a new private folder on an encrypted disk outside Git and sync roots. Compare the SHA-256 below with the sender's independently verified record. Use GnuPG 2.x on PATH with interactive password entry. No Windows profile import is required. Never pass a password on the command line.
-3. Run the PowerShell block once in that folder. Stop on any failure. It writes the nine allowed files only. Protect these files like credentials. The seller identifier is a synthetic fixture for local quotes only.
+1. Vishal confirms Dev's identity privately. Send **only `DEV-HANDOVER-1218.tar.enc`** (or legacy `DEV-1217.json.gpg`) via an approved access-controlled channel. Use a different authenticated channel for its unique password, such as a single-recipient vault share. Never send an owner recovery archive, DPAPI file, production credentials or a personal password.
+2. From a second computer use a new private folder on an encrypted disk outside Git and sync roots. Compare the SHA-256 below with the sender's independently verified record, then extract with OpenSSL (`3.x` from Git for Windows / macOS / Linux) + `tar` via interactive passphrase prompt (never pass passwords as CLI arguments):
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$file = 'DEV-HANDOVER-1218.tar.enc'
+$expected = '972b71bee0834fa2318cf496b10e2b197d407123cd79c8c6cf7701039c9b911c'
+if ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLower() -ne $expected) { throw 'Checksum mismatch' }
+if (Test-Path ./dev-private) { throw 'Use a fresh private directory' }
+New-Item -ItemType Directory -Path ./dev-private | Out-Null
+# Run interactively (prompts cleanly for the out-of-band passphrase without storing it in shell history):
+& 'C:\Program Files\Git\usr\bin\openssl.exe' enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in $file | tar -xf - -C ./dev-private
+```
+
+Expected `13` extracted files under `./dev-private/`: `backend-local-secrets.env`, `dev-test-account.json` (`dev.local@videya.test` `MANAGER` + synthetic `shopper.local@videya.test`), `apps-customer.env.development.local`, `apps-admin.env.development.local`, and `seeds/approved-0..7.sql` + `seeds/approved-10.sql`. Remember to replace `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env` with the keys emitted by `supabase status --workdir $wd` on your own local Supabase stack.
+
+<details>
+<summary>Legacy Dec 17 GPG package checksum (DEV-1217.json.gpg, 9 files without dev-test-account.json)</summary>
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -28,7 +43,7 @@ foreach ($name in $names) {
 Write-Output 'Integrity and nine-file manifest passed'
 ```
 
-4. Return only hash match, GPG result, entry count and date to Vishal. Close the private shell. Follow setup step 6. The fragment supplies AUTH_COOKIE_SECRET and OTP_HASH_SECRET only. Get Supabase URL and both keys from Dev's own isolated instance. Use synthetic seller settings from approved-0.sql. No existing user sessions, test logins or provider keys are included. Record ten migrations, successful seed transaction, visible catalog and quote result separately. Decryption alone does not establish working E2E access.
+</details>
 
 ## 2. Automated local browser and API checks
 
