@@ -1,3 +1,4 @@
+import { galleryMedia } from '@/lib/galleryMedia';
 import { BrandLoad } from '@/components/common/Feedback';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -71,6 +72,7 @@ export function ProductDetailPage() {
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [failedVideo, setFailedVideo] = useState<string>();
   const [viewMode, setViewMode] = useState<'gallery' | '3d' | 'video'>('gallery');
   const [zoomOpen, setZoomOpen] = useState(false);
 
@@ -211,7 +213,7 @@ export function ProductDetailPage() {
 
   const wishlisted = isWishlisted(product.id);
   const resolvedFit = resolveProductFitProfile(product);
-  const images = product.images;
+  const images = galleryMedia(product);
   const activeImage = images[selectedImageIdx] ?? images[0];
   const productVideoUrl = product.assets3d?.productVideo;
   const selectedColorHex =
@@ -362,7 +364,7 @@ export function ProductDetailPage() {
                 >
                   <Box className="w-3.5 h-3.5" /> 360° 3D View
                 </button>
-                {productVideoUrl && (
+                {productVideoUrl && productVideoUrl !== failedVideo && (
                   <button
                     type="button"
                     onClick={() => setViewMode('video')}
@@ -381,6 +383,10 @@ export function ProductDetailPage() {
               </span>
             </div>
 
+            {productVideoUrl && productVideoUrl === failedVideo && (
+              <p role="status">Fit video unavailable. Showing product images.</p>
+            )}
+            {product.available_colors.length > 1 && <p className="text-xs">Gallery shared across colors.</p>}
             {viewMode === 'gallery' ? (
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-4">
                 {/* Thumbnail Rail */}
@@ -391,6 +397,7 @@ export function ProductDetailPage() {
                       <button
                         key={img.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setSelectedImageIdx(idx)}
                         aria-label={`View angle ${idx + 1}: ${img.alt}`}
                         className={`relative aspect-[4/5] w-16 sm:w-full shrink-0 bg-white border overflow-hidden rounded-xl transition-all cursor-pointer ${
@@ -436,6 +443,7 @@ export function ProductDetailPage() {
                   >
                     <CloudinaryImage
                       key={selectedImageIdx}
+                      sizes="(max-width: 767px) 95vw, 50vw"
                       publicId={activeImage?.public_id ?? ''}
                       alt={activeImage?.alt ?? product.title}
                       loading="eager"
@@ -502,6 +510,11 @@ export function ProductDetailPage() {
                 <div className="aspect-[4/5] rounded-xl overflow-hidden bg-black">
                   <video
                     src={productVideoUrl}
+                    aria-label={product.title + ' fit video'}
+                    onError={() => {
+                      setFailedVideo(productVideoUrl);
+                      setViewMode('gallery');
+                    }}
                     controls
                     playsInline
                     muted

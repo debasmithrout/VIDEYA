@@ -1,3 +1,4 @@
+import { galleryMedia } from '@/lib/galleryMedia';
 import { createPortal } from 'react-dom';
 import { confirmedAdd } from './shopping';
 import { useDialogFocus } from '@/lib/useDialogFocus';
@@ -49,7 +50,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
   if (!product) return null;
 
   const wishlisted = isWishlisted(product.id);
-  const images = product.images.length > 0 ? product.images : [];
+  const images = galleryMedia(product);
   const activeImg = images[activeImageIdx] ?? images[0];
   const hasDiscount =
     product.compare_at_price_inr !== null && product.compare_at_price_inr > product.price_inr;
@@ -118,6 +119,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
               <CloudinaryImage
                 publicId={activeImg?.public_id ?? ''}
                 alt={activeImg?.alt ?? product.title}
+                sizes="(max-width: 639px) 90vw, 260px"
                 transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
                 className="w-full h-full object-cover"
                 fallbackSpec={{
@@ -134,14 +136,16 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
               )}
             </div>
 
+            {product.available_colors.length > 1 && <p className="text-xs">Gallery shared across colors.</p>}
             {images.length > 1 && (
-              <div className="flex items-center gap-2">
-                {images.slice(0, 3).map((img, idx) => (
+              <div className="flex flex-wrap items-center gap-2">
+                {images.map((img, idx) => (
                   <button
                     key={img.id}
                     type="button"
                     onClick={() => setActiveImageIdx(idx)}
-                    aria-label={`View angle ${idx + 1}`}
+                    aria-pressed={activeImageIdx === idx}
+                    aria-label={`View angle ${idx + 1}: ${img.alt}`}
                     className={`w-14 h-16 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
                       activeImageIdx === idx
                         ? 'border-[var(--color-fuchsia)]'
@@ -151,6 +155,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
                     <CloudinaryImage
                       publicId={img.public_id}
                       alt={img.alt}
+                      transforms={{ width: 150 }}
                       className="w-full h-full object-cover"
                       fallbackSpec={{
                         title: product.title,

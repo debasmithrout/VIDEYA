@@ -1,3 +1,4 @@
+import { CampaignFilm, type CampaignFilmSources } from './CampaignFilm';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
@@ -65,6 +66,7 @@ export interface HeroSlide {
   src: string;
   webpSrc?: string;
   mobileSrc?: string;
+  film?: CampaignFilmSources;
   alt: string;
   objectPositionClass: string;
   headline?: string;
@@ -333,7 +335,7 @@ export function HeroBannerBand({ deals = DEALS_PEDESTAL_FIXTURES }: { deals?: De
                     img.dataset.fallback = 'true';
                     source.forEach(node => node.media = 'not all');
                     img.src = slide.src;
-                  } else { settle(); }
+                  } else { img.hidden = true; settle(); }
                 }}
                 alt={isActive ? slide.alt : ''}
                 loading={isActive ? 'eager' : 'lazy'}
@@ -348,6 +350,10 @@ export function HeroBannerBand({ deals = DEALS_PEDESTAL_FIXTURES }: { deals?: De
             </picture>
           );
         })}
+        {activeSlide.film && !reducedMotion && (
+          <CampaignFilm key={activeSlide.id} film={activeSlide.film} paused={stopped}
+            poster={activeSlide.webpSrc ?? activeSlide.src} />
+        )}
       </div>
 
       <div aria-hidden="true" className="campaign-shade" />

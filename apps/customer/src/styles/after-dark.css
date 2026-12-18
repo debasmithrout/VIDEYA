@@ -135,7 +135,7 @@
 .vd-home [data-category-tile]>div[aria-hidden] {background:linear-gradient(12deg,#05080cef,transparent 68%)}
 .vd-tile-arrow {position:absolute;top:1rem;right:1rem;display:grid;place-items:center;width:40px;height:40px;background:#090e17c9;color:white;border:1px solid #ffffff66;transition:background .18s}
 [data-category-tile]:is(:hover,:focus-visible) .vd-tile-arrow {background:var(--vd-deep)}
-[data-category-tile=cat-overshirts] img {object-position:50% 37%}
+[data-category-tile=cat-overshirts] img {object-position:50% 22%}
 [data-category-tile=cat-outerwear] img {object-position:83% 30%}
 [data-category-tile=cat-tees-polos] img {object-position:50% 19%}
 [data-category-tile=cat-archive-drops] img {object-position:72% 22%}
@@ -226,7 +226,7 @@ body:has(.vd-header [role=dialog]) [data-testid=mobile-bottom-nav] {visibility:h
 .vd-detail .vd-gallery-picture {background:#e5e7e9;border:0;padding:0;overflow:hidden}
 .vd-gallery-picture .gallery-frame {border-radius:0}
 .vd-detail .vd-gallery-tabs {background:var(--vd-surface);border-color:var(--vd-line)}
-.vd-gallery-tabs>span {color:var(--vd-muted)}
+.vd-gallery-tabs>span,.vd-gallery-tabs ~ p {color:var(--vd-muted)}
 .vd-detail .vd-purchase,.vd-quick-panel {
   background:var(--vd-surface);color:var(--vd-text);
   border:1px solid var(--vd-line);border-radius:2px;
@@ -286,4 +286,21 @@ body:has(.vd-header [role=dialog]) [data-testid=mobile-bottom-nav] {visibility:h
   .vd-buy-panel .vd-delivery {padding:.75rem}
   .vd-buy-panel .vd-delivery form {flex-wrap:wrap}
   .vd-buy-panel .vd-delivery input {flex-basis:128px}
+}
+
+.campaign-film video {object-position:50% 35%}
+@media(max-width:639px) {
+  .campaign-film video {top:var(--vd-head);height:66%}
+}
+.vd-media:has(img[data-fixture])::after,
+.vd-media:has(img[data-illustration]:first-child)::after,
+.vd-media:has(img[data-illustration].opacity-100)::after {
+  content:"Preview";position:absolute;bottom:3rem;right:.35rem;
+  background:#08090cef;color:white;font: .68rem/1.5 monospace;
+  padding:.1rem .4rem;pointer-events:none;
+}
+.vd-quick-panel:has(img[data-fixture],img[data-illustration]) h3::before,
+.vd-detail:has(.gallery-frame:is([data-fixture],[data-illustration])) .vd-purchase h1::before {
+  content:"Preview image";display:block;color:#91c7ff;
+  font: .75rem/1.5 monospace;letter-spacing:.04em;
 }

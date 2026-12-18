@@ -28,9 +28,9 @@ export const EDITORIAL_PHOTO_REGISTRY: Record<string, string> = {
   'videya/hero/campaign-main': '/images/hero-campaign-main.jpg',
 
   // Categories
-  'videya/categories/vdy-overshirts-shirts': '/images/hero-campaign-main.jpg',
+  'videya/categories/vdy-overshirts-shirts': '/images/runway/look-02.jpg',
   'videya/categories/vdy-heavyweight-knits': '/images/runway/look-01-cutout-512.webp',
-  'videya/categories/vdy-trousers-cargos': '/images/cat-trousers.jpg',
+  'videya/categories/vdy-trousers-cargos': '/images/prod-08-front.jpg',
   'videya/categories/vdy-jackets-outerwear': '/images/hero-campaign-streetwear.webp',
   'videya/categories/vdy-accessories-footwear': '/images/cat-accessories.jpg',
   'videya/categories/vdy-archive-capsules': '/images/hero-campaign-transit.webp',
@@ -452,7 +452,7 @@ export function createEditorialGarmentPlaceholder(spec: GarmentPlaceholderSpec):
       ${getEditorialGarmentArtwork(silhouette, variant, palette.rim)}
       <line x1="38" y1="674" x2="562" y2="674" stroke="${palette.rim}" stroke-opacity="0.35" stroke-width="1" />
       <text x="38" y="704" fill="${palette.text}" font-family="sans-serif" font-weight="700" font-size="16" letter-spacing="2.5">${safeTitle}</text>
-      <text x="562" y="704" text-anchor="end" fill="#DB0D75" font-family="monospace" font-size="12" letter-spacing="2">READY STATE</text>
+      <text x="562" y="704" text-anchor="end" fill="#DB0D75" font-family="monospace" font-size="12" letter-spacing="2">ILLUSTRATION</text>
     </svg>
   `.trim();
 

@@ -1,3 +1,4 @@
+import { galleryMedia } from '@/lib/galleryMedia';
 import { cardMedia, confirmedAdd, needsSelection } from './shopping';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -31,7 +32,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const [quickViewOpen, setQuickViewOpen] = useState(false);
 
   const wishlisted = isWishlisted(product.id);
-  const {primaryImage, secondaryImage} = cardMedia(product.images);
+  const {primaryImage, secondaryImage} = cardMedia(galleryMedia(product));
   const hasSecondarySwap = Boolean(secondaryImage);
   const soldOut = Boolean(product.variants?.length) && product.variants.every(variant => variant.stock_qty <= 0);
   const hasDiscount = product.compare_at_price_inr !== null && product.compare_at_price_inr > product.price_inr;
@@ -79,6 +80,7 @@ export function ProductCard({ product }: ProductCardProps) {
             <CloudinaryImage
               publicId={primaryImage?.public_id ?? ''}
               alt={primaryImage?.alt ?? product.title}
+              sizes="(max-width: 359px) 100vw, (max-width: 1023px) 50vw, 25vw"
               transforms={{ width: 640, crop: 'fill', aspectRatio: '3:4' }}
               className="absolute inset-0 w-full h-full object-cover"
               fallbackSpec={{
@@ -94,6 +96,7 @@ export function ProductCard({ product }: ProductCardProps) {
               <CloudinaryImage
                 publicId={secondaryImage.public_id}
                 alt={secondaryImage.alt}
+                sizes="(max-width: 359px) 100vw, (max-width: 1023px) 50vw, 25vw"
                 transforms={{ width: 640, crop: 'fill', aspectRatio: '3:4' }}
                 className={`absolute inset-0 w-full h-full object-cover transition-all duration-300 transition-architectural ${
                   alternate || hover ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
