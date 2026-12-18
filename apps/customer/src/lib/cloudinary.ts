@@ -19,7 +19,7 @@ const PLACEHOLDER_CLOUD_NAMES = new Set([
 /**
  * Curated high-resolution editorial fashion photography registry.
  * Maps catalog, campaign, category, deals, and drop window public IDs
- * directly to verified local studio photography assets.
+ * to local campaign photography or illustrative development fixtures.
  */
 export const EDITORIAL_PHOTO_REGISTRY: Record<string, string> = {
   // Campaign & Hero
@@ -28,18 +28,18 @@ export const EDITORIAL_PHOTO_REGISTRY: Record<string, string> = {
   'videya/hero/campaign-main': '/images/hero-campaign-main.jpg',
 
   // Categories
-  'videya/categories/vdy-overshirts-shirts': '/images/cat-streetwear.jpg',
-  'videya/categories/vdy-heavyweight-knits': '/images/cat-knitwear.jpg',
+  'videya/categories/vdy-overshirts-shirts': '/images/hero-campaign-main.jpg',
+  'videya/categories/vdy-heavyweight-knits': '/images/runway/look-01-cutout-512.webp',
   'videya/categories/vdy-trousers-cargos': '/images/cat-trousers.jpg',
-  'videya/categories/vdy-jackets-outerwear': '/images/cat-winterwear.jpg',
+  'videya/categories/vdy-jackets-outerwear': '/images/hero-campaign-streetwear.webp',
   'videya/categories/vdy-accessories-footwear': '/images/cat-accessories.jpg',
-  'videya/categories/vdy-archive-capsules': '/images/cat-tailoring.jpg',
+  'videya/categories/vdy-archive-capsules': '/images/hero-campaign-transit.webp',
 
   // 3D Winterwear & Deals Pedestal
-  'videya/deals/vdy-winterwear-all': '/images/cat-winterwear.jpg',
-  'videya/deals/vdy-winterwear-jackets': '/images/prod-15-front.jpg',
-  'videya/deals/vdy-winterwear-hoodies': '/images/prod-07-front.jpg',
-  'videya/deals/vdy-winterwear-sweaters': '/images/prod-16-front.jpg',
+  'videya/deals/vdy-winterwear-all': '/images/hero-campaign-transit.webp',
+  'videya/deals/vdy-winterwear-jackets': '/images/runway/look-05-cutout-512.webp',
+  'videya/deals/vdy-winterwear-hoodies': '/images/runway/look-03-cutout-512.webp',
+  'videya/deals/vdy-winterwear-sweaters': '/images/runway/look-01-cutout-512.webp',
 
   // Upcoming Drop Windows (Flip Window Deck)
   'videya/windows/vdy-05-solis-window': '/images/drop-01.jpg',
@@ -92,30 +92,18 @@ export const EDITORIAL_PHOTO_REGISTRY: Record<string, string> = {
 };
 
 /**
- * Resolves any publicId or garment descriptor to a verified local studio photograph.
+ * Use only explicit local associations. An ID fragment or category name cannot identify a garment.
  */
 export function resolveLocalEditorialPhoto(publicId: string): string | null {
   const clean = publicId.replace(/^\/+/, '');
-  if (EDITORIAL_PHOTO_REGISTRY[clean]) {
+  // The offline release set and most SKU pairs depict unrelated pieces.
+  // Never infer a color or alternate from a different garment.
+  if (clean.startsWith('videya/windows/') ||
+      (clean.startsWith('videya/catalog/') && clean !== 'videya/catalog/vdy-01-kuro-blazer-front')) {
+    return null;
+  }
+  if (Object.prototype.hasOwnProperty.call(EDITORIAL_PHOTO_REGISTRY, clean)) {
     return EDITORIAL_PHOTO_REGISTRY[clean];
-  }
-
-  // Check product number match: e.g. vdy-01, vdy-12, etc.
-  const prodMatch = clean.match(/vdy[-_]?0?([1-9]|1[0-6])/i);
-  if (prodMatch) {
-    const num = prodMatch[1].padStart(2, '0');
-    const isAlt = clean.includes('alt') || clean.includes('back') || clean.includes('detail');
-    return `/images/prod-${num}-${isAlt ? 'alt' : 'front'}.jpg`;
-  }
-
-  // Check category or theme keywords
-  if (clean.includes('winterwear')) return '/images/cat-winterwear.jpg';
-  if (clean.includes('tailoring') || clean.includes('blazer')) return '/images/cat-tailoring.jpg';
-  if (clean.includes('streetwear') || clean.includes('overshirt')) return '/images/cat-streetwear.jpg';
-  if (clean.includes('knit') || clean.includes('sweater')) return '/images/cat-knitwear.jpg';
-  if (clean.includes('trouser') || clean.includes('cargo')) return '/images/cat-trousers.jpg';
-  if (clean.includes('accessor') || clean.includes('footwear') || clean.includes('derby') || clean.includes('folio')) {
-    return '/images/cat-accessories.jpg';
   }
 
   return null;

@@ -77,11 +77,11 @@ export const HERO_ROTATION_INTERVAL_MS = 5000;
 
 export const HERO_SLIDES: HeroSlide[] = [
   {
-    id: 'runway-cover',
-    src: '/images/runway/look-05-cutout.png',
-    webpSrc: '/images/runway/look-05-cutout-848.webp',
-    alt: 'VIDEYA winter campaign, black puffer over a ribbed knit and tailored trousers',
-    objectPositionClass: 'object-top',
+    id: 'technical-streetwear',
+    src: '/images/hero-campaign-streetwear.jpg',
+    webpSrc: '/images/hero-campaign-streetwear.webp',
+    alt: 'Model wearing a grey coat over a charcoal hoodie under a glass canopy',
+    objectPositionClass: 'object-[76%_14%] sm:object-[76%_15%] lg:object-[78%_15%]',
   },
   {
     id: 'sale-campaign',
@@ -98,11 +98,11 @@ export const HERO_SLIDES: HeroSlide[] = [
     objectPositionClass: 'object-[70%_16%] sm:object-[70%_18%] lg:object-[72%_18%]',
   },
   {
-    id: 'technical-streetwear',
-    src: '/images/hero-campaign-streetwear.jpg',
-    webpSrc: '/images/hero-campaign-streetwear.webp',
-    alt: 'VIDEYA heavyweight knitwear and technical trench coat transit campaign',
-    objectPositionClass: 'object-[76%_14%] sm:object-[76%_15%] lg:object-[78%_15%]',
+    id: 'runway-cover',
+    src: '/images/runway/look-05-cutout.png',
+    webpSrc: '/images/runway/look-05-cutout-848.webp',
+    alt: 'VIDEYA winter campaign, black puffer over a ribbed knit and tailored trousers',
+    objectPositionClass: 'object-top',
   },
   {
     id: 'structured-tailoring',
@@ -270,7 +270,7 @@ export function HeroBannerBand({ deals = DEALS_PEDESTAL_FIXTURES }: { deals?: De
     <section
       aria-label="VIDEYA Winter Campaign Hero"
       ref={campaign}
-      data-cover={!publishedCampaigns.length && safeIndex === 0}
+      data-cover={activeSlide.id === 'runway-cover'}
       data-stopped={stopped}
       style={{ '--interval': HERO_ROTATION_INTERVAL_MS + 'ms' } as React.CSSProperties}
       onMouseEnter={() => setHovered(window.matchMedia('(hover: hover)').matches)}
@@ -305,7 +305,7 @@ export function HeroBannerBand({ deals = DEALS_PEDESTAL_FIXTURES }: { deals?: De
         {!publishedCampaigns.length && (
           <div className="cover-studio">
             <img src="/videya-mark-ivory.png" alt="" />
-            <i className="cover-light" />
+
           </div>
         )}
         {slides.map((slide, index) => {
@@ -315,7 +315,7 @@ export function HeroBannerBand({ deals = DEALS_PEDESTAL_FIXTURES }: { deals?: De
           const settle = () => setLoaded(prev => prev.has(slide.src) ? prev : new Set(prev).add(slide.src));
           return (
             <picture key={slide.id}>
-              {slide === HERO_SLIDES[0] && (
+              {shouldLoad && slide.id === 'runway-cover' && (
                 <source media="(max-width: 639px)" type="image/webp" srcSet="/images/runway/look-05-cutout-512.webp" />
               )}
               {shouldLoad && slide.mobileSrc && slide.mobileSrc !== slide.src && (
@@ -353,7 +353,7 @@ export function HeroBannerBand({ deals = DEALS_PEDESTAL_FIXTURES }: { deals?: De
       <div aria-hidden="true" className="campaign-shade" />
 
       <div className="campaign-copy relative z-10 w-full">
-        <div className="campaign-kicker">After Dark <span /> AW26 CAMPAIGN</div>
+        <div className="campaign-kicker">After Dark <span /> <small>AW26 CAMPAIGN</small></div>
         <h1>
           <span><b>The State of </b></span>
           <span><b>Being Ready.</b></span>

@@ -33,6 +33,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const wishlisted = isWishlisted(product.id);
   const {primaryImage, secondaryImage} = cardMedia(product.images);
   const hasSecondarySwap = Boolean(secondaryImage);
+  const soldOut = Boolean(product.variants?.length) && product.variants.every(variant => variant.stock_qty <= 0);
   const hasDiscount = product.compare_at_price_inr !== null && product.compare_at_price_inr > product.price_inr;
 
   const handleQuickAdd = async (size?: GarmentSize) => {
@@ -94,7 +95,7 @@ export function ProductCard({ product }: ProductCardProps) {
                 publicId={secondaryImage.public_id}
                 alt={secondaryImage.alt}
                 transforms={{ width: 640, crop: 'fill', aspectRatio: '3:4' }}
-                className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 transition-architectural ${
+                className={`absolute inset-0 w-full h-full object-cover transition-all duration-300 transition-architectural ${
                   alternate || hover ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
                 }`}
                 fallbackSpec={{
@@ -111,12 +112,12 @@ export function ProductCard({ product }: ProductCardProps) {
             <button type="button" className="vd-media-switch" aria-pressed={alternate || hover}
               aria-label={`Alternate image of ${product.title}`}
               onClick={() => { setLoadDetail(true); setAlternate(!(alternate || hover)); setHover(false); }}>
-              {alternate || hover ? '01 / FRONT' : '02 / DETAIL'}
+              {alternate || hover ? 'Front' : 'Detail'}
             </button>
           )}
           {/* Top Row: Drop / Deal Badge + Touch-Friendly Wishlist & Quick View */}
           <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 z-10 pointer-events-none">
-            {product.badge ? (
+            {soldOut || product.badge ? (
               <span
                 className={`px-2.5 py-1 font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.12em] uppercase rounded-full shadow-xs ${
                   hasDiscount
@@ -124,7 +125,7 @@ export function ProductCard({ product }: ProductCardProps) {
                     : 'bg-[var(--color-deep-blue)] text-white'
                 }`}
               >
-                {product.badge}
+                {soldOut ? 'Sold out' : product.badge}
               </span>
             ) : (
               <span />
@@ -165,9 +166,9 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
 
           {/* Desktop Quick-Size Bar on Hover */}
-          <div className="hidden sm:flex absolute inset-x-0 bottom-0 p-2.5 bg-[var(--color-deep-blue)]/95 backdrop-blur-xs border-t border-white/15 translate-y-full group-hover:translate-y-0 group-focus-within:translate-y-0 transition-transform duration-300 transition-architectural items-center justify-between gap-1.5 z-10">
+          <div className="vd-quick-sizes hidden sm:flex absolute inset-x-0 bottom-0 p-2.5 bg-[var(--color-deep-blue)]/95 backdrop-blur-xs border-t border-white/15 translate-y-full group-hover:translate-y-0 group-focus-within:translate-y-0 transition-transform duration-300 transition-architectural items-center justify-between gap-1.5 z-10">
             <span className="font-mono text-[9px] tracking-[0.14em] text-[var(--color-ice-blue)] uppercase shrink-0">
-              QUICK SIZE
+              Size
             </span>
             <div className="flex items-center gap-1 flex-wrap justify-end">
               {product.available_sizes.map((size) => (

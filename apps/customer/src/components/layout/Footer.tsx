@@ -3,7 +3,7 @@ import { VideyaLogo } from '@/components/common/VideyaLogo';
 
 export function Footer() {
   return (
-    <footer className="bg-[var(--color-deep-blue)] text-white border-t border-white/15 pb-28 lg:pb-0">
+    <footer className="vd-footer bg-[var(--color-deep-blue)] text-white border-t border-white/15 pb-28 lg:pb-0">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10">
         {/* Brand Column */}
         <div className="lg:col-span-4 space-y-4">

@@ -30,7 +30,7 @@ const CATEGORY_TILES: CategoryTile[] = [
   {
     id: 'cat-tees-polos',
     code: '02 // KNITS & TEES',
-    title: 'Heavyweight Tees & Polos',
+    title: 'Knitwear',
     to: '/collections/all?category=knitwear',
     publicId: 'videya/categories/vdy-heavyweight-knits',
     tone: 'ivory',
@@ -93,7 +93,7 @@ export function CategoryGridBand() {
             <div className="flex items-center gap-2 mb-2">
               <span className="w-2 h-2 rounded-full bg-[var(--color-fuchsia)]" />
               <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
-                SHOP BY ARCHITECTURE
+                COLLECTIONS
               </span>
             </div>
             <h2
@@ -134,7 +134,7 @@ export function CategoryGridBand() {
                 : 'lg:col-span-1 lg:row-span-1 lg:aspect-auto lg:h-full';
 
             const mobileSpan =
-              idx === 0 ? 'col-span-2 aspect-[16/10]' : 'col-span-1 aspect-[4/5]';
+              idx === 0 || idx === total - 1 ? 'col-span-2 aspect-[16/10]' : 'col-span-1 aspect-[4/5]';
 
             return (
               <Link
@@ -153,18 +153,10 @@ export function CategoryGridBand() {
                 {/* Strengthened Bottom Readability Scrim for both light & dark imagery */}
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#0D2E4F]/95 via-[#134371]/70 via-45% to-[#134371]/10 pointer-events-none"
+                  className="absolute inset-0 pointer-events-none"
                 />
 
-                {/* Top Category Index Pill & Arrow */}
-                <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10">
-                  <span className="px-2.5 py-1 bg-[#134371]/88 backdrop-blur-md text-white font-mono text-[9px] sm:text-[10px] tracking-[0.14em] uppercase rounded-full border border-white/20">
-                    {cat.code}
-                  </span>
-                  <span className="w-9 h-9 rounded-full bg-white text-[var(--color-deep-blue)] group-hover:bg-[var(--color-fuchsia)] group-hover:text-white flex items-center justify-center shadow-sm transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
-                    <ArrowUpRight className="w-4 h-4" />
-                  </span>
-                </div>
+                <span className="vd-tile-arrow" aria-hidden="true"><ArrowUpRight size={20} /></span>
 
                 {/* Editorial Overlay Title & High-Contrast Subtitle */}
                 <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-5 lg:p-6 z-10">

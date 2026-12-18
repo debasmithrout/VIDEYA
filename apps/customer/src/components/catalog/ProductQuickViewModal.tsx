@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { confirmedAdd } from './shopping';
 import { useDialogFocus } from '@/lib/useDialogFocus';
 import { useEffect, useState } from 'react';
@@ -78,7 +79,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
     onClose();
   };
 
-  return (
+  const panel = (
     <div
       className="vd-quick fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog" ref={dialog}
@@ -90,7 +91,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
         onClick={onClose}
       />
 
-      <div className="relative z-10 w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto bg-white text-[var(--color-deep-blue)] rounded-t-2xl sm:rounded-2xl border border-[var(--border-strong)] deck-elevation animate-sheet-up">
+      <div className="vd-quick-panel relative z-10 w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto bg-white text-[var(--color-deep-blue)] rounded-t-2xl sm:rounded-2xl border border-[var(--border-strong)] deck-elevation animate-sheet-up">
         <div className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-fuchsia)] block">
@@ -165,7 +166,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
           </div>
 
           {/* Spec & Variant Controls */}
-          <div className="sm:col-span-7 flex flex-col justify-between gap-4">
+          <div className="vd-buy-panel sm:col-span-7 flex flex-col justify-between gap-4">
             <div className="space-y-4">
               <div>
                 <p className="text-xs text-[var(--ink-secondary)]">{product.subtitle}</p>
@@ -234,7 +235,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
                         <button
                           key={sz}
                           type="button"
-                          onClick={() => setSelectedSize(sz)}
+                          data-available={!isOos} onClick={() => setSelectedSize(sz)}
                           aria-pressed={active}
                           className={`min-w-[44px] min-h-[40px] px-3 font-mono text-xs rounded-full border transition-all cursor-pointer ${
                             isOos
@@ -268,7 +269,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
                 <button
                   type="button"
                   aria-busy={pending} disabled={pending || Boolean(selectedSize && getStockForSize(selectedSize) <= 0)}
-                  onClick={handleAdd}
+                  data-action="add" onClick={handleAdd}
                   className={`flex-1 min-h-[48px] px-5 py-3 font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                     addedConfirm
                       ? 'bg-[var(--color-deep-blue)] text-white'
@@ -327,4 +328,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
       </div>
     </div>
   );
+
+  // A transformed catalog establishes a containing block for fixed descendants.
+  return typeof document === 'undefined' ? panel : createPortal(panel, document.body);
 }

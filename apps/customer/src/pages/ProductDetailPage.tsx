@@ -338,7 +338,7 @@ export function ProductDetailPage() {
           {/* Left: Product Image Gallery + Video + 360 View */}
           <div className="lg:col-span-7 space-y-4">
             {/* Gallery Mode Switcher */}
-            <div className="flex items-center justify-between gap-2 bg-white border border-[var(--border-subtle)] p-2 rounded-2xl overflow-x-auto no-scrollbar">
+            <div className="vd-gallery-tabs flex items-center justify-between gap-2 bg-white border border-[var(--border-subtle)] p-2 rounded-2xl overflow-x-auto no-scrollbar">
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
@@ -419,7 +419,7 @@ export function ProductDetailPage() {
                 </div>
 
                 {/* Primary Swipeable & Zoomable Hero Photo Frame */}
-                <div className="order-1 sm:order-2 sm:col-span-10 bg-white border border-[var(--border-subtle)] p-2 sm:p-3 rounded-2xl pedestal-elevation">
+                <div className="vd-gallery-picture order-1 sm:order-2 sm:col-span-10 bg-white border border-[var(--border-subtle)] p-2 sm:p-3 rounded-2xl pedestal-elevation">
                   <div
                     onTouchStart={(e) => {
                       touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -520,7 +520,7 @@ export function ProductDetailPage() {
           </div>
 
           {/* Right: Specification, Size Guide, Delivery Check & Purchase Panel */}
-          <div className="vd-purchase lg:col-span-5 bg-white border border-[var(--border-subtle)] p-5 sm:p-8 rounded-2xl space-y-5 lg:sticky lg:top-24">
+          <div className="vd-purchase vd-buy-panel lg:col-span-5 bg-white border border-[var(--border-subtle)] p-5 sm:p-8 rounded-2xl space-y-5 lg:sticky lg:top-24">
             <div className="space-y-2 pb-4 border-b border-[var(--border-subtle)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
@@ -564,7 +564,7 @@ export function ProductDetailPage() {
 
               {/* Pricing Hierarchy */}
               <div className="flex flex-wrap items-baseline gap-3 pt-1">
-                <span className="font-editorial text-3xl font-bold text-[var(--color-deep-blue)]">
+                <span className="vd-price font-editorial text-3xl font-bold text-[var(--color-deep-blue)]">
                   {formatInr(product.price_inr)}
                 </span>
                 {hasDiscount && product.compare_at_price_inr && (
@@ -597,6 +597,7 @@ export function ProductDetailPage() {
                         setPurchaseError(null);
                       }}
                       title={color.name}
+                      aria-pressed={active}
                       aria-label={`Select colorway ${color.name}`}
                       className={`w-9 h-9 rounded-full border transition-transform cursor-pointer ${
                         active
@@ -627,7 +628,7 @@ export function ProductDetailPage() {
               </div>
 
               {requiresSize && (
-                <div className="grid grid-cols-4 gap-2">
+                <div className="vd-size-grid grid grid-cols-4 gap-2">
                   {product.available_sizes.map((size) => {
                     const active = selectedSize === size;
                     const stock = getVariantStock(product, size, selectedColor);
@@ -753,11 +754,11 @@ export function ProductDetailPage() {
                 />
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="vd-actions grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   disabled={adding || isSelectedSizeOutOfStock || totalStock === 0}
-                  onClick={handleAddToBag}
+                  data-action="add" onClick={handleAddToBag}
                   className={`min-h-[48px] py-3.5 px-5 font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-all rounded-full shadow-sm ${
                     isSelectedSizeOutOfStock || totalStock === 0
                       ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
@@ -780,7 +781,7 @@ export function ProductDetailPage() {
                 <button
                   type="button"
                   disabled={adding || buyingNow || isSelectedSizeOutOfStock || totalStock === 0}
-                  onClick={handleBuyNow}
+                  data-action="buy" onClick={handleBuyNow}
                   className="min-h-[48px] py-3.5 px-5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] disabled:opacity-45 text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-all rounded-full cursor-pointer active:scale-[0.98]"
                 >
                   BUY NOW <ArrowRight className="w-4 h-4" />
@@ -802,7 +803,7 @@ export function ProductDetailPage() {
             </div>
 
             {/* Pincode Delivery & COD Verification (Authoritative Checkout Quote in v1.0) */}
-            <div className="p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-subtle)] rounded-2xl space-y-2.5">
+            <div className="vd-delivery p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-subtle)] rounded-2xl space-y-2.5">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0" />
                 <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-deep-blue)]">
@@ -854,10 +855,12 @@ export function ProductDetailPage() {
               )}
             </div>
 
-            <details className="vd-spec">
-              <summary>Design &amp; material</summary>
-              <div>{product.subtitle} {product.fabric_spec}</div>
-            </details>
+            {product.fabric_spec && (
+              <details className="vd-spec">
+                <summary>Garment details &amp; material</summary>
+                <div>{product.fabric_spec}</div>
+              </details>
+            )}
             <details className="vd-spec">
               <summary>Fit &amp; sizing</summary>
               <div>{resolvedFit.fitLabel} Check the size chart or Find My Size above.</div>
@@ -878,7 +881,7 @@ export function ProductDetailPage() {
         </div>
 
         {/* Related Products Section */}
-        <div className="mt-16 pt-12 border-t border-[var(--border-subtle)]">
+        <div className="vd-related mt-16 pt-12 border-t border-[var(--border-subtle)]">
           <div className="flex items-end justify-between gap-4 mb-8">
             <div>
               <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">

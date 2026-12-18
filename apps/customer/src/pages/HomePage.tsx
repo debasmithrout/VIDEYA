@@ -126,8 +126,9 @@ export function HomePage() {
 
       {/* Band 9: Four Craftsmanship & Service Guarantees (Immediately before Footer) */}
       <aside className="vd-story">
-        <img src="/images/hero-campaign-streetwear.webp" loading="lazy" alt="VIDEYA streetwear campaign" />
+        <img src="/images/hero-campaign-main.jpg" width="1200" height="1800" loading="lazy" alt="Portrait in a textured dark shirt" />
         <div><img src="/videya-mark-ivory.png" loading="lazy" alt="" />
+          <h2>Ready is a state of mind.</h2>
           <p>From the first train to the last light. Layers for the city, styled your way.</p>
           <Link to="/collections/streetwear">Explore streetwear ↗</Link>
         </div>
