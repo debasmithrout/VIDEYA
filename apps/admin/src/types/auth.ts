@@ -1,6 +1,11 @@
 import type { AdminRole } from '@/types/admin';
 
-export type AdminAuthStatus = 'authenticated' | 'dev_fixture_preview' | 'unauthenticated';
+export type AdminAuthStatus =
+  | 'authenticated'
+  | 'dev_fixture_preview'
+  | 'unauthenticated'
+  | 'rate_limited'
+  | 'unavailable';
 
 export type AdminLoginViewMode = 'login' | 'recovery';
 

@@ -33,6 +33,14 @@ export function formatAdminAuthError(error: unknown, endpointLabel: string): str
       return error.message || 'Admin account is locked. Contact the Store Owner for unlock approval.';
     }
     if (error.status === 429) {
+      if (error.retryAfterSeconds && error.retryAfterSeconds > 0) {
+        if (error.message) {
+          return error.message.includes(String(error.retryAfterSeconds))
+            ? error.message
+            : `${error.message} (Retry after ${error.retryAfterSeconds}s.)`;
+        }
+        return `Too many failed login attempts. Please wait ${error.retryAfterSeconds}s and try again.`;
+      }
       return error.message || 'Too many failed login attempts. Try again later or contact the Owner.';
     }
     if (error.status >= 500) {
@@ -62,8 +70,11 @@ export async function fetchAdminSession(): Promise<AdminSessionPayload | null> {
       timeoutMs: 2000,
     });
     return res.data;
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof AdminApiError && err.status === 401) {
+      return null;
+    }
+    throw err;
   }
 }
 

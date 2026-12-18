@@ -5,13 +5,57 @@ const DEFAULT_API_BASE_URL = 'http://localhost:5000/api/v1';
 export class AdminApiError extends Error {
   public readonly status: number;
   public readonly code: string;
+  public readonly retryAfterSeconds: number | null;
 
-  constructor(message: string, status = 0, code = 'NETWORK_ERROR') {
+  constructor(
+    message: string,
+    status = 0,
+    code = 'NETWORK_ERROR',
+    retryAfterSeconds: number | null = null
+  ) {
     super(message);
     this.name = 'AdminApiError';
     this.status = status;
     this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/**
+ * Parses an HTTP Retry-After header (numeric seconds or HTTP-date) into positive integer seconds.
+ */
+export function parseRetryAfterSeconds(headerValue: string | null): number | null {
+  if (!headerValue) return null;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return null;
+
+  if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    return Math.ceil(parsed);
+  }
+
+  const targetMs = Date.parse(trimmed);
+  if (Number.isNaN(targetMs)) return null;
+  const deltaSeconds = Math.ceil((targetMs - Date.now()) / 1000);
+  return deltaSeconds > 0 ? deltaSeconds : null;
+}
+
+export function isAdminRateLimitError(err: unknown): err is AdminApiError {
+  return err instanceof AdminApiError && (err.status === 429 || err.code === 'RATE_LIMITED');
+}
+
+export function isAdminTransientSessionError(err: unknown): err is AdminApiError {
+  return (
+    err instanceof AdminApiError &&
+    (err.status === 429 ||
+      err.code === 'RATE_LIMITED' ||
+      err.status === 408 ||
+      err.code === 'REQUEST_TIMEOUT' ||
+      err.status >= 500 ||
+      err.status === 0 ||
+      err.code === 'NETWORK_UNREACHABLE')
+  );
 }
 
 export function getAdminApiBaseUrl(): string {
@@ -33,12 +77,51 @@ export function isDevFixtureModeEnabled(): boolean {
 }
 
 let adminUnauthorizedHandler: (() => void) | null = null;
+let adminRateLimitHandler: ((error: AdminApiError) => void) | null = null;
 
 /**
  * Registers a callback triggered when any non-login Admin API call receives HTTP 401.
  */
 export function setAdminUnauthorizedHandler(handler: (() => void) | null): void {
   adminUnauthorizedHandler = handler;
+}
+
+/**
+ * Registers a callback triggered when any non-login/recovery Admin API call receives HTTP 429.
+ */
+export function setAdminRateLimitHandler(handler: ((error: AdminApiError) => void) | null): void {
+  adminRateLimitHandler = handler;
+}
+
+function isPublicAdminAuthPath(path: string): boolean {
+  return (
+    path.startsWith('/admin/auth/login') ||
+    path.startsWith('/admin/auth/recover') ||
+    path.startsWith('/admin/auth/reset-password')
+  );
+}
+
+function buildHttpAdminApiError(
+  response: Response,
+  message: string,
+  code: string,
+  path: string
+): AdminApiError {
+  const retryAfterHeader = response.headers.get('retry-after');
+  const retryAfterSeconds =
+    response.status === 429 || retryAfterHeader !== null
+      ? parseRetryAfterSeconds(retryAfterHeader)
+      : null;
+
+  if (response.status === 401 && !path.startsWith('/admin/auth/login')) {
+    adminUnauthorizedHandler?.();
+  }
+
+  const apiError = new AdminApiError(message, response.status, code, retryAfterSeconds);
+  if (response.status === 429 && !isPublicAdminAuthPath(path)) {
+    adminRateLimitHandler?.(apiError);
+  }
+  return apiError;
 }
 
 export interface AdminRequestOptions extends Omit<RequestInit, 'body'> {
@@ -71,21 +154,21 @@ async function request<T>(path: string, options: AdminRequestOptions = {}): Prom
 
     const ct = response.headers.get('content-type') ?? '';
     if (!ct.includes('application/json')) {
-      if (response.status === 401 && !path.startsWith('/admin/auth/login')) {
-        adminUnauthorizedHandler?.();
-      }
-      throw new AdminApiError(`Unexpected content-type (${response.status})`, response.status, 'INVALID_RESPONSE');
+      throw buildHttpAdminApiError(
+        response,
+        `Unexpected content-type (${response.status})`,
+        'INVALID_RESPONSE',
+        path
+      );
     }
 
     const payload = (await response.json()) as ApiEnvelope<T>;
     if (!response.ok || !payload.success) {
-      if (response.status === 401 && !path.startsWith('/admin/auth/login')) {
-        adminUnauthorizedHandler?.();
-      }
-      throw new AdminApiError(
+      throw buildHttpAdminApiError(
+        response,
         payload.error?.message ?? `Request failed (${response.status})`,
-        response.status,
-        payload.error?.code ?? 'API_ERROR'
+        payload.error?.code ?? 'API_ERROR',
+        path
       );
     }
 
@@ -136,19 +219,22 @@ export const adminApiClient = {
         signal: controller.signal,
       });
       if (!response.ok) {
-        if (response.status === 401 && !path.startsWith('/admin/auth/login')) {
-          adminUnauthorizedHandler?.();
-        }
         const ct = response.headers.get('content-type') ?? '';
         if (ct.includes('application/json')) {
           const payload = (await response.json()) as ApiEnvelope<unknown>;
-          throw new AdminApiError(
+          throw buildHttpAdminApiError(
+            response,
             payload.error?.message ?? `Export failed (${response.status})`,
-            response.status,
-            payload.error?.code ?? 'API_ERROR'
+            payload.error?.code ?? 'API_ERROR',
+            path
           );
         }
-        throw new AdminApiError(`Export failed (${response.status})`, response.status, 'API_ERROR');
+        throw buildHttpAdminApiError(
+          response,
+          `Export failed (${response.status})`,
+          'API_ERROR',
+          path
+        );
       }
       return await response.text();
     } catch (err) {

@@ -1,5 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AdminAuthProvider, useAdminAuth } from '@/context/AdminAuthContext';
 import { AdminStoreProvider } from '@/context/AdminStoreContext';
@@ -22,8 +22,16 @@ import { SettingsPage } from '@/pages/SettingsPage';
 import { ShippingPage } from '@/pages/ShippingPage';
 import { StaffRolesPage } from '@/pages/StaffRolesPage';
 
-function AdminProtectedShell({ children }: { children: ReactNode }) {
-  const { isAuthenticatedOrDevPreview, isCheckingSession } = useAdminAuth();
+export function AdminProtectedShell({ children }: { children: ReactNode }) {
+  const {
+    authStatus,
+    isAuthenticatedOrDevPreview,
+    isCheckingSession,
+    sessionError,
+    retryAfterSeconds,
+    dismissSessionError,
+    retrySessionCheck,
+  } = useAdminAuth();
 
   if (isCheckingSession && !isAuthenticatedOrDevPreview) {
     return (
@@ -33,11 +41,83 @@ function AdminProtectedShell({ children }: { children: ReactNode }) {
     );
   }
 
+  if (authStatus === 'rate_limited' || authStatus === 'unavailable') {
+    const isRateLimited = authStatus === 'rate_limited';
+    return (
+      <main className="min-h-screen bg-[#D8E2EB] text-[#134371] flex items-center justify-center p-6">
+        <div
+          role="alert"
+          className="max-w-md w-full bg-white border border-[var(--border-strong)] rounded-arch p-8 text-center space-y-4 card-elevation"
+        >
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#DB0D75]">
+            {isRateLimited ? 'RATE LIMIT PROTECTION (HTTP 429)' : 'SESSION CHECK UNAVAILABLE'}
+          </p>
+          <h1 className="font-editorial text-2xl font-bold uppercase">
+            {isRateLimited
+              ? 'Too Many Requests — Session Preserved'
+              : 'Unable to Verify Admin Session'}
+          </h1>
+          <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+            {sessionError ??
+              (isRateLimited
+                ? retryAfterSeconds
+                  ? `Too many requests — your admin session was not logged out. Please wait ${retryAfterSeconds}s and retry.`
+                  : 'Too many requests — your admin session was not logged out. Please wait a moment and retry.'
+                : 'The admin authentication endpoint timed out or could not be reached. Your session was not logged out.')}
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => void retrySessionCheck()}
+              className="w-full sm:w-auto px-5 py-2.5 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase tracking-[0.12em] rounded-sharp cursor-pointer transition-colors"
+            >
+              Retry Session Check
+            </button>
+            <Link
+              to="/login"
+              className="w-full sm:w-auto px-4 py-2.5 border border-[var(--border-strong)] text-[#134371] hover:border-[#DB0D75] hover:text-[#DB0D75] font-mono text-xs uppercase tracking-[0.12em] rounded-sharp transition-colors"
+            >
+              Go to Sign In
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (!isAuthenticatedOrDevPreview) {
     return <Navigate to="/login" replace />;
   }
 
-  return <AdminLayout>{children}</AdminLayout>;
+  return (
+    <>
+      {sessionError && (
+        <div
+          role="status"
+          className="bg-[#DB0D75]/10 border-b border-[#DB0D75]/40 text-[#134371] px-4 py-2.5 text-xs flex items-center justify-between gap-3"
+        >
+          <span>{sessionError}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void retrySessionCheck()}
+              className="px-2.5 py-1 bg-[#134371] text-white font-mono text-[10px] uppercase tracking-[0.1em] rounded-sharp cursor-pointer"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={dismissSessionError}
+              className="px-2 py-1 border border-[#134371]/30 font-mono text-[10px] uppercase tracking-[0.1em] rounded-sharp cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+      <AdminLayout>{children}</AdminLayout>
+    </>
+  );
 }
 
 class AdminErrorBoundary extends Component<

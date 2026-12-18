@@ -5,10 +5,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
+  AdminApiError,
+  isAdminRateLimitError,
+  isAdminTransientSessionError,
   isDevFixtureModeEnabled,
+  setAdminRateLimitHandler,
   setAdminUnauthorizedHandler,
 } from '@/services/adminApiClient';
 import {
@@ -148,6 +153,11 @@ interface AdminAuthContextValue {
   authStatus: AdminAuthStatus;
   isAuthenticatedOrDevPreview: boolean;
   isCheckingSession: boolean;
+  sessionError: string | null;
+  retryAfterSeconds: number | null;
+  dismissSessionError: () => void;
+  refreshSession: () => Promise<void>;
+  retrySessionCheck: () => Promise<void>;
   permissions: AdminPermission[];
   hasPermission: (permission: AdminPermission) => boolean;
   hasAnyPermission: (required: AdminPermission[]) => boolean;
@@ -209,104 +219,322 @@ const UNAUTHENTICATED_FALLBACK_SESSION: ActiveAdminSession = {
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
-export function AdminAuthProvider({ children }: { children: ReactNode }) {
+export interface AdminSessionCheckState {
+  backendSession: AdminSessionPayload | null;
+  sessionIssue: 'rate_limited' | 'unavailable' | null;
+  sessionError: string | null;
+  retryAfterSeconds: number | null;
+}
+
+export function formatAdminRateLimitWarning(retryAfterSeconds: number | null): string {
+  if (retryAfterSeconds && retryAfterSeconds > 0) {
+    return `Too many requests (HTTP 429). Your admin session was preserved — please wait ${retryAfterSeconds}s before retrying.`;
+  }
+  return 'Too many requests (HTTP 429). Your admin session was preserved — please wait a moment before retrying.';
+}
+
+/**
+ * Computes next auth session state after GET /admin/auth/session, never clearing an
+ * existing session or conflating 429/transient errors with HTTP 401 unauthenticated.
+ */
+export function applyAdminSessionCheckOutcome(
+  currentSession: AdminSessionPayload | null,
+  outcome:
+    | { ok: true; session: AdminSessionPayload | null }
+    | { ok: false; error: unknown }
+): AdminSessionCheckState {
+  if (outcome.ok) {
+    return {
+      backendSession: outcome.session,
+      sessionIssue: null,
+      sessionError: null,
+      retryAfterSeconds: null,
+    };
+  }
+
+  const err = outcome.error;
+  if (isAdminRateLimitError(err)) {
+    return {
+      backendSession: currentSession,
+      sessionIssue: currentSession ? null : 'rate_limited',
+      sessionError: formatAdminRateLimitWarning(err.retryAfterSeconds),
+      retryAfterSeconds: err.retryAfterSeconds,
+    };
+  }
+
+  if (isAdminTransientSessionError(err)) {
+    return {
+      backendSession: currentSession,
+      sessionIssue: currentSession ? null : 'unavailable',
+      sessionError:
+        err instanceof AdminApiError && err.status === 408
+          ? 'Session check timed out. Your admin session was preserved — please retry.'
+          : 'Unable to reach the admin authentication service right now. Please retry.',
+      retryAfterSeconds: null,
+    };
+  }
+
+  return {
+    backendSession: currentSession,
+    sessionIssue: currentSession ? null : 'unavailable',
+    sessionError:
+      err instanceof Error && err.message
+        ? err.message
+        : 'Unable to verify your admin session right now.',
+    retryAfterSeconds: null,
+  };
+}
+
+export function shouldApplyAdminSessionCheckOutcome(
+  currentEpoch: number,
+  capturedEpoch: number,
+  isMounted: boolean
+): boolean {
+  return isMounted && currentEpoch === capturedEpoch;
+}
+
+export function deriveAdminAuthStatus(params: {
+  backendSession: AdminSessionPayload | null;
+  canUseDevPreview: boolean;
+  devPreviewActive: boolean;
+  sessionIssue: 'rate_limited' | 'unavailable' | null;
+}): AdminAuthStatus {
+  if (params.backendSession) return 'authenticated';
+  if (params.canUseDevPreview && params.devPreviewActive) return 'dev_fixture_preview';
+  if (params.sessionIssue === 'rate_limited') return 'rate_limited';
+  if (params.sessionIssue === 'unavailable') return 'unavailable';
+  return 'unauthenticated';
+}
+
+export function AdminAuthProvider({
+  children,
+  initialSessionState,
+  initialCheckingSession = true,
+}: {
+  children: ReactNode;
+  initialSessionState?: Partial<AdminSessionCheckState>;
+  initialCheckingSession?: boolean;
+}) {
   const canUseDevPreview =
     (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevFixtureModeEnabled();
 
   const [devRole, setDevRole] = useState<AdminRole>('OWNER');
-  const [backendSession, setBackendSession] = useState<AdminSessionPayload | null>(null);
+  const [sessionState, setSessionState] = useState<AdminSessionCheckState>(() => ({
+    backendSession: initialSessionState?.backendSession ?? null,
+    sessionIssue: initialSessionState?.sessionIssue ?? null,
+    sessionError: initialSessionState?.sessionError ?? null,
+    retryAfterSeconds: initialSessionState?.retryAfterSeconds ?? null,
+  }));
   const [devPreviewActive, setDevPreviewActive] = useState<boolean>(canUseDevPreview);
-  const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
+  const [isCheckingSession, setIsCheckingSession] = useState<boolean>(initialCheckingSession);
+  const isMountedRef = useRef<boolean>(true);
+  const inFlightCheckRef = useRef<Promise<void> | null>(null);
+  const sessionEpochRef = useRef<number>(0);
+  const hasSignedOutRef = useRef<boolean>(false);
+
+  const runSessionCheck = useCallback(async (): Promise<void> => {
+    if (inFlightCheckRef.current) {
+      return inFlightCheckRef.current;
+    }
+
+    const checkEpoch = sessionEpochRef.current;
+    let task: Promise<void> | null = null;
+    task = (async () => {
+      if (shouldApplyAdminSessionCheckOutcome(sessionEpochRef.current, checkEpoch, isMountedRef.current)) {
+        setIsCheckingSession(true);
+      }
+      try {
+        const verified = await fetchAdminSession();
+        if (!shouldApplyAdminSessionCheckOutcome(sessionEpochRef.current, checkEpoch, isMountedRef.current)) {
+          return;
+        }
+        hasSignedOutRef.current = false;
+        setSessionState((prev) =>
+          applyAdminSessionCheckOutcome(prev.backendSession, { ok: true, session: verified })
+        );
+      } catch (err) {
+        if (!shouldApplyAdminSessionCheckOutcome(sessionEpochRef.current, checkEpoch, isMountedRef.current)) {
+          return;
+        }
+        setSessionState((prev) =>
+          applyAdminSessionCheckOutcome(prev.backendSession, { ok: false, error: err })
+        );
+      } finally {
+        if (inFlightCheckRef.current === task) {
+          inFlightCheckRef.current = null;
+        }
+        if (shouldApplyAdminSessionCheckOutcome(sessionEpochRef.current, checkEpoch, isMountedRef.current)) {
+          setIsCheckingSession(false);
+        }
+      }
+    })();
+
+    inFlightCheckRef.current = task;
+    return task;
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    fetchAdminSession().then((verified) => {
-      if (!active) return;
-      if (verified) {
-        setBackendSession(verified);
-      }
-      setIsCheckingSession(false);
-    });
+    isMountedRef.current = true;
+    void runSessionCheck();
     return () => {
-      active = false;
+      isMountedRef.current = false;
     };
-  }, []);
+  }, [runSessionCheck]);
 
   useEffect(() => {
     setAdminUnauthorizedHandler(() => {
-      setBackendSession(null);
+      sessionEpochRef.current += 1;
+      inFlightCheckRef.current = null;
+      setSessionState({
+        backendSession: null,
+        sessionIssue: null,
+        sessionError: null,
+        retryAfterSeconds: null,
+      });
       setDevPreviewActive(false);
     });
-    return () => setAdminUnauthorizedHandler(null);
+    setAdminRateLimitHandler((err) => {
+      if (hasSignedOutRef.current) return;
+      setSessionState((prev) => ({
+        backendSession: prev.backendSession,
+        sessionIssue: prev.backendSession ? null : 'rate_limited',
+        sessionError: formatAdminRateLimitWarning(err.retryAfterSeconds),
+        retryAfterSeconds: err.retryAfterSeconds,
+      }));
+    });
+    return () => {
+      setAdminUnauthorizedHandler(null);
+      setAdminRateLimitHandler(null);
+    };
   }, []);
 
-  const authStatus: AdminAuthStatus = useMemo(() => {
-    if (backendSession) return 'authenticated';
-    if (canUseDevPreview && devPreviewActive) return 'dev_fixture_preview';
-    return 'unauthenticated';
-  }, [backendSession, canUseDevPreview, devPreviewActive]);
+  const authStatus: AdminAuthStatus = useMemo(
+    () =>
+      deriveAdminAuthStatus({
+        backendSession: sessionState.backendSession,
+        canUseDevPreview,
+        devPreviewActive,
+        sessionIssue: sessionState.sessionIssue,
+      }),
+    [canUseDevPreview, devPreviewActive, sessionState.backendSession, sessionState.sessionIssue]
+  );
+
+  const dismissSessionError = useCallback(() => {
+    setSessionState((prev) => ({
+      ...prev,
+      sessionError: null,
+    }));
+  }, []);
 
   const signInWithBackend = useCallback(async (payload: AdminLoginPayload) => {
     const verified = await loginAdmin(payload);
-    setBackendSession(verified);
+    sessionEpochRef.current += 1;
+    hasSignedOutRef.current = false;
+    inFlightCheckRef.current = null;
+    setSessionState({
+      backendSession: verified,
+      sessionIssue: null,
+      sessionError: null,
+      retryAfterSeconds: null,
+    });
     setDevPreviewActive(false);
     return verified;
   }, []);
 
   const signOut = useCallback(async () => {
+    sessionEpochRef.current += 1;
+    hasSignedOutRef.current = true;
+    inFlightCheckRef.current = null;
     try {
       await logoutAdmin();
     } catch {
       // Clear runtime session state cleanly even if backend logout route is offline
     } finally {
-      setBackendSession(null);
+      setSessionState({
+        backendSession: null,
+        sessionIssue: null,
+        sessionError: null,
+        retryAfterSeconds: null,
+      });
       setDevPreviewActive(false);
     }
   }, []);
 
   const switchDevRole = useCallback(
     (nextRole: AdminRole) => {
-      if (!canUseDevPreview || backendSession) return;
+      if (!canUseDevPreview || sessionState.backendSession) return;
       setDevRole(nextRole);
     },
-    [backendSession, canUseDevPreview]
+    [canUseDevPreview, sessionState.backendSession]
   );
 
   const enterDevFixturePreview = useCallback(() => {
     if (!canUseDevPreview) return;
-    setBackendSession(null);
+    sessionEpochRef.current += 1;
+    hasSignedOutRef.current = false;
+    inFlightCheckRef.current = null;
+    setSessionState({
+      backendSession: null,
+      sessionIssue: null,
+      sessionError: null,
+      retryAfterSeconds: null,
+    });
     setDevPreviewActive(true);
   }, [canUseDevPreview]);
 
+  const activeRole: AdminRole | null = sessionState.backendSession
+    ? sessionState.backendSession.role
+    : authStatus === 'dev_fixture_preview' && DEV_ACCOUNTS_BY_ROLE
+      ? devRole
+      : null;
+
+  const permissions = useMemo<AdminPermission[]>(
+    () => (activeRole ? (ROLE_PERMISSIONS[activeRole] ?? []) : []),
+    [activeRole]
+  );
+
+  const permSet = useMemo(() => new Set(permissions), [permissions]);
+
+  const hasPermission = useCallback(
+    (permission: AdminPermission) => permSet.has(permission),
+    [permSet]
+  );
+
+  const hasAnyPermission = useCallback(
+    (required: AdminPermission[]) =>
+      required.length === 0 || required.some((perm) => permSet.has(perm)),
+    [permSet]
+  );
+
   const value = useMemo<AdminAuthContextValue>(() => {
     let session: ActiveAdminSession = UNAUTHENTICATED_FALLBACK_SESSION;
-    let permissions: AdminPermission[] = [];
 
-    if (backendSession) {
+    if (sessionState.backendSession) {
       session = {
-        adminId: backendSession.adminId,
-        name: backendSession.name,
-        email: backendSession.email,
-        role: backendSession.role,
+        adminId: sessionState.backendSession.adminId,
+        name: sessionState.backendSession.name,
+        email: sessionState.backendSession.email,
+        role: sessionState.backendSession.role,
         isDevSimulatedSession: false,
       };
-      permissions = ROLE_PERMISSIONS[backendSession.role] ?? [];
     } else if (authStatus === 'dev_fixture_preview' && DEV_ACCOUNTS_BY_ROLE) {
       session = DEV_ACCOUNTS_BY_ROLE[devRole];
-      permissions = ROLE_PERMISSIONS[devRole];
     }
-
-    const permSet = new Set(permissions);
 
     return {
       session,
       authStatus,
-      isAuthenticatedOrDevPreview: authStatus !== 'unauthenticated',
+      isAuthenticatedOrDevPreview:
+        authStatus === 'authenticated' || authStatus === 'dev_fixture_preview',
       isCheckingSession,
+      sessionError: sessionState.sessionError,
+      retryAfterSeconds: sessionState.retryAfterSeconds,
+      dismissSessionError,
+      refreshSession: runSessionCheck,
+      retrySessionCheck: runSessionCheck,
       permissions,
-      hasPermission: (permission) => permSet.has(permission),
-      hasAnyPermission: (required) =>
-        required.length === 0 || required.some((perm) => permSet.has(perm)),
+      hasPermission,
+      hasAnyPermission,
       signInWithBackend,
       signOut,
       switchDevRole,
@@ -314,10 +542,17 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     };
   }, [
     authStatus,
-    backendSession,
     devRole,
+    dismissSessionError,
     enterDevFixturePreview,
+    hasAnyPermission,
+    hasPermission,
     isCheckingSession,
+    permissions,
+    runSessionCheck,
+    sessionState.backendSession,
+    sessionState.retryAfterSeconds,
+    sessionState.sessionError,
     signInWithBackend,
     signOut,
     switchDevRole,
