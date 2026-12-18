@@ -94,10 +94,10 @@ export function SectionCard({
 }) {
   return (
     <section
-      className={`bg-white border border-[#E2E8F0] rounded-[12px] p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,32,0.04),0_8px_20px_-12px_rgba(16,24,32,0.08)] admin-enter ${className}`}
+      className={`min-w-0 bg-white border border-[#E2E8F0] rounded-[12px] p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,32,0.04),0_8px_20px_-12px_rgba(16,24,32,0.08)] admin-enter ${className}`}
     >
       {(title || eyebrow || action) && (
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4 min-w-0">
           <div className="min-w-0">
             {eyebrow && (
               <span className="eyebrow-label text-[#64748B] font-semibold block mb-1">
@@ -106,7 +106,7 @@ export function SectionCard({
             )}
             {title && <h2 className="text-base sm:text-lg font-bold text-[#111827]">{title}</h2>}
           </div>
-          {action && <div className="shrink-0">{action}</div>}
+          {action && <div className="min-w-0 max-w-full sm:shrink-0">{action}</div>}
         </div>
       )}
       {children}
