@@ -1,3 +1,4 @@
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -32,6 +33,7 @@ export function MobileBottomNav() {
   const { activeDrawer, openDrawer, closeDrawer, wishlistIds } = useStorefront();
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchDialog = useDialogFocus(searchOpen);
   const [searchInput, setSearchInput] = useState('');
 
   useEffect(() => {
@@ -123,7 +125,8 @@ export function MobileBottomNav() {
       {/* Dedicated Mobile Search Sheet */}
       {searchOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end"
+          ref={searchDialog}
+          className="lg:hidden fixed inset-0 z-[85] flex flex-col justify-end"
           role="dialog"
           aria-modal="true"
           aria-label="Search VIDEYA catalog"

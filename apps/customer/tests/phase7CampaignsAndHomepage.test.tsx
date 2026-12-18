@@ -183,7 +183,7 @@ test('Phase 7.2: HomePage renders sections 1-4 consecutively (Hero -> TRY THE LO
   const sizeMatrixPos = html.indexOf('Shop By Size');
   const listingPos = html.indexOf('New Drop &amp; Ready Catalog');
   const galleryPos = html.indexOf('id="style-gallery"');
-  const valuePos = html.indexOf('340–560 GSM TEXTILES');
+  const valuePos = html.indexOf('GARMENT DETAILS');
 
   assert.ok(heroPos > -1, 'HeroBannerBand must render');
   assert.ok(lookbookPos > heroPos && tryTheLookPos > lookbookPos, 'TRY THE LOOK must appear directly after HeroBannerBand');

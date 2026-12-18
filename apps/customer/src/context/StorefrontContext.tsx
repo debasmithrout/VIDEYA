@@ -1,9 +1,29 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useOptionalCustomerAuth } from '@/context/CustomerAuthContext';
+import { ApiClientError } from '@/lib/apiClient';
 import { trackStorefrontEvent } from '@/lib/telemetry';
 import type { GarmentSilhouette } from '@/lib/cloudinary';
+import {
+  addServerCartItem,
+  clearServerCart,
+  fetchServerCart,
+  reconcileAuthenticatedCart,
+  removeServerCartItem,
+  updateServerCartItemQuantity,
+} from '@/services/cartSyncService';
 import type { GarmentSize, Product } from '@/types/catalog';
 
 export interface CartItem {
+  id?: string;
+  variantId?: string;
   productId: string;
   slug: string;
   title: string;
@@ -28,7 +48,12 @@ interface StorefrontContextValue {
   activeDrawer: ActiveDrawer;
   openDrawer: (drawer: ActiveDrawer) => void;
   closeDrawer: () => void;
-  addToCart: (product: Product, size?: GarmentSize, colorName?: string) => void;
+  addToCart: (
+    product: Product,
+    size?: GarmentSize,
+    colorName?: string,
+    quantity?: number
+  ) => Promise<boolean> | void;
   updateCartQuantity: (
     productId: string,
     size: GarmentSize,
@@ -53,11 +78,16 @@ interface StorefrontContextValue {
   isWishlisted: (productId: string) => boolean;
   cartCount: number;
   cartSubtotalInr: number;
+  cartSyncPending?: boolean;
+  cartSyncError?: string | null;
+  clearCartSyncError?: () => void;
+  refreshServerCart?: () => Promise<void>;
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | undefined>(undefined);
 
 const CART_STORAGE_KEY = 'videya_customer_cart_v1';
+const CART_SYNC_OWNER_KEY = 'videya_cart_sync_owner_v1';
 const SAVED_FOR_LATER_STORAGE_KEY = 'videya_saved_for_later_v1';
 const WISHLIST_STORAGE_KEY = 'videya_customer_wishlist_v1';
 const WISHLIST_SNAPSHOTS_KEY = 'videya_customer_wishlist_snapshots_v1';
@@ -108,6 +138,10 @@ export function sanitizePersistedCart(rawItems: unknown): CartItem[] {
           ? entry.priceInr
           : 0;
       return {
+        ...(typeof entry.id === 'string' && entry.id.trim().length > 0 ? { id: entry.id.trim() } : {}),
+        ...(typeof entry.variantId === 'string' && entry.variantId.trim().length > 0
+          ? { variantId: entry.variantId.trim() }
+          : {}),
         productId: String(entry.productId ?? ''),
         slug: String(entry.slug ?? ''),
         title: String(entry.title ?? ''),
@@ -162,8 +196,10 @@ export function addCartVariantItem(
   prev: CartItem[],
   product: Product,
   size?: GarmentSize,
-  colorName?: string
+  colorName?: string,
+  quantity = 1
 ): CartItem[] {
+  const safeQty = Number.isFinite(quantity) ? Math.max(1, Math.floor(quantity)) : 1;
   const resolvedSize = size ?? product.available_sizes[0] ?? 'M';
   const resolvedColor =
     (typeof colorName === 'string' && colorName.trim().length > 0 ? colorName.trim() : null) ??
@@ -176,7 +212,7 @@ export function addCartVariantItem(
   );
   if (idx >= 0) {
     const updated = [...prev];
-    updated[idx] = { ...updated[idx], quantity: updated[idx].quantity + 1 };
+    updated[idx] = { ...updated[idx], quantity: updated[idx].quantity + safeQty };
     return updated;
   }
   return [
@@ -190,7 +226,7 @@ export function addCartVariantItem(
       availableSizes: product.available_sizes,
       colorName: resolvedColor,
       priceInr: product.price_inr,
-      quantity: 1,
+      quantity: safeQty,
       publicId: primaryImage?.public_id ?? '',
       tone: primaryImage?.tone,
       silhouette: primaryImage?.silhouette,
@@ -315,7 +351,62 @@ function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
+function readCartSyncOwner(): string | null {
+  try {
+    const raw = window.localStorage.getItem(CART_SYNC_OWNER_KEY);
+    return raw && raw.trim().length > 0 ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCartSyncOwner(userId: string | null): void {
+  try {
+    if (userId) {
+      window.localStorage.setItem(CART_SYNC_OWNER_KEY, userId);
+    } else {
+      window.localStorage.removeItem(CART_SYNC_OWNER_KEY);
+    }
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
+
+function mergeServerCartMetadata(serverItems: CartItem[], referenceItems: CartItem[]): CartItem[] {
+  if (referenceItems.length === 0) return serverItems;
+  const sizesByProductId = new Map<string, GarmentSize[]>();
+  for (const ref of referenceItems) {
+    if (ref.availableSizes && ref.availableSizes.length > 0) {
+      sizesByProductId.set(ref.productId, ref.availableSizes);
+    }
+  }
+  return serverItems.map((item) => {
+    const knownSizes = item.availableSizes ?? sizesByProductId.get(item.productId);
+    return knownSizes && knownSizes.length > 0 ? { ...item, availableSizes: knownSizes } : item;
+  });
+}
+
+function formatCartMutationError(err: unknown): string {
+  if (err instanceof ApiClientError) {
+    if (err.status === 401) {
+      return 'Your session expired. Sign in again to save shopping bag changes.';
+    }
+    if (err.status === 0) {
+      return 'Network unavailable. Your shopping bag could not be updated on the server.';
+    }
+    return err.message || 'Unable to update your shopping bag.';
+  }
+  return err instanceof Error && err.message
+    ? err.message
+    : 'Unable to update your shopping bag.';
+}
+
 export function StorefrontProvider({ children }: { children: React.ReactNode }) {
+  const auth = useOptionalCustomerAuth();
+  const authUserId = auth?.isAuthenticated && !auth.isDevPreview && auth.user?.id ? auth.user.id : null;
+  const isCheckingSession = auth?.isCheckingSession ?? false;
+  const authEndReason = auth?.authEndReason ?? null;
+
   const [cart, setCart] = useState<CartItem[]>(() =>
     sanitizePersistedCart(readStorage<unknown>(CART_STORAGE_KEY, []))
   );
@@ -329,6 +420,98 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     sanitizePersistedWishlistSnapshots(readStorage<unknown>(WISHLIST_SNAPSHOTS_KEY, {}))
   );
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
+  const [cartSyncPending, setCartSyncPending] = useState(false);
+  const [cartSyncError, setCartSyncError] = useState<string | null>(null);
+
+  const cartRef = useRef<CartItem[]>(cart);
+  cartRef.current = cart;
+  const savedRef = useRef<CartItem[]>(savedForLater);
+  savedRef.current = savedForLater;
+  const serverSnapshotRef = useRef<CartItem[]>(cart);
+  const mutationQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingOpsRef = useRef(0);
+  const reconciledUserIdRef = useRef<string | null>(null);
+  const prevAuthUserIdRef = useRef<string | null>(null);
+  const authUserIdRef = useRef<string | null>(authUserId);
+  authUserIdRef.current = authUserId;
+  const productSizesCacheRef = useRef<Map<string, GarmentSize[]>>(new Map());
+
+  const applyCartState = useCallback((nextItems: CartItem[], isServerAuthoritative = false) => {
+    const withMeta = mergeServerCartMetadata(nextItems, [
+      ...cartRef.current,
+      ...Array.from(productSizesCacheRef.current.entries()).map(
+        ([productId, availableSizes]) =>
+          ({ productId, availableSizes } as CartItem)
+      ),
+    ]);
+    cartRef.current = withMeta;
+    if (isServerAuthoritative) {
+      serverSnapshotRef.current = withMeta;
+    }
+    setCart(withMeta);
+  }, []);
+
+  const clearCartSyncError = useCallback(() => {
+    setCartSyncError(null);
+  }, []);
+
+  const enqueueCartMutation = useCallback((task: () => Promise<void>) => {
+    pendingOpsRef.current += 1;
+    setCartSyncPending(true);
+    const run = mutationQueueRef.current.then(task, task).finally(() => {
+      pendingOpsRef.current = Math.max(0, pendingOpsRef.current - 1);
+      if (pendingOpsRef.current === 0) {
+        setCartSyncPending(false);
+      }
+    });
+    mutationQueueRef.current = run;
+    return run;
+  }, []);
+
+  const resolveServerLineId = useCallback(
+    async (productId: string, size: GarmentSize, colorName?: string): Promise<CartItem | null> => {
+      const fromServerSnapshot = serverSnapshotRef.current.find((i) =>
+        isMatchingCartVariant(i, productId, size, colorName)
+      );
+      if (fromServerSnapshot?.id) return fromServerSnapshot;
+
+      const latestItems = await fetchServerCart();
+      applyCartState(latestItems, true);
+      return (
+        latestItems.find((i) => isMatchingCartVariant(i, productId, size, colorName)) ?? null
+      );
+    },
+    [applyCartState]
+  );
+
+  const reconcileFromServerOnFailure = useCallback(
+    async (err: unknown, fallbackSnapshot: CartItem[]) => {
+      setCartSyncError(formatCartMutationError(err));
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 0)) {
+        applyCartState(fallbackSnapshot, err.status === 0);
+        return;
+      }
+      try {
+        const authoritative = await fetchServerCart();
+        applyCartState(authoritative, true);
+      } catch {
+        applyCartState(fallbackSnapshot, false);
+      }
+    },
+    [applyCartState]
+  );
+
+  const refreshServerCart = useCallback(async () => {
+    if (!authUserIdRef.current || pendingOpsRef.current > 0) return;
+    try {
+      const items = await fetchServerCart();
+      if (pendingOpsRef.current === 0 && authUserIdRef.current) {
+        applyCartState(items, true);
+      }
+    } catch {
+      // Keep current cart state cleanly on background refresh errors
+    }
+  }, [applyCartState]);
 
   useEffect(() => {
     try {
@@ -362,15 +545,75 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     }
   }, [wishlistSnapshots]);
 
+  // Multi-tab guest cart synchronization via storage events
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== CART_STORAGE_KEY || authUserIdRef.current || pendingOpsRef.current > 0) {
+        return;
+      }
+      try {
+        const parsed = e.newValue ? JSON.parse(e.newValue) : [];
+        const sanitized = sanitizePersistedCart(parsed);
+        cartRef.current = sanitized;
+        setCart(sanitized);
+      } catch {
+        // Ignore malformed storage values
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Reconcile guest cart once on sign-in, pull authoritative server cart on reload,
+  // and clear user-owned bag cleanly when signed out.
+  useEffect(() => {
+    if (isCheckingSession) return;
+
+    const prevUserId = prevAuthUserIdRef.current;
+    prevAuthUserIdRef.current = authUserId;
+
+    if (!authUserId) {
+      reconciledUserIdRef.current = null;
+      if (prevUserId !== null && authEndReason !== 'expired') {
+        writeCartSyncOwner(null);
+        applyCartState([], true);
+      }
+      return;
+    }
+
+    if (reconciledUserIdRef.current === authUserId) return;
+    reconciledUserIdRef.current = authUserId;
+    setCartSyncError(null);
+
+    const prevSyncedUserId = readCartSyncOwner();
+    const initialLocalItems = sanitizePersistedCart(readStorage<unknown>(CART_STORAGE_KEY, cartRef.current));
+
+    void enqueueCartMutation(async () => {
+      const result = await reconcileAuthenticatedCart({
+        userId: authUserId,
+        currentItems: initialLocalItems,
+        prevSyncedUserId,
+      });
+      if (result.merged && result.items) {
+        writeCartSyncOwner(authUserId);
+        applyCartState(result.items, true);
+      }
+      if (result.statusMessage) {
+        setCartSyncError(result.statusMessage);
+      }
+    });
+  }, [authUserId, authEndReason, isCheckingSession, enqueueCartMutation, applyCartState]);
+
   const openDrawer = useCallback(
     (drawer: ActiveDrawer) => {
       setActiveDrawer(drawer);
       if (drawer === 'cart') {
         const count = cart.reduce((sum, item) => sum + item.quantity, 0);
         trackStorefrontEvent({ name: 'cart_opened', payload: { source: 'header', itemCount: count } });
+        void refreshServerCart();
       }
     },
-    [cart]
+    [cart, refreshServerCart]
   );
 
   const closeDrawer = useCallback(() => {
@@ -378,25 +621,109 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const addToCart = useCallback(
-    (product: Product, size?: GarmentSize, colorName?: string) => {
-      setCart((prev) => addCartVariantItem(prev, product, size, colorName));
-      setActiveDrawer('cart');
+    async (product: Product, size?: GarmentSize, colorName?: string, quantity = 1) => {
+      if (product.available_sizes?.length > 0) {
+        productSizesCacheRef.current.set(product.id, product.available_sizes);
+      }
+      const safeQty = Number.isFinite(quantity) ? Math.max(1, Math.floor(quantity)) : 1;
+      const resolvedSize = size ?? product.available_sizes[0] ?? 'M';
+      const resolvedColor =
+        (typeof colorName === 'string' && colorName.trim().length > 0 ? colorName.trim() : null) ??
+        product.available_colors[0]?.name ??
+        LEGACY_DEFAULT_CART_COLOR;
+
+      if (!authUserIdRef.current) {
+        setCartSyncError(null);
+        applyCartState(addCartVariantItem(cartRef.current, product, resolvedSize, resolvedColor, safeQty));
+        setActiveDrawer('cart');
+        return true;
+      }
+
+      setCartSyncError(null);
+      let confirmed = false;
+      const owner = authUserIdRef.current;
+      await enqueueCartMutation(async () => {
+        if (owner !== authUserIdRef.current) return;
+        const snapshot = serverSnapshotRef.current;
+        try {
+          const serverItems = await addServerCartItem({
+            productId: product.id,
+            size: resolvedSize,
+            colorName: resolvedColor,
+            quantity: safeQty,
+          });
+          if (owner !== authUserIdRef.current) return;
+          applyCartState(serverItems, true);
+          confirmed = true;
+          setActiveDrawer('cart');
+        } catch (err) {
+          if (owner !== authUserIdRef.current) return;
+          await reconcileFromServerOnFailure(err, snapshot);
+        }
+      });
+      return confirmed;
     },
-    []
+    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure]
   );
 
   const updateCartQuantity = useCallback(
     (productId: string, size: GarmentSize, delta: number, colorName?: string) => {
-      setCart((prev) => updateCartVariantQty(prev, productId, size, delta, colorName));
+      if (!authUserIdRef.current) {
+        applyCartState(updateCartVariantQty(cartRef.current, productId, size, delta, colorName));
+        return;
+      }
+
+      setCartSyncError(null);
+      applyCartState(updateCartVariantQty(cartRef.current, productId, size, delta, colorName));
+
+      void enqueueCartMutation(async () => {
+        const snapshot = serverSnapshotRef.current;
+        try {
+          const serverLine = await resolveServerLineId(productId, size, colorName);
+          if (!serverLine?.id) {
+            applyCartState(snapshot, true);
+            return;
+          }
+          const nextQty = serverLine.quantity + delta;
+          const serverItems =
+            nextQty <= 0
+              ? await removeServerCartItem(serverLine.id)
+              : await updateServerCartItemQuantity(serverLine.id, nextQty);
+          applyCartState(serverItems, true);
+        } catch (err) {
+          await reconcileFromServerOnFailure(err, snapshot);
+        }
+      });
     },
-    []
+    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure, resolveServerLineId]
   );
 
   const removeFromCart = useCallback(
     (productId: string, size: GarmentSize, colorName?: string) => {
-      setCart((prev) => removeCartVariantItem(prev, productId, size, colorName));
+      if (!authUserIdRef.current) {
+        applyCartState(removeCartVariantItem(cartRef.current, productId, size, colorName));
+        return;
+      }
+
+      setCartSyncError(null);
+      applyCartState(removeCartVariantItem(cartRef.current, productId, size, colorName));
+
+      void enqueueCartMutation(async () => {
+        const snapshot = serverSnapshotRef.current;
+        try {
+          const serverLine = await resolveServerLineId(productId, size, colorName);
+          if (!serverLine?.id) {
+            applyCartState(snapshot, true);
+            return;
+          }
+          const serverItems = await removeServerCartItem(serverLine.id);
+          applyCartState(serverItems, true);
+        } catch (err) {
+          await reconcileFromServerOnFailure(err, snapshot);
+        }
+      });
     },
-    []
+    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure, resolveServerLineId]
   );
 
   const updateCartItemVariant = useCallback(
@@ -407,45 +734,170 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       oldColorName?: string,
       newColorName?: string
     ) => {
-      setCart((prev) =>
-        updateCartVariantSelection(prev, productId, oldSize, newSize, oldColorName, newColorName)
+      if (!authUserIdRef.current) {
+        applyCartState(
+          updateCartVariantSelection(
+            cartRef.current,
+            productId,
+            oldSize,
+            newSize,
+            oldColorName,
+            newColorName
+          )
+        );
+        return;
+      }
+
+      const source = cartRef.current.find((i) =>
+        isMatchingCartVariant(i, productId, oldSize, oldColorName)
       );
+      if (!source) return;
+      const resolvedColor =
+        newColorName && newColorName.trim().length > 0 ? newColorName.trim() : source.colorName;
+      if (
+        source.size === newSize &&
+        normalizeCartColor(source.colorName) === normalizeCartColor(resolvedColor)
+      ) {
+        return;
+      }
+
+      setCartSyncError(null);
+      applyCartState(
+        updateCartVariantSelection(
+          cartRef.current,
+          productId,
+          oldSize,
+          newSize,
+          oldColorName,
+          resolvedColor
+        )
+      );
+
+      void enqueueCartMutation(async () => {
+        const snapshot = serverSnapshotRef.current;
+        try {
+          const oldLine = await resolveServerLineId(productId, oldSize, oldColorName);
+          if (!oldLine?.id) {
+            applyCartState(snapshot, true);
+            return;
+          }
+          // Add target variant first so out-of-stock rejection never destroys the original line
+          await addServerCartItem({
+            productId,
+            size: newSize,
+            colorName: resolvedColor,
+            quantity: oldLine.quantity,
+          });
+          const serverItems = await removeServerCartItem(oldLine.id);
+          applyCartState(serverItems, true);
+        } catch (err) {
+          await reconcileFromServerOnFailure(err, snapshot);
+        }
+      });
     },
-    []
+    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure, resolveServerLineId]
   );
 
   const saveItemForLater = useCallback(
     (productId: string, size: GarmentSize, colorName?: string) => {
-      setCart((prevCart) => {
+      const target = cartRef.current.find((item) =>
+        isMatchingCartVariant(item, productId, size, colorName)
+      );
+      if (!target) return;
+
+      if (!authUserIdRef.current) {
         const { cart: nextCart, saved: nextSaved } = saveCartVariantForLater(
-          prevCart,
-          savedForLater,
+          cartRef.current,
+          savedRef.current,
           productId,
           size,
           colorName
         );
         setSavedForLater(nextSaved);
-        return nextCart;
+        applyCartState(nextCart);
+        return;
+      }
+
+      setCartSyncError(null);
+      const prevSavedSnapshot = savedRef.current;
+      const { cart: nextCart, saved: nextSaved } = saveCartVariantForLater(
+        cartRef.current,
+        prevSavedSnapshot,
+        productId,
+        size,
+        colorName
+      );
+      setSavedForLater(nextSaved);
+      applyCartState(nextCart);
+
+      void enqueueCartMutation(async () => {
+        const snapshot = serverSnapshotRef.current;
+        try {
+          const serverLine = await resolveServerLineId(productId, size, colorName);
+          if (!serverLine?.id) {
+            applyCartState(snapshot, true);
+            return;
+          }
+          const serverItems = await removeServerCartItem(serverLine.id);
+          applyCartState(serverItems, true);
+        } catch (err) {
+          setSavedForLater(prevSavedSnapshot);
+          await reconcileFromServerOnFailure(err, snapshot);
+        }
       });
     },
-    [savedForLater]
+    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure, resolveServerLineId]
   );
 
   const moveSavedToCart = useCallback(
     (productId: string, size: GarmentSize, colorName?: string) => {
-      setSavedForLater((prevSaved) => {
+      const target = savedRef.current.find((item) =>
+        isMatchingCartVariant(item, productId, size, colorName)
+      );
+      if (!target) return;
+
+      if (!authUserIdRef.current) {
         const { cart: nextCart, saved: nextSaved } = moveSavedVariantToCart(
-          cart,
-          prevSaved,
+          cartRef.current,
+          savedRef.current,
           productId,
           size,
           colorName
         );
-        setCart(nextCart);
-        return nextSaved;
+        setSavedForLater(nextSaved);
+        applyCartState(nextCart);
+        return;
+      }
+
+      setCartSyncError(null);
+      const prevSavedSnapshot = savedRef.current;
+      const { cart: nextCart, saved: nextSaved } = moveSavedVariantToCart(
+        cartRef.current,
+        prevSavedSnapshot,
+        productId,
+        size,
+        colorName
+      );
+      setSavedForLater(nextSaved);
+      applyCartState(nextCart);
+
+      void enqueueCartMutation(async () => {
+        const snapshot = serverSnapshotRef.current;
+        try {
+          const serverItems = await addServerCartItem({
+            productId: target.productId,
+            size: target.size,
+            colorName: target.colorName,
+            quantity: target.quantity,
+          });
+          applyCartState(serverItems, true);
+        } catch (err) {
+          setSavedForLater(prevSavedSnapshot);
+          await reconcileFromServerOnFailure(err, snapshot);
+        }
       });
     },
-    [cart]
+    [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure]
   );
 
   const removeSavedItem = useCallback(
@@ -455,13 +907,31 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     []
   );
 
-  const replaceCartItems = useCallback((items: CartItem[]) => {
-    setCart(sanitizePersistedCart(items));
-  }, []);
+  const replaceCartItems = useCallback(
+    (items: CartItem[]) => {
+      applyCartState(sanitizePersistedCart(items), Boolean(authUserIdRef.current));
+    },
+    [applyCartState]
+  );
 
   const clearCart = useCallback(() => {
-    setCart([]);
-  }, []);
+    if (!authUserIdRef.current) {
+      applyCartState([]);
+      return;
+    }
+
+    setCartSyncError(null);
+    applyCartState([], true);
+
+    void enqueueCartMutation(async () => {
+      try {
+        const cleared = await clearServerCart();
+        applyCartState(cleared, true);
+      } catch (err) {
+        await reconcileFromServerOnFailure(err, serverSnapshotRef.current);
+      }
+    });
+  }, [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure]);
 
   const setWishlistFromServer = useCallback((ids: string[], snapshots?: Product[]) => {
     setWishlistIds(Array.from(new Set(ids)));
@@ -538,6 +1008,10 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       isWishlisted,
       cartCount,
       cartSubtotalInr,
+      cartSyncPending,
+      cartSyncError,
+      clearCartSyncError,
+      refreshServerCart,
     }),
     [
       cart,
@@ -561,6 +1035,10 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       isWishlisted,
       cartCount,
       cartSubtotalInr,
+      cartSyncPending,
+      cartSyncError,
+      clearCartSyncError,
+      refreshServerCart,
     ]
   );
 

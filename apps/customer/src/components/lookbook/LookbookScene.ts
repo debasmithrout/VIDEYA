@@ -119,7 +119,7 @@ export class LookbookSceneManager {
 
     // 1. White Studio Scene + Gentle Optical Depth Fog
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xFFFFFF);
+    // Leave the studio backdrop visible through the runway canvas.
     this.scene.fog = new THREE.Fog(0xFFFFFF, 7.8, 12.2);
 
     // 2. Perspective Camera
@@ -133,10 +133,10 @@ export class LookbookSceneManager {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
+      alpha: true,
+      powerPreference: 'default',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio ?? 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio ?? 1, navigator.hardwareConcurrency < 4 ? 1 : 1.75));
     this.renderer.setSize(w, h, false);
 
     // 4. Shared soft studio contact-shadow texture
@@ -195,14 +195,28 @@ export class LookbookSceneManager {
     // Subtle studio floor horizon line / reflection band
     const floorGeo = new THREE.PlaneGeometry(32, 16);
     const floorMat = new THREE.MeshBasicMaterial({
-      color: 0xFAFBFD,
+      color: 0xD8E2EB,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.3,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = FLOOR_Y - 0.04;
     this.scene.add(floor);
+
+    // A thin inlaid ellipse stays in perspective as the camera changes.
+    for (const radius of [1.12, 1.19]) {
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(radius, radius + .009, 80),
+        new THREE.MeshBasicMaterial({
+          color: radius < 1.15 ? 0xDB0D75 : 0x134371,
+          transparent: true, opacity: .52, depthWrite: false, side: THREE.DoubleSide,
+        })
+      );
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.set(0, FLOOR_Y + .06, .33);
+      this.scene.add(rim);
+    }
   }
 
   private buildModelNodes() {
@@ -557,12 +571,21 @@ export class LookbookSceneManager {
     }
   }
 
+  public setVisible(visible: boolean) {
+    if (this.isDisposed) return;
+    if (visible && this.animationFrameId === null) this.renderLoop();
+    if (!visible && this.animationFrameId !== null) {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+  }
+
   private renderLoop = () => {
     if (this.isDisposed) return;
     this.animationFrameId = requestAnimationFrame(this.renderLoop);
 
     const delta = Math.min(this.clock.getDelta(), 0.25);
-    const moveFactor = this.reducedMotion ? 1.0 : 1 - Math.exp(-10.5 * delta);
+    const moveFactor = this.reducedMotion ? 1.0 : 1 - Math.exp(-8.4 * delta);
     const fadeFactor = this.reducedMotion ? 1.0 : 1 - Math.exp(-14.0 * delta);
 
     this.nodes.forEach((node) => {

@@ -1,6 +1,7 @@
+import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
-import { CloudinaryImage } from '@/components/common/CloudinaryImage';
+
 import type { GarmentPlaceholderSpec } from '@/lib/cloudinary';
 import { useRevealOnScroll } from '@/lib/useRevealOnScroll';
 
@@ -8,7 +9,6 @@ interface CategoryTile {
   id: string;
   code: string;
   title: string;
-  subtitle: string;
   to: string;
   publicId: string;
   tone: GarmentPlaceholderSpec['tone'];
@@ -21,7 +21,6 @@ const CATEGORY_TILES: CategoryTile[] = [
     id: 'cat-overshirts',
     code: '01 // SHIRTING',
     title: 'Overshirts & Shirts',
-    subtitle: '410GSM Brushed Supima Twill & Sea-Island Poplin',
     to: '/collections/all?category=streetwear',
     publicId: 'videya/categories/vdy-overshirts-shirts',
     tone: 'navy',
@@ -32,7 +31,6 @@ const CATEGORY_TILES: CategoryTile[] = [
     id: 'cat-tees-polos',
     code: '02 // KNITS & TEES',
     title: 'Heavyweight Tees & Polos',
-    subtitle: '12-Gauge Extra-Fine Merino & 520GSM Interlock',
     to: '/collections/all?category=knitwear',
     publicId: 'videya/categories/vdy-heavyweight-knits',
     tone: 'ivory',
@@ -42,7 +40,6 @@ const CATEGORY_TILES: CategoryTile[] = [
     id: 'cat-trousers',
     code: '03 // LEGWEAR',
     title: 'Cargo & Tailored Trousers',
-    subtitle: '290GSM Cavalry Wool Twill & Ripstop Articulation',
     to: '/collections/all?category=trousers',
     publicId: 'videya/categories/vdy-trousers-cargos',
     tone: 'slate',
@@ -52,7 +49,6 @@ const CATEGORY_TILES: CategoryTile[] = [
     id: 'cat-outerwear',
     code: '04 // OUTERWEAR',
     title: 'Jackets & Outerwear',
-    subtitle: 'Bonded Storm Gabardine & Italian Virgin Wool Coats',
     to: '/collections/all?category=outerwear',
     publicId: 'videya/categories/vdy-jackets-outerwear',
     tone: 'obsidian',
@@ -63,7 +59,6 @@ const CATEGORY_TILES: CategoryTile[] = [
     id: 'cat-accessories',
     code: '05 // HARDWARE',
     title: 'Accessories & Footwear',
-    subtitle: 'Goodyear-Welted Calfskin Derbies & Ballistic Folios',
     to: '/collections/all?category=accessories',
     publicId: 'videya/categories/vdy-accessories-footwear',
     tone: 'navy',
@@ -73,7 +68,6 @@ const CATEGORY_TILES: CategoryTile[] = [
     id: 'cat-archive-drops',
     code: '06 // EDITION 04',
     title: 'Archive & Capsule Drops',
-    subtitle: 'Numbered Architectural Suiting & Atelier Releases',
     to: '/collections/new-drops',
     publicId: 'videya/categories/vdy-archive-capsules',
     tone: 'obsidian',
@@ -151,18 +145,10 @@ export function CategoryGridBand() {
                 style={{ transitionDelay: `${Math.min(idx * 60, 280)}ms` }}
                 className={`group relative ${mobileSpan} ${desktopLayoutClass} bg-[var(--color-deep-blue)] border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] rounded-2xl overflow-hidden shadow-sm hover:shadow-[var(--shadow-card-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-fuchsia)] active:scale-[0.99] transition-all duration-300`}
               >
-                <CloudinaryImage
-                  publicId={cat.publicId}
-                  alt={cat.title}
-                  transforms={{ width: 720, crop: 'fill', aspectRatio: '4:5' }}
-                  className="absolute inset-0 w-full h-full object-cover object-[50%_22%] transition-transform duration-700 transition-architectural group-hover:scale-105"
-                  fallbackSpec={{
-                    title: cat.title.toUpperCase(),
-                    code: cat.code,
-                    tone: cat.tone,
-                    silhouette: cat.silhouette,
-                  }}
-                />
+                <CloudinaryImage publicId={cat.publicId} alt={cat.title}
+                  transforms={{width: 960, crop:'fill'}}
+                  fallbackSpec={{title:cat.title,code:cat.code,tone:cat.tone,silhouette:cat.silhouette}}
+                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
 
                 {/* Strengthened Bottom Readability Scrim for both light & dark imagery */}
                 <div
@@ -191,9 +177,7 @@ export function CategoryGridBand() {
                   >
                     {cat.title}
                   </h3>
-                  <p className="text-[11px] sm:text-xs text-white/90 mt-1 line-clamp-2 drop-shadow-xs">
-                    {cat.subtitle}
-                  </p>
+
                 </div>
               </Link>
             );

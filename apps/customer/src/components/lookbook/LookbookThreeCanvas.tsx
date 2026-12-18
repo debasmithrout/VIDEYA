@@ -12,7 +12,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
-import { LookbookSceneManager } from './LookbookScene';
+import type { LookbookSceneManager } from './LookbookScene';
+import { VideyaLogo } from '@/components/common/VideyaLogo';
 import type {
   LookbookLoadStatus,
   LookbookOutfit,
@@ -80,8 +81,21 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
 
   const total = outfits.length;
 
+  const latest = useRef({activeIndex, viewMode});
+  latest.current = {activeIndex, viewMode};
   useEffect(() => {
-    setWebglSupported(isWebGLSupported());
+    if (!containerRef.current || typeof IntersectionObserver === 'undefined') {
+      setWebglSupported(isWebGLSupported());
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        observer.disconnect();
+        setWebglSupported(isWebGLSupported());
+      }
+    }, {rootMargin:'160px'});
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -89,30 +103,33 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    if (sceneRef.current) {
-      sceneRef.current.dispose();
-      sceneRef.current = null;
-    }
-
-    const mgr = new LookbookSceneManager({
-      canvas,
-      outfits,
-      initialIndex: activeIndex,
-      initialViewMode: viewMode,
-      reducedMotion: prefersReducedMotion,
-      onLookChange: onSelectIndex,
-      onModelSelect: (idx) => onEnterDetail(idx),
-      onLoadStatusChange: setLoadStatus,
-      onHotspotsProjected: setProjectedPins,
-    });
-    sceneRef.current = mgr;
-
+    let cancelled = false;
+    let observer: IntersectionObserver | undefined;
+    void import('./LookbookScene').then(({ LookbookSceneManager }) => {
+      if (cancelled) return;
+      const mgr = new LookbookSceneManager({
+        canvas, outfits,
+        initialIndex: latest.current.activeIndex,
+        initialViewMode: latest.current.viewMode,
+        reducedMotion: prefersReducedMotion,
+        onLookChange: onSelectIndex,
+        onModelSelect: onEnterDetail,
+        onLoadStatusChange: setLoadStatus,
+        onHotspotsProjected: setProjectedPins,
+      });
+      sceneRef.current = mgr;
+      if (typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver(([entry]) => mgr.setVisible(entry.isIntersecting));
+        observer.observe(canvas);
+      }
+    }).catch(() => { if (!cancelled) setWebglSupported(false); });
     return () => {
-      mgr.dispose();
+      cancelled = true;
+      observer?.disconnect();
+      sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [webglSupported]);
+  }, [webglSupported, outfits, prefersReducedMotion, onSelectIndex, onEnterDetail]);
 
   useEffect(() => {
     sceneRef.current?.setState(activeIndex, viewMode);
@@ -131,6 +148,8 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
   // Keyboard ArrowLeft / ArrowRight + Escape to close detail
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (document.querySelector('[data-drawer="storefront"]')) return;
+      if (!containerRef.current?.contains(e.target as Node) && e.key !== 'Escape') return;
       const tag = (e.target as HTMLElement)?.tagName ?? '';
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
       if (e.key === 'ArrowRight') {
@@ -247,10 +266,15 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
       onTouchEnd={handleTouchEnd}
     >
       {/* Pure White Runway Stage */}
-      <div className="relative w-full h-[460px] sm:h-[520px] lg:h-[550px] bg-white overflow-hidden">
+      <div className="runway-light relative w-full h-[460px] sm:h-[520px] lg:h-[550px] bg-white overflow-hidden">
+        <div aria-hidden="true" className="runway-index" key={activeOutfit.id}>
+          <span>{String(activeIndex + 1).padStart(2, '0')}</span>
+          <i />
+        </div>
         {/* Deterministic Loading Screen */}
         {isLoading && (
-          <div className="absolute inset-0 z-30 bg-white flex flex-col items-center justify-center gap-3 p-6">
+          <div role="status" className="absolute inset-0 z-30 bg-white flex flex-col items-center justify-center gap-3 p-6">
+            <VideyaLogo variant="mark" className="w-12 h-12" />
             <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--color-deep-blue)] font-semibold">
               {loadStatus.phase}
             </span>
@@ -290,7 +314,7 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
         <canvas
           ref={canvasRef}
           onClick={handleCanvasClick}
-          className="w-full h-full block cursor-pointer"
+          className="relative w-full h-full block cursor-pointer"
           aria-label="Interactive 3D Runway — Click a model or numbered pin to inspect"
         />
 
@@ -307,10 +331,10 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
         )}
 
         {/* Top-Right Active Look Tag */}
-        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 px-2.5 py-1 bg-white/90 border border-[var(--color-ice-blue)] rounded-sharp pointer-events-none flex items-center gap-1.5">
+        <div className="look-ticket absolute top-3 right-3 sm:top-4 sm:right-4 z-20 px-2.5 py-1 bg-white/90 border border-[var(--color-ice-blue)] rounded-sharp pointer-events-none flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
           <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-[var(--color-deep-blue)] font-semibold">
-            {activeOutfit.lookCode} · {activeOutfit.title}
+            {activeOutfit.lookCode}<span className="hidden sm:inline"> · {activeOutfit.title}</span>
           </span>
         </div>
 
@@ -343,10 +367,10 @@ export const LookbookThreeCanvas: React.FC<LookbookThreeCanvasProps> = ({
 
                 {/* Subtle Hover / Active Label Pill */}
                 <span
-                  className={`pointer-events-none hidden sm:block absolute left-full ml-2 px-2 py-0.5 whitespace-nowrap rounded-sharp font-mono text-[9px] uppercase tracking-[0.12em] shadow-sm transition-opacity ${
+                  className={`pointer-events-none hidden sm:block absolute left-full ml-2 px-2 py-0.5 w-max max-w-[11rem] whitespace-normal text-left rounded-sharp font-mono text-[9px] uppercase tracking-[0.12em] shadow-sm transition-opacity ${
                     isSelected
                       ? 'opacity-100 bg-[var(--color-deep-blue)] text-white'
-                      : 'opacity-0 group-hover:opacity-100 bg-white border border-[var(--color-ice-blue)] text-[var(--color-deep-blue)]'
+                      : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 bg-white border border-[var(--color-ice-blue)] text-[var(--color-deep-blue)]'
                   }`}
                 >
                   {pin.label}

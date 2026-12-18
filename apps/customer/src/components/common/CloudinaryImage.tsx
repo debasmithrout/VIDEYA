@@ -49,6 +49,11 @@ export function CloudinaryImage({
       quality: 'auto',
       ...transforms,
     });
+    // Some bundled catalog slots show an unrelated product. Keep the
+    // known blazer photos and use the garment study for unverified fixtures.
+    if (/^\/images\/prod-(?!01-)\d+-(front|alt)\.jpg$/.test(built) && publicId.startsWith('videya/catalog/')) {
+      return fallbackUri;
+    }
     // If Cloudinary cloud name is unset, buildCloudinaryUrl produces a generic SVG;
     // prefer the product-specific placeholder spec when running in local fixture mode.
     if (built.startsWith('data:image/svg+xml')) {

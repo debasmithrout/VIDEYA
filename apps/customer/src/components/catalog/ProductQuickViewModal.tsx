@@ -1,3 +1,5 @@
+import { confirmedAdd } from './shopping';
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Heart, ShoppingBag, X } from 'lucide-react';
@@ -9,14 +11,16 @@ import type { GarmentSize, Product } from '@/types/catalog';
 
 interface ProductQuickViewModalProps {
   product: Product | null;
+  initialSize?: GarmentSize;
   onClose: () => void;
 }
 
-export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModalProps) {
+export function ProductQuickViewModal({ product, initialSize, onClose }: ProductQuickViewModalProps) {
   const { addToCart, toggleWishlist, isWishlisted, openDrawer } = useStorefront();
-  const [selectedSize, setSelectedSize] = useState<GarmentSize | undefined>(
-    product?.available_sizes[0]
-  );
+  const dialog = useDialogFocus(Boolean(product));
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [selectedSize, setSelectedSize] = useState<GarmentSize | undefined>(initialSize);
   const [selectedColor, setSelectedColor] = useState<string>(
     product?.available_colors[0]?.name ?? 'Default'
   );
@@ -25,11 +29,15 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
 
   useEffect(() => {
     if (!product) return;
-    setSelectedSize(product.available_sizes[0]);
+    setSelectedSize(initialSize);
+    setError("");
     setSelectedColor(product.available_colors[0]?.name ?? 'Default');
     setActiveImageIdx(0);
     setAddedConfirm(false);
 
+  }, [initialSize, product]);
+  useEffect(() => {
+    if (!product) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -53,20 +61,27 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
         v.color_name.trim().toLowerCase() === selectedColor.trim().toLowerCase()
     );
     if (match) return match.stock_qty;
-    const sizeMatch = product.variants.find((v) => v.size === size);
-    return sizeMatch ? sizeMatch.stock_qty : 1;
+    return 0;
   };
 
-  const handleAdd = () => {
-    addToCart(product, selectedSize ?? product.available_sizes[0] ?? 'M', selectedColor);
+  const handleAdd = async () => {
+    if (pending || (product.available_sizes.length && !selectedSize)) {
+      setError('Choose a size first.');
+      return;
+    }
+    setPending(true);
+    setError('');
+    const ok = await confirmedAdd(() => addToCart(product, selectedSize, selectedColor));
+    setPending(false);
+    if (!ok) { setError('Bag update failed. Check your bag before retrying.'); return; }
     setAddedConfirm(true);
-    window.setTimeout(() => setAddedConfirm(false), 1400);
+    onClose();
   };
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4"
-      role="dialog"
+      className="vd-quick fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog" ref={dialog}
       aria-modal="true"
       aria-label={`Quick view ${product.title}`}
     >
@@ -203,6 +218,7 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
                 </div>
               )}
 
+              {error && <p role="alert">{error}</p>}
               {/* Sizes */}
               {product.available_sizes.length > 0 && (
                 <div className="space-y-1.5">
@@ -251,7 +267,7 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  disabled={Boolean(selectedSize && getStockForSize(selectedSize) <= 0)}
+                  aria-busy={pending} disabled={pending || Boolean(selectedSize && getStockForSize(selectedSize) <= 0)}
                   onClick={handleAdd}
                   className={`flex-1 min-h-[48px] px-5 py-3 font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                     addedConfirm
@@ -259,7 +275,7 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
                       : 'bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white'
                   }`}
                 >
-                  {addedConfirm ? (
+                  {pending ? "Adding…" : addedConfirm ? (
                     <>
                       <Check className="w-4 h-4" /> Added to Bag
                     </>

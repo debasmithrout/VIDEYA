@@ -1,3 +1,4 @@
+import { BrandLoad } from '@/components/common/Feedback';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -15,11 +16,11 @@ import {
   PlayCircle,
   Plus,
   Ruler,
-  ShieldCheck,
+
   ShoppingBag,
   SlidersHorizontal,
   Star,
-  Truck,
+
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -28,7 +29,7 @@ import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { ProductReviewsSection } from '@/components/reviews/ProductReviewsSection';
 import { CompleteTheFitSection } from '@/components/pdp/CompleteTheFitSection';
 import { BackInStockNotifyCard } from '@/components/catalog/BackInStockNotifyCard';
-import { Garment360Viewer } from '@/components/showroom/Garment360Viewer';
+
 import { useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import { resolveProductFitProfile } from '@/lib/fitRecommendation';
@@ -46,6 +47,10 @@ import { getProductRatingSummary } from '@/services/reviewsService';
 import type { GarmentSize, Product } from '@/types/catalog';
 import type { ReviewRatingBreakdown } from '@/types/reviews';
 
+const Garment360Viewer = lazy(() =>
+  import('@/components/showroom/Garment360Viewer').then(m => ({ default: m.Garment360Viewer }))
+);
+
 const FitAssistantModal = lazy(() =>
   import('@/components/fit/FitAssistantModal').then((m) => ({
     default: m.FitAssistantModal,
@@ -61,7 +66,7 @@ const ProductSizeChartModal = lazy(() =>
 export function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { addToCart, toggleWishlist, isWishlisted } = useStorefront();
+  const { addToCart, toggleWishlist, isWishlisted, cartSyncError } = useStorefront();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,6 +75,7 @@ export function ProductDetailPage() {
   const [zoomOpen, setZoomOpen] = useState(false);
 
   // Strict explicit customer size selection — NEVER silently auto-selects first size
+  const [adding, setAdding] = useState(false);
   const [selectedSize, setSelectedSize] = useState<GarmentSize | undefined>(undefined);
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
@@ -92,6 +98,13 @@ export function ProductDetailPage() {
 
   const touchStartXRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (cartSyncError) {
+      setAddedFeedback(false);
+      setPurchaseError(cartSyncError);
+    }
+  }, [cartSyncError]);
 
   useEffect(() => {
     return () => {
@@ -164,6 +177,7 @@ export function ProductDetailPage() {
     return (
       <main className="min-h-screen bg-[var(--color-ice-blue)] py-12 sm:py-16">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+          <BrandLoad label="Loading garment" />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7 aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl" />
             <div className="lg:col-span-5 h-[520px] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl" />
@@ -230,7 +244,7 @@ export function ProductDetailPage() {
       ? Math.min(10, selectedVariantStock)
       : 10;
 
-  const validateAndAdd = (): boolean => {
+  const validateAndAdd = async (): Promise<boolean> => {
     setPurchaseError(null);
     if (requiresSize && !selectedSize) {
       setPurchaseError('Please select a garment size before adding to bag.');
@@ -242,14 +256,18 @@ export function ProductDetailPage() {
       );
       return false;
     }
-    for (let i = 0; i < quantity; i++) {
-      addToCart(product, selectedSize, selectedColor);
+    if (adding || quantity > maxPurchasableQty) {
+      setPurchaseError('Check the selected quantity and try again.');
+      return false;
     }
-    return true;
+    setAdding(true);
+    try {
+      return await addToCart(product, selectedSize, selectedColor, quantity) !== false;
+    } finally { setAdding(false); }
   };
 
-  const handleAddToBag = () => {
-    if (!validateAndAdd()) return;
+  const handleAddToBag = async () => {
+    if (!(await validateAndAdd())) return;
     setAddedFeedback(true);
     if (feedbackTimerRef.current !== null) {
       window.clearTimeout(feedbackTimerRef.current);
@@ -257,9 +275,9 @@ export function ProductDetailPage() {
     feedbackTimerRef.current = window.setTimeout(() => setAddedFeedback(false), 1800);
   };
 
-  const handleBuyNow = () => {
+  const handleBuyNow = async () => {
     if (buyingNow) return;
-    if (!validateAndAdd()) return;
+    if (!(await validateAndAdd())) return;
     setBuyingNow(true);
     navigate('/checkout');
   };
@@ -283,7 +301,7 @@ export function ProductDetailPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] pb-24 lg:pb-12">
+    <main className="vd-detail min-h-screen bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] pb-24 lg:pb-12">
       {/* Top Breadcrumb Bar */}
       <div className="bg-[var(--color-deep-blue)] text-white border-b border-white/15">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex items-center justify-between gap-4">
@@ -417,11 +435,12 @@ export function ProductDetailPage() {
                     className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/35 overflow-hidden rounded-xl"
                   >
                     <CloudinaryImage
+                      key={selectedImageIdx}
                       publicId={activeImage?.public_id ?? ''}
                       alt={activeImage?.alt ?? product.title}
                       loading="eager"
                       transforms={{ width: 900, crop: 'fill', aspectRatio: '4:5' }}
-                      className="w-full h-full object-cover transition-opacity duration-300"
+                      className="w-full h-full object-cover gallery-frame transition-opacity duration-300"
                       fallbackSpec={{
                         title: product.title,
                         code: product.sku_prefix,
@@ -493,13 +512,15 @@ export function ProductDetailPage() {
               </div>
             ) : (
               <div className="bg-white border border-[var(--border-subtle)] p-2 rounded-2xl pedestal-elevation">
-                <Garment360Viewer product={product} selectedColorHex={selectedColorHex} />
+                <Suspense fallback={<BrandLoad label="Loading garment viewer" />}>
+                  <Garment360Viewer product={product} selectedColorHex={selectedColorHex} />
+                </Suspense>
               </div>
             )}
           </div>
 
           {/* Right: Specification, Size Guide, Delivery Check & Purchase Panel */}
-          <div className="lg:col-span-5 bg-white border border-[var(--border-subtle)] p-5 sm:p-8 rounded-2xl space-y-5 lg:sticky lg:top-24">
+          <div className="vd-purchase lg:col-span-5 bg-white border border-[var(--border-subtle)] p-5 sm:p-8 rounded-2xl space-y-5 lg:sticky lg:top-24">
             <div className="space-y-2 pb-4 border-b border-[var(--border-subtle)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
@@ -735,7 +756,7 @@ export function ProductDetailPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  disabled={isSelectedSizeOutOfStock || totalStock === 0}
+                  disabled={adding || isSelectedSizeOutOfStock || totalStock === 0}
                   onClick={handleAddToBag}
                   className={`min-h-[48px] py-3.5 px-5 font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-all rounded-full shadow-sm ${
                     isSelectedSizeOutOfStock || totalStock === 0
@@ -758,7 +779,7 @@ export function ProductDetailPage() {
 
                 <button
                   type="button"
-                  disabled={buyingNow || isSelectedSizeOutOfStock || totalStock === 0}
+                  disabled={adding || buyingNow || isSelectedSizeOutOfStock || totalStock === 0}
                   onClick={handleBuyNow}
                   className="min-h-[48px] py-3.5 px-5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] disabled:opacity-45 text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-all rounded-full cursor-pointer active:scale-[0.98]"
                 >
@@ -797,7 +818,7 @@ export function ProductDetailPage() {
                   onChange={(e) => setPincodeInput(e.target.value)}
                   placeholder="Enter 6-digit PIN (e.g. 400001)"
                   aria-label="Delivery pincode"
-                  className="flex-1 min-h-[40px] px-3 py-2 text-xs font-mono bg-white border border-[var(--border-strong)] rounded-full text-[var(--color-deep-blue)]"
+                  className="min-w-0 flex-1 min-h-[40px] px-3 py-2 text-xs font-mono bg-white border border-[var(--border-strong)] rounded-full text-[var(--color-deep-blue)]"
                 />
                 <button
                   type="submit"
@@ -833,39 +854,18 @@ export function ProductDetailPage() {
               )}
             </div>
 
-            {/* Product Confidence Summary ("Before You Order") */}
-            <div className="p-4 bg-[var(--color-ice-blue)]/65 border border-[var(--border-subtle)] rounded-2xl space-y-2.5">
-              <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
-                GARMENT ARCHITECTURE &amp; CLIENT CONFIDENCE
-              </p>
-              <ul className="space-y-2 text-xs text-[var(--color-deep-blue)] leading-relaxed">
-                <li>
-                  <strong>Piece &amp; Construction:</strong> {product.subtitle}. {product.fabric_spec}
-                </li>
-                <li>
-                  <strong>Fit &amp; Sizing:</strong> {resolvedFit.fitLabel ?? 'Verified catalog cut'} — check the category-specific size chart or Find My Size assistant above.
-                </li>
-                <li>
-                  <strong>Dispatch &amp; Exchanges:</strong> Backed by Shiprocket insured courier check &amp;{' '}
-                  <Link to="/policies#returns" className="underline text-[var(--color-fuchsia)]">
-                    30-day tailored return &amp; exchange policy
-                  </Link>
-                  .
-                </li>
-              </ul>
-            </div>
-
-            {/* Guarantees */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-start gap-2.5 text-xs text-[var(--ink-secondary)]">
-                <Truck className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                <span>Shiprocket Express Courier Verification</span>
-              </div>
-              <div className="flex items-start gap-2.5 text-xs text-[var(--ink-secondary)]">
-                <ShieldCheck className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                <span>30-Day Tailored Size Exchange Guarantee</span>
-              </div>
-            </div>
+            <details className="vd-spec">
+              <summary>Design &amp; material</summary>
+              <div>{product.subtitle} {product.fabric_spec}</div>
+            </details>
+            <details className="vd-spec">
+              <summary>Fit &amp; sizing</summary>
+              <div>{resolvedFit.fitLabel} Check the size chart or Find My Size above.</div>
+            </details>
+            <details className="vd-spec">
+              <summary>Delivery &amp; returns</summary>
+              <div>Use the pincode check above for delivery information. <Link to="/policies#returns" className="underline">Read the return policy</Link></div>
+            </details>
           </div>
         </div>
 

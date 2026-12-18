@@ -1,3 +1,4 @@
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bookmark, Minus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
@@ -16,6 +17,7 @@ export function StorefrontDrawers() {
     activeDrawer,
     closeDrawer,
     cart,
+    cartCount,
     savedForLater,
     cartSubtotalInr,
     updateCartQuantity,
@@ -28,8 +30,12 @@ export function StorefrontDrawers() {
     wishlistProducts,
     toggleWishlist,
     addToCart,
+    cartSyncError,
+    cartSyncPending,
+    clearCartSyncError,
   } = useStorefront();
 
+  const dialog = useDialogFocus(Boolean(activeDrawer));
   useEffect(() => {
     if (!activeDrawer) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -53,6 +59,7 @@ export function StorefrontDrawers() {
 
   return (
     <div
+      ref={dialog}
       className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
@@ -81,7 +88,7 @@ export function StorefrontDrawers() {
                 <p className="eyebrow-label text-[var(--color-ice-blue)]">VIDEYA // CLIENT</p>
               </div>
               <h2 className="font-editorial text-lg font-semibold tracking-tight uppercase mt-0.5 text-white">
-                {activeDrawer === 'cart' && `Shopping Bag (${cart.length})`}
+              {activeDrawer === 'cart' && `Shopping Bag (${cartCount})`}
                 {activeDrawer === 'wishlist' && `Saved Archive (${wishlistedProducts.length})`}
                 {activeDrawer === 'account' && 'Member Access'}
               </h2>
@@ -100,7 +107,30 @@ export function StorefrontDrawers() {
         {/* Cart Panel */}
         {activeDrawer === 'cart' && (
           <>
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+            <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-5 space-y-4">
+              {cartSyncError && (
+                <div
+                  role="alert"
+                  className="p-3 bg-[var(--color-fuchsia)]/10 border-l-4 border-[var(--color-fuchsia)] text-xs text-[var(--color-deep-blue)] flex items-start justify-between gap-2 rounded-r-arch"
+                >
+                  <span>{cartSyncError}</span>
+                  {clearCartSyncError && (
+                    <button
+                      type="button"
+                      onClick={clearCartSyncError}
+                      aria-label="Dismiss bag sync error"
+                      className="text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {cartSyncPending && (
+                <p role="status" className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                  Syncing bag...
+                </p>
+              )}
               {cart.length === 0 ? (
                 <div className="py-16 text-center bg-white border border-dashed border-[var(--border-strong)] p-6 rounded-arch">
                   <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">BAG IS EMPTY</p>
@@ -144,7 +174,7 @@ export function StorefrontDrawers() {
                           <Link
                             to={`/products/${item.slug}`}
                             onClick={closeDrawer}
-                            className="font-editorial text-sm font-semibold leading-snug truncate text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] transition-colors"
+                            className="font-editorial text-sm font-semibold leading-snug line-clamp-2 text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] transition-colors"
                           >
                             {item.title}
                           </Link>
@@ -212,7 +242,7 @@ export function StorefrontDrawers() {
                           >
                             <Minus className="w-3 h-3" />
                           </button>
-                          <span className="px-2.5 font-mono text-xs text-[var(--color-deep-blue)] font-semibold">
+                      <span key={item.quantity} role="status" className="px-2.5 font-mono text-xs font-semibold">
                             {item.quantity}
                           </span>
                           <button

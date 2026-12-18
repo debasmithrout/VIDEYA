@@ -5,26 +5,26 @@ const VALUE_PILLARS = [
   {
     code: '01',
     icon: Layers,
-    title: '340–560 GSM TEXTILES',
-    detail: 'Japanese virgin wool, 3-layer storm gabardine & 520GSM organic Supima.',
+    title: 'GARMENT DETAILS',
+    detail: 'Explore each piece on its product page.',
   },
   {
     code: '02',
     icon: Sparkles,
-    title: 'ARCHITECTURAL CUT',
-    detail: 'Full-canvas shoulders & articulated seams built for zero-crease drape.',
+    title: 'FIND YOUR FIT',
+    detail: 'Compare sizes with the garment size guide.',
   },
   {
     code: '03',
     icon: Truck,
-    title: '24H READY DISPATCH',
-    detail: 'Complimentary insured Shiprocket express delivery on orders above ₹9,999.',
+    title: 'DELIVERY',
+    detail: 'Check availability with your pincode.',
   },
   {
     code: '04',
     icon: ShieldCheck,
-    title: '30-DAY TAILORED EXCHANGE',
-    detail: 'Precision size swaps and Cashfree encrypted INR checkout protection.',
+    title: 'RETURNS',
+    detail: 'Review eligibility in our return policy.',
   },
 ];
 

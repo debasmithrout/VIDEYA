@@ -1,3 +1,4 @@
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import { useEffect } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
@@ -49,6 +50,7 @@ export function SecondaryNavigationMenu({
   open,
   onClose,
 }: SecondaryNavigationMenuProps) {
+  const dialog = useDialogFocus(open);
   const { user, isAuthenticated } = useCustomerAuth();
 
   useEffect(() => {
@@ -61,7 +63,15 @@ export function SecondaryNavigationMenu({
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeWide = () => {
+      if (desktop.matches) onClose();
+    };
+    desktop.addEventListener('change', closeWide);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      desktop.removeEventListener('change', closeWide);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -78,6 +88,7 @@ export function SecondaryNavigationMenu({
     <div
       className="lg:hidden fixed inset-0 z-50 flex justify-start"
       role="dialog"
+      ref={dialog}
       aria-modal="true"
       aria-label="Secondary navigation menu"
     >
@@ -113,7 +124,7 @@ export function SecondaryNavigationMenu({
           {/* Account Summary Strip */}
           <div className="p-3.5 bg-[var(--color-ice-blue)]/45 border border-[var(--border-subtle)] rounded-xl flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-fuchsia)] font-semibold">
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-deep-blue)] font-semibold">
                 {isAuthenticated && user ? 'SIGNED IN CLIENT' : 'GUEST SESSION'}
               </p>
               <p className="text-xs font-semibold truncate text-[var(--color-deep-blue)]">
@@ -136,7 +147,7 @@ export function SecondaryNavigationMenu({
 
           {/* Section 1: Collections & Editorial */}
           <section className="space-y-2">
-            <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold px-1">
+            <p className="eyebrow-label text-[var(--color-deep-blue)] font-semibold px-1">
               CATEGORIES &amp; ARCHIVE
             </p>
             <nav aria-label="Secondary collections navigation" className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl overflow-hidden">
@@ -148,7 +159,7 @@ export function SecondaryNavigationMenu({
                   className={({ isActive }) =>
                     `group flex items-center justify-between min-h-[44px] px-4 py-2.5 text-xs font-mono uppercase tracking-[0.12em] transition-colors ${
                       isActive
-                        ? 'bg-[var(--color-fuchsia)]/10 text-[var(--color-fuchsia)] font-semibold'
+                        ? 'bg-[var(--color-fuchsia)]/10 text-[var(--color-deep-blue)] font-semibold'
                         : 'bg-white text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/40'
                     }`
                   }

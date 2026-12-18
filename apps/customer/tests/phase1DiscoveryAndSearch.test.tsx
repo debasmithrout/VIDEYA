@@ -106,13 +106,17 @@ test('Phase 1.2: Best Selling sorting honestly flags when backend sales volume i
   assert.ok((realSalesRes.items[0].total_sold_count ?? 0) >= (realSalesRes.items[1].total_sold_count ?? 0));
 });
 
-test('Phase 1.3: Predictive search returns matching products/counts & manages recent searches', async () => {
+test('Phase 1.3: Predictive search returns matching products/counts & manages recent searches', async (t) => {
+  // This case asserts merino in PRODUCT_FIXTURES. A running development
+  // catalog may legitimately have no merino, so exercise local fallback.
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('offline'); });
   mockStorage.clear();
   saveRecentSearch('merino');
   saveRecentSearch('trench');
   assert.deepEqual(getRecentSearches(), ['trench', 'merino']);
 
   const hit = await searchCatalogSuggestions('merino', 5);
+  assert.equal(hit.usingFallback, true);
   assert.ok(hit.products.length > 0);
   assert.ok(hit.totalMatches >= hit.products.length);
 
@@ -154,4 +158,16 @@ test('Phase 1.4: CollectionPage syncs filter chips from URL parameters cleanly',
   assert.equal(html.includes('Category: outerwear'), true);
   assert.equal(html.includes('In Stock Only'), true);
   assert.equal(html.includes('Clear All'), true);
+});
+
+test('Predictive search respects an empty successful catalog result', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    assert.equal(url.searchParams.get('q'), 'merino');
+    return Response.json({success:true, data:{items:[]}, meta:{total:0}, error:null});
+  });
+  const result = await searchCatalogSuggestions('merino', 5);
+  assert.equal(result.usingFallback, false);
+  assert.equal(result.totalMatches, 0);
+  assert.deepEqual(result.products, []);
 });

@@ -1,3 +1,5 @@
+import { BrandLoad, useConfirmation } from '@/components/common/Feedback';
+import { OrderFeedback, paymentOutcome } from '@/components/checkout/OrderFeedback';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -5,8 +7,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  CheckCircle2,
-  Clock,
   CreditCard,
   Edit3,
   FileText,
@@ -23,7 +23,6 @@ import {
   Tag,
   Trash2,
   Truck,
-  XCircle,
 } from 'lucide-react';
 import { AddressFormModal } from '@/components/account/AddressFormModal';
 import { BillingBreakdownCard } from '@/components/checkout/BillingBreakdownCard';
@@ -90,9 +89,14 @@ export function CheckoutPage() {
     moveSavedToCart,
     removeSavedItem,
     clearCart,
+    cartSyncError,
+    refreshServerCart,
   } = useStorefront();
   const { user, isAuthenticated, isDevPreview, enterDevCustomerPreview } = useCustomerAuth();
 
+  const announce = useConfirmation();
+  const [cancelled, setCancelled] = useState(false);
+  const [codOrder, setCodOrder] = useState(false);
   const [step, setStep] = useState<CheckoutStepNumber>(1);
   const [highestStep, setHighestStep] = useState<CheckoutStepNumber>(1);
 
@@ -171,6 +175,18 @@ export function CheckoutPage() {
       }
     }
   }, [cart, isAuthenticated, isDevPreview]);
+
+  useEffect(() => {
+    if (isAuthenticated && !isDevPreview && refreshServerCart) {
+      void refreshServerCart();
+    }
+  }, [isAuthenticated, isDevPreview, refreshServerCart]);
+
+  useEffect(() => {
+    if (cartSyncError) {
+      setCartError(cartSyncError);
+    }
+  }, [cartSyncError]);
 
   useEffect(() => {
     void loadCartValidation();
@@ -304,7 +320,7 @@ export function CheckoutPage() {
   const goToStep = (next: CheckoutStepNumber) => {
     setStep(next);
     setHighestStep((prev) => (next > prev ? next : prev));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleSaveAddress = async (input: CustomerAddressInput) => {
@@ -327,6 +343,7 @@ export function CheckoutPage() {
       });
       setSelectedAddressId(res.data.id);
     }
+    if (!isDevPreview) announce(editingAddress ? 'Address updated' : 'Address saved');
     setAddressModalOpen(false);
     setEditingAddress(null);
   };
@@ -407,6 +424,11 @@ export function CheckoutPage() {
         })),
       });
 
+      setCancelled(false);
+      setCodOrder(selectedPaymentMethod === 'cod' && (
+        response.submissionState === 'order_created_pending_confirm' ||
+        response.submissionState === 'payment_successful'
+      ));
       setSubmissionResult(response);
       setSubmissionState(response.submissionState);
       idempotencyKeyRef.current = generateIdempotencyKey();
@@ -440,12 +462,8 @@ export function CheckoutPage() {
           }
           setVerifyingPayment(true);
           const verified = await verifyCheckoutPayment(response.orderId);
-          const nextState: CheckoutSubmissionState =
-            verified.verified || verified.paymentStatus === 'paid'
-              ? 'payment_successful'
-              : verified.paymentStatus === 'failed'
-                ? 'payment_failed'
-                : 'payment_pending';
+          const nextState = paymentOutcome(verified, response.orderId);
+          setCancelled(['cancelled','canceled'].includes(verified.paymentStatus));
           setSubmissionState(nextState);
           setSubmissionResult((prev) =>
             prev
@@ -494,12 +512,9 @@ export function CheckoutPage() {
       setPaymentActionError(null);
       try {
         const verified = await verifyCheckoutPayment(targetOrderId);
-        const nextState: CheckoutSubmissionState =
-          verified.verified || verified.paymentStatus === 'paid'
-            ? 'payment_successful'
-            : verified.paymentStatus === 'failed'
-              ? 'payment_failed'
-              : 'payment_pending';
+        const nextState = paymentOutcome(verified, targetOrderId);
+        setCodOrder(false);
+        setCancelled(['cancelled','canceled'].includes(verified.paymentStatus));
         setSubmissionState(nextState);
         setSubmissionResult((prev) => ({
           orderId: verified.orderId,
@@ -595,6 +610,7 @@ export function CheckoutPage() {
       quote: activeQuote,
       paymentMethodLabel: selectedPaymentConfig?.label ?? selectedPaymentMethod,
       paymentStatusLabel:
+        codOrder ? 'Cash on delivery' :
         submissionState === 'payment_successful'
           ? 'Paid (Verified)'
           : submissionState === 'payment_pending'
@@ -603,6 +619,7 @@ export function CheckoutPage() {
     };
   }, [
     inResultStage,
+    codOrder,
     quote,
     selectedAddress,
     selectedPaymentConfig,
@@ -614,6 +631,18 @@ export function CheckoutPage() {
     validatedLines,
   ]);
 
+  if (verifyingPayment && !inResultStage) {
+    return <main className="py-20"><BrandLoad label="Verifying payment" /></main>;
+  }
+  if (paymentActionError && !inResultStage && returnVerifiedRef.current) {
+    return <main className="mx-auto max-w-xl p-8">
+      <p role="alert">{paymentActionError}</p>
+      <button className="btn-primary mt-5 px-6" onClick={() => void handleVerifyReturnedOrder(returnVerifiedRef.current!)}>
+        Verify payment status
+      </button>
+      <Link className="block mt-5 underline" to="/account/orders">View orders</Link>
+    </main>;
+  }
   // Empty cart gate (only when not showing a completed post-checkout result)
   if (cart.length === 0 && !inResultStage) {
     return (
@@ -772,7 +801,8 @@ export function CheckoutPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Main Left Flow Column */}
-          <div className="lg:col-span-7 space-y-5 min-w-0">
+          <div className="checkout-flow lg:col-span-7 space-y-5 min-w-0">
+            {submissionState === 'submitting' && <BrandLoad label="Submitting order" />}
             {/* STEP 7 RESULT VIEW (Distinct submission outcomes) */}
             {inResultStage ? (
               <section
@@ -780,29 +810,7 @@ export function CheckoutPage() {
                 data-testid="checkout-result-panel"
                 className="bg-white border border-[var(--border-strong)] rounded-arch p-6 sm:p-8 space-y-5"
               >
-                <div className="flex items-start gap-3">
-                  {submissionState === 'payment_successful' ? (
-                    <CheckCircle2 className="w-7 h-7 text-[var(--color-deep-blue)] shrink-0 mt-0.5" />
-                  ) : submissionState === 'payment_pending' ||
-                    submissionState === 'order_created_pending_confirm' ? (
-                    <Clock className="w-7 h-7 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                  ) : (
-                    <XCircle className="w-7 h-7 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                  )}
-                  <div>
-                    <span className="eyebrow-label text-[var(--color-fuchsia)] font-bold">
-                      {submissionState.replace(/_/g, ' ')}
-                    </span>
-                    <h2 className="font-editorial text-2xl font-bold text-[var(--color-deep-blue)] uppercase mt-1">
-                      {submissionState === 'payment_successful' && 'Order Confirmed & Payment Verified'}
-                      {submissionState === 'order_created_pending_confirm' &&
-                        'Order Created — Confirmation Pending'}
-                      {submissionState === 'payment_pending' && 'Payment Verification Pending'}
-                      {submissionState === 'payment_failed' && 'Payment Failed — Retry Required'}
-                      {submissionState === 'order_creation_failed' && 'Order Submission Failed'}
-                    </h2>
-                  </div>
-                </div>
+              <OrderFeedback state={submissionState} cod={codOrder} cancelled={cancelled} verifying={verifyingPayment} />
 
                 {submissionResult?.orderNumber && (
                   <p className="font-mono text-xs bg-[var(--color-ice-blue)]/45 border border-[var(--border-subtle)] px-3.5 py-2.5 rounded-arch text-[var(--color-deep-blue)]">

@@ -174,5 +174,6 @@ test('3. Homepage bands use responsive mobile horizontal snap carousels, asymmet
   const valueHtml = renderToStaticMarkup(
     React.createElement(ValueStripBand),
   );
-  assert.equal(valueHtml.includes('340–560 GSM TEXTILES'), true);
+  assert.equal(valueHtml.includes('GARMENT DETAILS'), true);
+  assert.equal(valueHtml.includes('340–560 GSM TEXTILES'), false);
 });

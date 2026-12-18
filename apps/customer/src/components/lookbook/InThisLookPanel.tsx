@@ -24,6 +24,7 @@ import {
 import type { LookbookOutfit } from './types';
 
 export interface StartProductDragPayload {
+  source: HTMLElement;
   product: Product;
   selectedSize?: GarmentSize;
   selectedColor: string;
@@ -64,7 +65,15 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
   onDismissDragHint,
   className = '',
 }) => {
-  const { cart, addToCart, openDrawer } = useStorefront();
+  const { cart, addToCart, openDrawer, cartSyncError } = useStorefront();
+
+  useEffect(() => {
+    if (cartSyncError) {
+      setAddedFullLook(false);
+      setAddedItemMap({});
+      setPanelFeedback({ type: 'error', message: cartSyncError });
+    }
+  }, [cartSyncError]);
 
   const [selectedSizes, setSelectedSizes] = useState<Record<string, GarmentSize>>({});
   const [selectedColors, setSelectedColors] = useState<Record<string, string>>({});
@@ -85,10 +94,22 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     message: string;
   } | null>(null);
 
+  const prompt = useRef<HTMLDivElement>(null);
+  const timers = useRef(new Set<number>());
+  const later = (callback: () => void, ms: number) => {
+    const timer = window.setTimeout(() => { timers.current.delete(timer); callback(); }, ms);
+    timers.current.add(timer);
+  };
+  useEffect(() => () => timers.current.forEach(id => window.clearTimeout(id)), []);
+  useEffect(() => {
+    if (!pendingSizePromptProduct) return;
+    prompt.current?.scrollIntoView({block:'nearest', behavior:'instant'});
+    prompt.current?.querySelector<HTMLButtonElement>('button[aria-disabled="false"]')?.focus({preventScroll:true});
+  }, [pendingSizePromptProduct]);
   const itemRefs = useRef<Record<string, HTMLElement | null>>({});
   const singleAddLockRef = useRef<Record<string, boolean>>({});
-  const lastDropNonceRef = useRef<number>(0);
-  const lastInvalidDropNonceRef = useRef<number>(0);
+  const lastDropNonceRef = useRef(droppedProductTrigger?.nonce ?? 0);
+  const lastInvalidDropNonceRef = useRef(invalidDropTrigger?.nonce ?? 0);
 
   const handleDismissHint = () => {
     persistLookbookDragHintDismissed();
@@ -97,7 +118,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
   };
 
   useEffect(() => {
-    if (draggingProductId || droppedProductTrigger) {
+    if (droppedProductTrigger) {
       persistLookbookDragHintDismissed();
       setLocalHintDismissed(true);
       onDismissDragHint?.();
@@ -114,7 +135,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
   useEffect(() => {
     if (!selectedProductId) return;
     const el = itemRefs.current[selectedProductId];
-    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    el?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
   }, [selectedProductId]);
 
   const cartKeys = useMemo(
@@ -130,18 +151,26 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
   const getChosenColor = (product: Product): string =>
     selectedColors[product.id] || product.available_colors[0]?.name || 'Default';
 
-  const attemptAddSingleProduct = (product: Product, overrideSize?: GarmentSize) => {
+  const attemptAddSingleProduct = async (product: Product, overrideSize?: GarmentSize) => {
     onInteraction?.();
-    if (singleAddLockRef.current[product.id]) return;
+    if (fullLock.current || singleAddLockRef.current[product.id]) return;
 
     const chosenSize = overrideSize ?? selectedSizes[product.id];
     const chosenColor = getChosenColor(product);
 
+    const stock = getVariantStock(product, chosenSize, chosenColor);
+    const existing = cart.find(item => item.productId === product.id &&
+      item.size === chosenSize && item.colorName === chosenColor);
+    if (existing && stock !== null && existing.quantity >= stock) {
+      setPanelFeedback({type:'error', message:'All available units of this size and colour are already in your bag.'});
+      return;
+    }
+    let completion: Promise<boolean> | void = undefined;
     const outcome = evaluateAndAddProductToCart({
       product,
       selectedSize: chosenSize,
       selectedColor: chosenColor,
-      addToCartFn: addToCart,
+      addToCartFn: (...args) => { completion = addToCart(...args); },
     });
 
     if (!outcome.ok) {
@@ -161,6 +190,11 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     }
 
     singleAddLockRef.current[product.id] = true;
+    if (await Promise.resolve<boolean | void>(completion) === false) {
+      singleAddLockRef.current[product.id] = false;
+      setPanelFeedback({type:'error',message:'Bag update failed. Check your bag before retrying.'});
+      return;
+    }
     const labelSummary = outcome.resolvedSize
       ? `${product.title} (${outcome.resolvedSize})`
       : product.title;
@@ -178,7 +212,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     });
 
     setAddedItemMap((prev) => ({ ...prev, [product.id]: true }));
-    window.setTimeout(() => {
+    later(() => {
       singleAddLockRef.current[product.id] = false;
       setAddedItemMap((prev) => ({ ...prev, [product.id]: false }));
     }, 1200);
@@ -239,7 +273,9 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     }
   }, [invalidDropTrigger, outfit.products]);
 
-  const handleAddFullLook = () => {
+  const fullLock = useRef(false);
+  const handleAddFullLook = async () => {
+    if (fullLock.current || Object.values(singleAddLockRef.current).some(Boolean)) return;
     onInteraction?.();
 
     const missingSizes = outfit.products.filter(
@@ -291,15 +327,18 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     }
 
     try {
-      toAdd.forEach(({ product, size, color }) => {
-        addToCart(product, size, color);
-      });
+      fullLock.current = true;
+      for (const {product, size, color} of toAdd) {
+        if (await addToCart(product, size, color) === false) throw new Error('Cart sync failed');
+      }
     } catch {
       setPanelFeedback({
         type: 'error',
         message: 'Could not update your shopping bag. Please try again.',
       });
       return;
+    } finally {
+      fullLock.current = false;
     }
 
     setShowFullLookSizePicker(false);
@@ -313,7 +352,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     onItemAddedToBag?.(`${outfit.lookCode} · ${toAdd.length} Added`, summary);
     setPanelFeedback({ type: 'success', message: summary });
 
-    window.setTimeout(() => {
+    later(() => {
       setAddedFullLook(false);
     }, 1000);
   };
@@ -382,7 +421,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
       )}
 
       {/* Vertical Product List */}
-      <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto max-h-[420px] lg:max-h-[450px]">
+      <div className="p-4 sm:p-5 space-y-3.5 lg:overflow-y-auto lg:max-h-[450px]">
         {outfit.products.map((product, index) => {
           const primaryImg = product.images.find((img) => img.is_primary) ?? product.images[0];
           const chosenSize = selectedSizes[product.id];
@@ -404,10 +443,11 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
               data-drag-product-id={product.id}
               draggable={false}
               onPointerDown={(e) => {
-                if (e.button !== 0 || !onStartProductDrag) return;
+                if (!e.isPrimary || e.button !== 0 || !onStartProductDrag) return;
                 const target = e.target as HTMLElement | null;
                 if (target?.closest('button, a, input, select, label')) return;
                 onStartProductDrag({
+                  source: e.currentTarget,
                   product,
                   selectedSize: chosenSize,
                   selectedColor: chosenColor,
@@ -418,6 +458,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
                 });
               }}
               onClick={() => onSelectProduct?.(product.id)}
+              onDragStart={e => e.preventDefault()}
               style={{ touchAction: 'pan-y' }}
               className={`group p-3.5 border transition-all duration-200 rounded-sharp flex items-start gap-3.5 select-none ${
                 isBeingDragged
@@ -462,14 +503,16 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
 
               {/* Product Details */}
               <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         title="Grab card and drag onto the VIDEYA Bag"
-                        className="inline-flex items-center text-[var(--ink-muted)] group-hover:text-[var(--color-fuchsia)] transition-colors"
+                        data-grip=""
+                        style={{ touchAction: 'none' }}
+                        className="inline-flex items-center justify-center w-10 h-10 cursor-grab text-[var(--ink-muted)]"
                       >
-                        <GripVertical className="w-3.5 h-3.5" />
+                        <GripVertical className="w-5 h-5" />
                       </span>
                       <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                         VIDEYA · {product.category}
@@ -614,6 +657,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
         {/* Post-Drop / Post-Click Quick Size Selection Prompt */}
         {pendingSizePromptProduct && (
           <div
+              ref={prompt}
             role="dialog"
             aria-label={`Select size for ${pendingSizePromptProduct.title}`}
             className="p-3.5 bg-[var(--color-ice-blue)]/45 border-2 border-[var(--color-fuchsia)] rounded-sharp space-y-2.5"

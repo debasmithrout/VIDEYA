@@ -1,3 +1,4 @@
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import { useEffect, useState } from 'react';
 import { ArrowUpDown, SlidersHorizontal, X } from 'lucide-react';
 import { FilterControls, type FilterControlsProps } from '@/components/catalog/FilterSidebar';
@@ -26,6 +27,7 @@ export function MobileFilterDrawer({
   onClearAll,
 }: MobileFilterDrawerProps) {
   const [sheet, setSheet] = useState<'filter' | 'sort' | null>(null);
+  const dialog = useDialogFocus(Boolean(sheet));
 
   useEffect(() => {
     if (!sheet) return;
@@ -74,7 +76,8 @@ export function MobileFilterDrawer({
       {/* Modal Bottom Sheet */}
       {sheet && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end"
+          ref={dialog}
+          className="lg:hidden fixed inset-0 z-[85] flex flex-col justify-end"
           role="dialog"
           aria-modal="true"
           aria-label={sheet === 'sort' ? 'Sort collection' : 'Filter garments'}
@@ -84,7 +87,7 @@ export function MobileFilterDrawer({
             onClick={() => setSheet(null)}
           />
 
-          <div className="relative z-10 bg-[var(--color-ice-blue)] max-h-[85vh] flex flex-col border-t border-[var(--border-strong)] rounded-t-2xl animate-sheet-up">
+          <div className="relative z-10 bg-[var(--color-ice-blue)] max-h-[85dvh] flex flex-col border-t border-[var(--border-strong)] rounded-t-2xl animate-sheet-up">
             <div className="px-5 py-4 bg-[var(--color-deep-blue)] text-white flex items-center justify-between rounded-t-2xl">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em]">

@@ -1,0 +1,162 @@
+:root {
+  --press: 140ms;
+  --shift: 220ms;
+  --panel: 300ms;
+  --reveal: 480ms;
+  --campaign: 720ms;
+  --stagger: 65ms;
+  --settle: cubic-bezier(.18,.92,.32,1.12);
+  --ease: var(--ease-architectural);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(.65rem) }
+  to { opacity: 1; transform: none }
+}
+@keyframes progress-fill { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+@keyframes sweep { from { transform: translateX(-110%) } to { transform: translateX(320%) } }
+@keyframes draw-check { from { stroke-dashoffset: 32 } to { stroke-dashoffset: 0 } }
+@keyframes bag-catch { 40% { transform: translateY(4px) scaleY(.94) } 75% { transform: translateY(-3px) } }
+@keyframes fade-out { to { opacity: 0 } }
+
+html { scroll-padding-block: 5rem calc(5.5rem + var(--safe-bottom)) }
+body { overflow-wrap: anywhere }
+header [aria-label="VIDEYA Home"] > div { min-width:0 }
+header [aria-label="VIDEYA Home"] img[alt=VIDEYA] { min-width:0; flex-shrink:1 }
+@media(max-width:359px) {
+  header button[aria-label^="Shopping bag"] { padding-inline:.5rem; gap:4px }
+  .campaign .campaign-actions a { padding-inline:.2rem; letter-spacing:.04em; gap:4px }
+}
+@media(min-width:1024px) and (max-width:1199px) {
+  header [aria-label="Main navigation"] { gap:.85rem }
+  header form[role=search] input { width:8rem }
+}
+@media(min-width:640px) and (hover:none) {
+  article:has(button[aria-label^="Quick view"]) .sm\:hidden:has(button[aria-label^="Select size"]) { display:flex }
+}
+:where(button, a, [role=button], input, select, textarea) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--press), background-color var(--press), border-color var(--press), scale var(--press) var(--ease);
+}
+:where(button, a, [role=button], input, select, textarea):focus-visible {
+  outline: 3px solid #174aff !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white, 0 0 0 6px white;
+}
+button:disabled, [aria-disabled=true] { cursor: not-allowed; opacity: .58 }
+button[aria-busy=true] { cursor: progress; opacity: .9 }
+:where(button:enabled, a.inline-flex):active { scale: .975 }
+:where(button, a) > .lucide-arrow-right { transition: translate var(--shift) var(--ease) }
+@media (hover:hover) and (pointer:fine) {
+  :where(button:enabled, a):hover > .lucide-arrow-right { translate: 3px }
+  :where(header,footer) a:hover { text-underline-offset: .4em; text-decoration: underline }
+  .winter-card article:first-child a:hover img { scale: 1.045 }
+}
+:where(a,button)[class*="bg-[var(--color-fuchsia)]"],
+:where(a,button)[class*="bg-[var(--color-deep-blue)]"],
+:where(a,button)[class*="min-h-[4"], button[type=submit] {
+  border-radius: 2px;
+  transition-duration: var(--shift);
+  text-align: center;
+}
+button[type=submit], .btn-primary, .btn-outline, .btn-secondary { min-height: 44px }
+:where(button, a) > svg { flex-shrink: 0 }
+:where(button, a)[aria-pressed=true] { font-weight: 700 }
+:where(input,textarea,select):not([type=checkbox],[type=radio]) {
+  transition: box-shadow var(--shift), border-color var(--shift);
+  scroll-margin-block: 2rem;
+}
+:where(main,section,article,aside,form) :where(.grid,.flex) > :where(div,section,article,fieldset) { min-width: 0 }
+:where([role=dialog]) { overscroll-behavior: contain }
+[data-drawer=storefront] { z-index: 85 }
+[data-drawer=storefront] aside > .overflow-y-auto { min-height:0 }
+[data-drawer=storefront] aside .justify-between:has(button[aria-label^="Increase"]) { flex-wrap:wrap; gap:.4rem }
+@media (max-height: 520px) {
+  [data-drawer=storefront] aside { overflow-y:auto }
+  [data-drawer=storefront] aside > .overflow-y-auto { flex:none; overflow:visible }
+}
+@media (max-width: 1023px) {
+  body:has(main input:focus) [data-testid=mobile-bottom-nav] { visibility:hidden }
+}
+[data-drawer=storefront] aside { max-height: 100dvh; padding-bottom: var(--safe-bottom) }
+[data-drawer=storefront] button[aria-label] { min-width: 40px; min-height: 40px }
+:where(main) :is(h1,h2,h3) { text-wrap: balance }
+:where(main) :is(h1,h2).editorial-heading { letter-spacing: -.052em }
+:is(#lookbook-studio h2,#deals-pedestal-heading,#flip-window-heading) {
+  font-size: clamp(1.9rem,4.5vw,4.75rem);
+  line-height: .98;
+  letter-spacing: -.055em;
+}
+#lookbook-studio { padding-block: clamp(2.4rem,5vw,5rem) }
+#lookbook-studio > div > div:first-child { padding-bottom: 1.4rem; border-bottom: 1px solid var(--border-subtle) }
+#lookbook-studio > div > div:first-child button { min-height: 46px; padding-inline: 1.5rem }
+.winter-card article { border-radius: 2px }
+.winter-card article:nth-child(2) { overflow-y: auto; overscroll-behavior: contain }
+.winter-card article:first-child a img { transition: scale var(--reveal) var(--ease) }
+.winter-card article h3 { line-height: 1.08; letter-spacing: -.035em }
+.winter-card button { min-height: 44px }
+.winter-card article[aria-hidden=true] { pointer-events: none }
+.release-track { height: 2px; background: #ffffff38; margin-bottom: 2rem }
+.release-track > span { display: block; height: 100%; transform-origin: left; background: #678aff; transition: transform var(--reveal) var(--ease) }
+.release-inspector { animation: rise-in var(--panel) var(--ease) }
+.release-time { display: block; margin-top: .6rem; font: 600 clamp(1rem,2.1vw,1.5rem) var(--font-mono); font-variant-numeric: tabular-nums }
+[aria-labelledby=flip-window-heading] { background-image: none }
+[aria-labelledby=flip-window-heading] [role=tab] { min-width: 28px; height: 6px; position:relative }
+[aria-labelledby=flip-window-heading] [role=tab]::after { content:''; position:absolute; inset:-16px 0 }
+.release-time span { display:inline-block; animation:rise-in var(--shift) var(--ease) }
+[aria-label="Search VIDEYA catalog"] > div:last-child { max-height:95dvh; overflow:auto }
+[aria-label="Search VIDEYA catalog"] form > div { min-width:0 }
+@media (max-height:700px) and (min-width:1024px) {
+  #lookbook-studio [aria-label="Three.js Interactive Runway Stage"] > div:first-child { height:calc(100dvh - 110px) }
+}
+
+@media (max-width: 639px) {
+  input:not([type=checkbox],[type=radio]),select,textarea { font-size: max(16px,1rem) }
+  main { scroll-margin-bottom: calc(5rem + var(--safe-bottom)) }
+}
+
+
+.brand-load { display:flex; align-items:center; justify-content:center; gap:.8rem; font:600 .68rem var(--font-mono); letter-spacing:.14em; text-transform:uppercase; padding:.8rem; position:relative; overflow:hidden }
+.brand-load img { width:2rem; height:2rem; animation:rise-in var(--reveal) var(--ease) }
+.brand-load::after { content:''; position:absolute; left:0; bottom:0; height:2px; width:35%; background:var(--accent-blue); animation:sweep 1.45s ease-in-out infinite }
+.order-check { color:var(--accent-blue); flex:none; animation:rise-in var(--panel) var(--settle) }
+.order-check path { stroke-dasharray:32; animation:draw-check var(--reveal) var(--ease) both }
+.store-note { position:fixed; top:calc(5rem + env(safe-area-inset-top,0px)); left:50%; translate:-50%; z-index:95; width:max-content; max-width:90vw; padding:1rem 1.35rem; background:white; color:var(--ink-primary); box-shadow:var(--shadow-pedestal); display:flex; align-items:center; gap:1rem; pointer-events:none }
+[data-testid=lookbook-floating-bag] { min-width:0; flex:1 }
+.paper-bag { position:relative; width:58px; height:64px; flex:none; filter:drop-shadow(2px 4px 3px #0003) }
+.paper-bag > img { position:absolute; width:30px; height:30px; object-fit:contain; left:11px; top:25px }
+.paper-bag > span { position:absolute; right:-4px; top:4px; min-width:22px; padding:3px; background:var(--accent-blue); color:white; font:700 12px/16px var(--font-mono); border-radius:50%; outline:2px solid white }
+[data-caught=true] .paper-bag { animation:bag-catch var(--reveal) var(--settle) }
+[data-drop-active=true] .paper-bag { transform:scale(1.07) }
+[data-drag-product-id] img { -webkit-user-drag:none }
+[data-drag-product-id] [aria-pressed], [aria-label^="Select size for"] button { min-width:36px; min-height:36px }
+[data-drag-product-id] { scroll-margin-block:6rem }
+.look-sheet { max-height:90dvh; overscroll-behavior:contain }
+.look-sheet [data-testid=lookbook-floating-bag] button { min-height:72px }
+@media(max-width:639px) {
+  [data-drag-product-id] { padding:.6rem; gap:.55rem }
+  [data-drag-product-id] > div:first-child { width:3rem }
+  [data-drag-product-id] button { min-height:40px }
+  .look-sheet [data-testid=lookbook-floating-bag] button { padding:.35rem .65rem }
+  .look-sheet [data-testid=lookbook-floating-bag] button > span:last-child { display:none }
+}
+@media (prefers-reduced-motion:no-preference) {
+  main > form, form[aria-busy], [role=alert], [role=status], [data-testid=checkout-result-panel],
+  .checkout-flow > section, [role=listbox], dialog[open], [aria-modal=true] > :last-child:not(aside) {
+    animation:rise-in var(--shift) var(--ease);
+  }
+  .store-note[role=status] { animation:rise-in var(--shift) var(--ease),fade-out var(--shift) 3.6s forwards }
+  [data-testid=password-strength-meter] span { transition: color var(--shift), background-color var(--shift) }
+  .animate-pulse { animation-duration:1.65s }
+  .gallery-frame { animation:rise-in var(--panel) var(--ease) }
+  main details[open] > :not(summary) { animation:rise-in var(--shift) var(--ease) }
+  [data-drawer=storefront] [role=status] { display:inline-block; animation:rise-in var(--shift) var(--settle) }
+  [aria-pressed=true] > .lucide-heart { animation:heartPop var(--panel) var(--settle) }
+}
+@media (prefers-reduced-motion:reduce) {
+  .campaign [data-active=true] { transform:none }
+  .campaign-track::after { animation:none !important }
+  :where(button:enabled,a.inline-flex):active { scale:none }
+}

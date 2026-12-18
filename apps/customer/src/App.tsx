@@ -1,4 +1,5 @@
-import { Component, ErrorInfo, ReactNode, useEffect, useRef } from 'react';
+import { BrandLoad, Confirmations } from '@/components/common/Feedback';
+import { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useRef } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Footer } from '@/components/layout/Footer';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
@@ -6,17 +7,12 @@ import { Navbar } from '@/components/layout/Navbar';
 import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
 import { CustomerAuthProvider, useCustomerAuth } from '@/context/CustomerAuthContext';
 import { StorefrontProvider, useStorefront } from '@/context/StorefrontContext';
-import { syncGuestCartOnLogin } from '@/services/cartSyncService';
 import {
   CustomerSettingsPage,
   CustomerVipPlaceholderPage,
 } from '@/pages/account/AccountSubSectionPage';
-import { AccountReviewsPage } from '@/pages/account/AccountReviewsPage';
 import { CustomerAccountPage } from '@/pages/account/CustomerAccountPage';
-import { CustomerAddressesPage } from '@/pages/account/CustomerAddressesPage';
-import { CustomerOrderDetailPage } from '@/pages/account/CustomerOrderDetailPage';
 import { CustomerOrdersPage } from '@/pages/account/CustomerOrdersPage';
-import { CustomerReturnsPage } from '@/pages/account/CustomerReturnsPage';
 import { CustomerWishlistPage } from '@/pages/account/CustomerWishlistPage';
 import {
   addCustomerWishlistItem,
@@ -24,22 +20,26 @@ import {
   removeCustomerWishlistItem,
 } from '@/services/wishlistService';
 import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
-import { AuthPage } from '@/pages/AuthPage';
-import { CheckoutPage } from '@/pages/CheckoutPage';
 import { CollectionPage } from '@/pages/CollectionPage';
 import { HomePage } from '@/pages/HomePage';
 import { LookbookPage } from '@/pages/LookbookPage';
-import { PoliciesPage } from '@/pages/PoliciesPage';
-import { ProductDetailPage } from '@/pages/ProductDetailPage';
+
+const AuthPage = lazy(() => import('@/pages/AuthPage').then(m => ({ default: m.AuthPage })));
+const CheckoutPage = lazy(() => import('@/pages/CheckoutPage').then(m => ({ default: m.CheckoutPage })));
+const ProductDetailPage = lazy(() => import('@/pages/ProductDetailPage').then(m => ({ default: m.ProductDetailPage })));
+const PoliciesPage = lazy(() => import('@/pages/PoliciesPage').then(m => ({ default: m.PoliciesPage })));
+const CustomerOrderDetailPage = lazy(() => import('@/pages/account/CustomerOrderDetailPage').then(m => ({ default: m.CustomerOrderDetailPage })));
+const CustomerReturnsPage = lazy(() => import('@/pages/account/CustomerReturnsPage').then(m => ({ default: m.CustomerReturnsPage })));
+const AccountReviewsPage = lazy(() => import('@/pages/account/AccountReviewsPage').then(m => ({ default: m.AccountReviewsPage })));
+const CustomerAddressesPage = lazy(() => import('@/pages/account/CustomerAddressesPage').then(m => ({ default: m.CustomerAddressesPage })));
 
 function AuthSessionSyncBridge() {
   const { user, isAuthenticated, isDevPreview } = useCustomerAuth();
-  const { cart, wishlistIds, replaceCartItems, setWishlistFromServer } = useStorefront();
+  const { wishlistIds, setWishlistFromServer, refreshServerCart } = useStorefront();
   const syncedUserIdRef = useRef<string | null>(null);
   const wishlistMergedRef = useRef<boolean>(false);
   const prevWishlistRef = useRef<Set<string>>(new Set(wishlistIds));
-  const cartRef = useRef(cart);
-  cartRef.current = cart;
+  const lastCartFocusSyncRef = useRef<number>(0);
   const wishlistRef = useRef(wishlistIds);
   wishlistRef.current = wishlistIds;
 
@@ -56,11 +56,6 @@ function AuthSessionSyncBridge() {
     wishlistMergedRef.current = false;
 
     let active = true;
-    void syncGuestCartOnLogin(cartRef.current).then((res) => {
-      if (active && res.merged && res.items) {
-        replaceCartItems(res.items);
-      }
-    });
     if (V1_CUSTOMER_SCOPE.enableWishlistDbSync) {
       void mergeGuestWishlist(wishlistRef.current).then((res) => {
         if (!active) return;
@@ -79,7 +74,25 @@ function AuthSessionSyncBridge() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, isDevPreview, user?.id, replaceCartItems, setWishlistFromServer]);
+  }, [isAuthenticated, isDevPreview, user?.id, setWishlistFromServer]);
+
+  // Cross-session freshness on tab focus / visibility return (throttled)
+  useEffect(() => {
+    if (!isAuthenticated || isDevPreview || !user?.id || !refreshServerCart) return;
+    const syncOnReturn = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastCartFocusSyncRef.current < 4000) return;
+      lastCartFocusSyncRef.current = now;
+      void refreshServerCart();
+    };
+    window.addEventListener('focus', syncOnReturn);
+    document.addEventListener('visibilitychange', syncOnReturn);
+    return () => {
+      window.removeEventListener('focus', syncOnReturn);
+      document.removeEventListener('visibilitychange', syncOnReturn);
+    };
+  }, [isAuthenticated, isDevPreview, user?.id, refreshServerCart]);
 
   useEffect(() => {
     if (
@@ -119,7 +132,7 @@ function ScrollToTop() {
       const targetId = hash.replace(/^#/, '');
       const el = document.getElementById(targetId);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.scrollIntoView({ behavior: 'auto', block: 'start' });
         return;
       }
     }
@@ -211,7 +224,7 @@ function RequireCustomerAuth({ children }: { children: ReactNode }) {
   if (isCheckingSession && !isAuthenticated) {
     return (
       <main className="min-h-screen bg-[var(--color-ice-blue)] flex items-center justify-center p-6 font-mono text-xs uppercase tracking-[0.14em] text-[var(--color-deep-blue)]">
-        Verifying Client Session...
+        <BrandLoad label="Verifying client session" />
       </main>
     );
   }
@@ -228,11 +241,13 @@ export function App() {
     <BrowserRouter>
       <CustomerAuthProvider>
         <StorefrontProvider>
+          <Confirmations>
           <ScrollToTop />
           <div className="min-h-screen flex flex-col bg-ivory text-[var(--ink-primary)]">
             <Navbar />
             <div className="flex-1">
               <CustomerErrorBoundary>
+              <Suspense fallback={<main className="py-20"><BrandLoad label="Loading page" /></main>}>
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/men" element={<HomePage />} />
@@ -346,7 +361,8 @@ export function App() {
               <Route path="/products/:slug" element={<ProductDetailPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
               <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+              </Routes>
+              </Suspense>
               </CustomerErrorBoundary>
           </div>
             <Footer />
@@ -354,6 +370,7 @@ export function App() {
             <StorefrontDrawers />
             <AuthSessionSyncBridge />
           </div>
+          </Confirmations>
         </StorefrontProvider>
       </CustomerAuthProvider>
     </BrowserRouter>

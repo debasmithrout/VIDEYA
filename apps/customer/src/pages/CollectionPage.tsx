@@ -385,7 +385,7 @@ export function CollectionPage({
   ];
 
   return (
-    <main className="min-h-screen bg-[var(--color-ice-blue)] pb-24 lg:pb-16">
+    <main className="vd-collection min-h-screen bg-[var(--color-ice-blue)] pb-24 lg:pb-16">
       {/* Collection Header Banner */}
       <div className="bg-[var(--color-deep-blue)] text-white border-b border-white/15">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10">
@@ -518,7 +518,7 @@ export function CollectionPage({
 
           <div className="flex-1 min-w-0 space-y-8">
             {loading ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
+                <div role="status" aria-label="Loading collection" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
                 {Array.from({ length: 8 }).map((_, idx) => (
                   <div
                     key={idx}
