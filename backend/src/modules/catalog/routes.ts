@@ -27,6 +27,7 @@ const ProductColorOptionSchema = z.object({
 const ProductImageDtoSchema = z.object({
   id: z.string(),
   public_id: z.string(),
+  url: z.string().url().optional(),
   alt: z.string(),
   is_primary: z.boolean(),
   tone: z.enum(['navy', 'obsidian', 'ivory', 'slate']).optional(),

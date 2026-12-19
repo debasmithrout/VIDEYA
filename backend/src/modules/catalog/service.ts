@@ -43,6 +43,52 @@ export function resolveVariantEffectivePriceInr(
   return variant.priceOverrideInr ?? product.priceInr;
 }
 
+/**
+ * Validates and normalizes a persisted public product image URL.
+ * Returns `undefined` for missing, legacy-empty, non-HTTPS, credential-bearing,
+ * private/loopback, or private/authenticated delivery URLs so unsafe values
+ * are never leaked in public catalog responses.
+ */
+export function sanitizePublicMediaUrl(rawUrl: string | null | undefined): string | undefined {
+  if (typeof rawUrl !== 'string') return undefined;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2048) return undefined;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+
+  if (parsed.protocol !== 'https:') return undefined;
+  if (parsed.username || parsed.password) return undefined;
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    host === 'localhost' ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(host)
+  ) {
+    return undefined;
+  }
+
+  const lowerPath = parsed.pathname.toLowerCase();
+  if (lowerPath.includes('/private/') || lowerPath.includes('/authenticated/')) {
+    return undefined;
+  }
+
+  return parsed.toString();
+}
+
 export function toProductVariantDto(
   variant: CatalogVariantRecord,
   basePriceInr: number
@@ -100,15 +146,19 @@ export function toProductDto(record: CatalogProductRecord): ProductDto {
     is_new_drop: record.isNewDrop,
     is_featured_deal: record.isFeaturedDeal,
     created_at: record.createdAt,
-    images: record.images.map((img) => ({
-      id: img.id,
-      public_id: img.public_id,
-      alt: img.alt,
-      is_primary: img.is_primary,
-      ...(img.tone ? { tone: img.tone } : {}),
-      ...(img.silhouette ? { silhouette: img.silhouette } : {}),
-      ...(img.variant ? { variant: img.variant } : {}),
-    })),
+    images: record.images.map((img) => {
+      const safeUrl = sanitizePublicMediaUrl(img.url);
+      return {
+        id: img.id,
+        public_id: img.public_id,
+        ...(safeUrl ? { url: safeUrl } : {}),
+        alt: img.alt,
+        is_primary: img.is_primary,
+        ...(img.tone ? { tone: img.tone } : {}),
+        ...(img.silhouette ? { silhouette: img.silhouette } : {}),
+        ...(img.variant ? { variant: img.variant } : {}),
+      };
+    }),
     variants: variantDtos,
     available_sizes: availableSizes,
     available_colors: Array.from(colorMap.values()),
