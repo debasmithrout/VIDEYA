@@ -1,4 +1,4 @@
-import { paiseToRoundedInr } from '../gst/service.js';
+import { paiseToRoundedInr, projectPaiseGstToInr } from '../gst/service.js';
 import type { OrderInvoiceSummaryDto, OrderRecord } from './types.js';
 
 export interface GstInvoicePdfOptions {
@@ -150,6 +150,19 @@ export function buildOrderInvoiceDtoForDocument(
   const invoiceNumber = record.invoiceNumber ?? `PROV-${record.orderNumber}`;
   const issuedAt = record.invoiceIssuedAt ?? record.createdAt;
 
+  const totalBillingTaxPaise =
+    record.billing.cgstPaise + record.billing.sgstPaise + record.billing.igstPaise;
+  const projectedBillingGst = projectPaiseGstToInr({
+    taxMode: record.billing.taxMode,
+    taxInclusive: record.billing.taxInclusive,
+    taxableAmountPaise: record.billing.taxableAmountPaise,
+    cgstPaise: record.billing.cgstPaise,
+    sgstPaise: record.billing.sgstPaise,
+    igstPaise: record.billing.igstPaise,
+    totalTaxPaise: totalBillingTaxPaise,
+    totalWithTaxPaise: record.billing.taxableAmountPaise + totalBillingTaxPaise,
+  });
+
   return {
     provisional,
     invoice: {
@@ -171,29 +184,41 @@ export function buildOrderInvoiceDtoForDocument(
         deliveryFeeInr: paiseToRoundedInr(record.billing.deliveryFeePaise),
         packagingFeeInr: paiseToRoundedInr(record.billing.packagingFeePaise),
         otherFeeInr: paiseToRoundedInr(record.billing.otherFeePaise),
-        taxableAmountInr: paiseToRoundedInr(record.billing.taxableAmountPaise),
-        cgstInr: paiseToRoundedInr(record.billing.cgstPaise),
-        sgstInr: paiseToRoundedInr(record.billing.sgstPaise),
-        igstInr: paiseToRoundedInr(record.billing.igstPaise),
+        taxableAmountInr: projectedBillingGst.taxableAmountInr,
+        cgstInr: projectedBillingGst.cgstInr,
+        sgstInr: projectedBillingGst.sgstInr,
+        igstInr: projectedBillingGst.igstInr,
         taxInclusive: record.billing.taxInclusive,
         finalPayableInr: record.billing.finalPayableInr,
         invoiceNumber,
         invoiceAvailable: record.invoiceAvailable,
       },
-      lines: record.items.map((item) => ({
-        title: item.title,
-        sku: item.sku,
-        hsnCode: item.hsnCode,
-        size: item.size,
-        quantity: item.quantity,
-        unitSellingInr: paiseToRoundedInr(item.unitSellingPaise),
-        gstRatePercent: item.gstRatePercent,
-        taxableAmountInr: paiseToRoundedInr(item.taxableAmountPaise),
-        cgstInr: paiseToRoundedInr(item.cgstPaise),
-        sgstInr: paiseToRoundedInr(item.sgstPaise),
-        igstInr: paiseToRoundedInr(item.igstPaise),
-        lineTotalInr: paiseToRoundedInr(item.lineTotalWithTaxPaise),
-      })),
+      lines: record.items.map((item) => {
+        const projectedItemGst = projectPaiseGstToInr({
+          taxMode: record.billing.taxMode,
+          taxInclusive: record.billing.taxInclusive,
+          taxableAmountPaise: item.taxableAmountPaise,
+          cgstPaise: item.cgstPaise,
+          sgstPaise: item.sgstPaise,
+          igstPaise: item.igstPaise,
+          totalTaxPaise: item.totalTaxPaise,
+          totalWithTaxPaise: item.lineTotalWithTaxPaise,
+        });
+        return {
+          title: item.title,
+          sku: item.sku,
+          hsnCode: item.hsnCode,
+          size: item.size,
+          quantity: item.quantity,
+          unitSellingInr: paiseToRoundedInr(item.unitSellingPaise),
+          gstRatePercent: item.gstRatePercent,
+          taxableAmountInr: projectedItemGst.taxableAmountInr,
+          cgstInr: projectedItemGst.cgstInr,
+          sgstInr: projectedItemGst.sgstInr,
+          igstInr: projectedItemGst.igstInr,
+          lineTotalInr: projectedItemGst.totalWithTaxInr,
+        };
+      }),
     },
   };
 }

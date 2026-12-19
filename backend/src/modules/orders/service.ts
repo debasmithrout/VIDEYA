@@ -4,7 +4,7 @@ import {
   NotFoundError,
   ServiceUnavailableError,
 } from '../../utils/errors.js';
-import { paiseToRoundedInr } from '../gst/service.js';
+import { paiseToRoundedInr, projectPaiseGstToInr } from '../gst/service.js';
 import type { ReviewsRepositoryPort } from '../reviews/ports.js';
 import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { OrderRepositoryPort } from './ports.js';
@@ -64,6 +64,19 @@ export function toCustomerOrderDto(
   reviewIdByOrderItemId: Record<string, string> = {}
 ): CustomerOrderDto {
   const customerOrderStatus = mapInternalToCustomerOrderStatus(record.orderStatus);
+  const goodsTaxTotalPaise =
+    record.billing.cgstPaise + record.billing.sgstPaise + record.billing.igstPaise;
+  const projectedBillingGst = projectPaiseGstToInr({
+    taxMode: record.billing.taxMode,
+    taxInclusive: record.billing.taxInclusive,
+    taxableAmountPaise: record.billing.taxableAmountPaise,
+    cgstPaise: record.billing.cgstPaise,
+    sgstPaise: record.billing.sgstPaise,
+    igstPaise: record.billing.igstPaise,
+    totalTaxPaise: goodsTaxTotalPaise,
+    totalWithTaxPaise: record.billing.taxableAmountPaise + goodsTaxTotalPaise,
+  });
+
   return {
     id: record.id,
     orderNumber: record.orderNumber,
@@ -88,10 +101,10 @@ export function toCustomerOrderDto(
       deliveryFeeInr: paiseToRoundedInr(record.billing.deliveryFeePaise),
       packagingFeeInr: paiseToRoundedInr(record.billing.packagingFeePaise),
       otherFeeInr: paiseToRoundedInr(record.billing.otherFeePaise),
-      taxableAmountInr: paiseToRoundedInr(record.billing.taxableAmountPaise),
-      cgstInr: paiseToRoundedInr(record.billing.cgstPaise),
-      sgstInr: paiseToRoundedInr(record.billing.sgstPaise),
-      igstInr: paiseToRoundedInr(record.billing.igstPaise),
+      taxableAmountInr: projectedBillingGst.taxableAmountInr,
+      cgstInr: projectedBillingGst.cgstInr,
+      sgstInr: projectedBillingGst.sgstInr,
+      igstInr: projectedBillingGst.igstInr,
       taxInclusive: record.billing.taxInclusive,
       finalPayableInr: record.billing.finalPayableInr,
       invoiceNumber: record.invoiceNumber,

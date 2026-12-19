@@ -21,6 +21,97 @@ export function inrToPaise(inr: number): number {
   return Math.round(inr * 100);
 }
 
+export interface PaiseToInrGstInput {
+  taxMode: GstTaxMode;
+  taxInclusive: boolean;
+  taxableAmountPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+  totalTaxPaise?: number;
+  totalWithTaxPaise: number;
+}
+
+export interface ProjectedInrGstBreakdown {
+  taxableAmountInr: number;
+  cgstInr: number;
+  sgstInr: number;
+  igstInr: number;
+  totalTaxInr: number;
+  totalWithTaxInr: number;
+  roundingAdjustmentInr: number;
+}
+
+/**
+ * Projects exact paise-level GST figures into integer-INR summary fields while strictly
+ * preserving `taxableAmountInr + cgstInr + sgstInr + igstInr === totalWithTaxInr` (and symmetric
+ * `cgstInr === sgstInr` in tax-inclusive intra-state mode) with zero rounding discrepancy.
+ */
+export function projectPaiseGstToInr(input: PaiseToInrGstInput): ProjectedInrGstBreakdown {
+  const totalWithTaxInr = paiseToRoundedInr(input.totalWithTaxPaise);
+  const aggregateTaxPaise =
+    input.totalTaxPaise ?? input.cgstPaise + input.sgstPaise + input.igstPaise;
+
+  if (input.taxMode === 'inter_state_igst') {
+    if (input.taxInclusive) {
+      const igstInr = paiseToRoundedInr(aggregateTaxPaise);
+      const taxableAmountInr = totalWithTaxInr - igstInr;
+      return {
+        taxableAmountInr,
+        cgstInr: 0,
+        sgstInr: 0,
+        igstInr,
+        totalTaxInr: igstInr,
+        totalWithTaxInr,
+        roundingAdjustmentInr: 0,
+      };
+    }
+
+    const taxableAmountInr = paiseToRoundedInr(input.taxableAmountPaise);
+    const igstInr = totalWithTaxInr - taxableAmountInr;
+    return {
+      taxableAmountInr,
+      cgstInr: 0,
+      sgstInr: 0,
+      igstInr,
+      totalTaxInr: igstInr,
+      totalWithTaxInr,
+      roundingAdjustmentInr: 0,
+    };
+  }
+
+  if (input.taxInclusive) {
+    const halfTaxInr = paiseToRoundedInr(aggregateTaxPaise / 2);
+    const cgstInr = halfTaxInr;
+    const sgstInr = halfTaxInr;
+    const totalTaxInr = cgstInr + sgstInr;
+    const taxableAmountInr = totalWithTaxInr - totalTaxInr;
+    return {
+      taxableAmountInr,
+      cgstInr,
+      sgstInr,
+      igstInr: 0,
+      totalTaxInr,
+      totalWithTaxInr,
+      roundingAdjustmentInr: totalWithTaxInr - (taxableAmountInr + cgstInr + sgstInr),
+    };
+  }
+
+  const taxableAmountInr = paiseToRoundedInr(input.taxableAmountPaise);
+  const totalTaxInr = totalWithTaxInr - taxableAmountInr;
+  const cgstInr = Math.ceil(totalTaxInr / 2);
+  const sgstInr = totalTaxInr - cgstInr;
+  return {
+    taxableAmountInr,
+    cgstInr,
+    sgstInr,
+    igstInr: 0,
+    totalTaxInr,
+    totalWithTaxInr,
+    roundingAdjustmentInr: 0,
+  };
+}
+
 /**
  * Validates that authoritative seller tax configuration is complete without ever inventing
  * GSTINs, seller state, or tax-inclusive/exclusive defaults.
@@ -162,6 +253,17 @@ export class GstCalculationService {
       totalTaxPaise += lineTaxPaise;
       totalWithTaxPaise += lineWithTaxPaise;
 
+      const projectedLine = projectPaiseGstToInr({
+        taxMode,
+        taxInclusive,
+        taxableAmountPaise: lineTaxablePaise,
+        cgstPaise: lineCgstPaise,
+        sgstPaise: lineSgstPaise,
+        igstPaise: lineIgstPaise,
+        totalTaxPaise: lineTaxPaise,
+        totalWithTaxPaise: lineWithTaxPaise,
+      });
+
       calculatedLines.push({
         lineId: line.lineId,
         productId: line.productId,
@@ -174,23 +276,25 @@ export class GstCalculationService {
         igstPaise: lineIgstPaise,
         totalTaxPaise: lineTaxPaise,
         lineTotalWithTaxPaise: lineWithTaxPaise,
-        taxableAmountInr: paiseToRoundedInr(lineTaxablePaise),
-        cgstInr: paiseToRoundedInr(lineCgstPaise),
-        sgstInr: paiseToRoundedInr(lineSgstPaise),
-        igstInr: paiseToRoundedInr(lineIgstPaise),
-        totalTaxInr: paiseToRoundedInr(lineTaxPaise),
-        lineTotalWithTaxInr: paiseToRoundedInr(lineWithTaxPaise),
+        taxableAmountInr: projectedLine.taxableAmountInr,
+        cgstInr: projectedLine.cgstInr,
+        sgstInr: projectedLine.sgstInr,
+        igstInr: projectedLine.igstInr,
+        totalTaxInr: projectedLine.totalTaxInr,
+        lineTotalWithTaxInr: projectedLine.totalWithTaxInr,
       });
     }
 
-    const roundedTaxableInr = paiseToRoundedInr(taxableAmountPaise);
-    const roundedCgstInr = paiseToRoundedInr(cgstPaise);
-    const roundedSgstInr = paiseToRoundedInr(sgstPaise);
-    const roundedIgstInr = paiseToRoundedInr(igstPaise);
-    const roundedTotalTaxInr = paiseToRoundedInr(totalTaxPaise);
-    const roundedWithTaxInr = paiseToRoundedInr(totalWithTaxPaise);
-    const roundingAdjustmentInr =
-      roundedWithTaxInr - (roundedTaxableInr + roundedCgstInr + roundedSgstInr + roundedIgstInr);
+    const projectedOrder = projectPaiseGstToInr({
+      taxMode,
+      taxInclusive,
+      taxableAmountPaise,
+      cgstPaise,
+      sgstPaise,
+      igstPaise,
+      totalTaxPaise,
+      totalWithTaxPaise,
+    });
 
     return {
       taxMode,
@@ -204,12 +308,12 @@ export class GstCalculationService {
       igstPaise,
       totalTaxPaise,
       totalWithTaxPaise,
-      taxableAmountInr: roundedTaxableInr,
-      cgstInr: roundedCgstInr,
-      sgstInr: roundedSgstInr,
-      igstInr: roundedIgstInr,
-      totalTaxInr: roundedTotalTaxInr,
-      roundingAdjustmentInr,
+      taxableAmountInr: projectedOrder.taxableAmountInr,
+      cgstInr: projectedOrder.cgstInr,
+      sgstInr: projectedOrder.sgstInr,
+      igstInr: projectedOrder.igstInr,
+      totalTaxInr: projectedOrder.totalTaxInr,
+      roundingAdjustmentInr: projectedOrder.roundingAdjustmentInr,
       lines: calculatedLines,
     };
   }
