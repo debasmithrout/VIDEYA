@@ -46,7 +46,11 @@ export async function adminInventoryRoutes(
         .parse(request.query);
 
       const result = await service.listInventory(query);
-      return sendSuccess(reply, { items: result.items }, 200, {
+      const items = result.items.map((item) => ({
+        ...item,
+        id: item.id ?? item.variantId,
+      }));
+      return sendSuccess(reply, { items }, 200, {
         page: query.page,
         limit: query.limit,
         total: result.total,
@@ -75,7 +79,13 @@ export async function adminInventoryRoutes(
         }
       );
 
-      return sendSuccess(reply, result);
+      return sendSuccess(reply, {
+        ...result,
+        variant: {
+          ...result.variant,
+          id: result.variant.id ?? result.variant.variantId,
+        },
+      });
     }
   );
 

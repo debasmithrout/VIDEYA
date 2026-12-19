@@ -10,6 +10,8 @@ export type StockMovementType =
   | 'DAMAGE_WRITEOFF';
 
 export interface InventoryVariantSummaryDto {
+  /** Backward-compatible alias for `variantId`. Canonical key is `variantId`. */
+  id?: string;
   variantId: string;
   productId: string;
   productName: string;
