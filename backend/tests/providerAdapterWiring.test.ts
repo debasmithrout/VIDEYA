@@ -88,6 +88,9 @@ describe('Runtime Provider Adapter Loader & Integrations Bridges', () => {
     const env = parseEnv({
       NODE_ENV: 'test',
       SHIPROCKET_EMAIL: 'logistics@videya.shop',
+      SHIPROCKET_QUOTES_ENABLED: 'true',
+      SHIPROCKET_SHIPMENTS_ENABLED: 'true',
+      COD_ENABLED: 'true',
       SHIPROCKET_PASSWORD: 'sr-password',
       SHIPROCKET_WEBHOOK_TOKEN: 'sr-hook-tok',
       SHIPROCKET_WEBHOOK_SECRET: 'sr-hook-sec',

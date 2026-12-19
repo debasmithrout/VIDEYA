@@ -80,6 +80,9 @@ const rawEnvSchema = z
     SHIPROCKET_CHANNEL_ID: optionalNonEmptyString,
     SHIPROCKET_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).optional(),
     SHIPROCKET_TOKEN_TTL_MS: z.coerce.number().int().min(60_000).max(1_296_000_000).optional(),
+    SHIPROCKET_QUOTES_ENABLED: booleanFlagSchema,
+    SHIPROCKET_SHIPMENTS_ENABLED: booleanFlagSchema,
+    COD_ENABLED: booleanFlagSchema,
     CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
     CLOUDINARY_API_KEY: optionalNonEmptyString,
     CLOUDINARY_API_SECRET: optionalNonEmptyString,
@@ -377,6 +380,9 @@ export interface AppEnv {
     timeoutMs?: number;
     tokenTtlMs?: number;
     configured: boolean;
+    quotesEnabled: boolean;
+    shipmentsEnabled: boolean;
+    codEnabled: boolean;
   };
   cloudinary: {
     cloudName?: string;
@@ -588,6 +594,9 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
       timeoutMs: v.SHIPROCKET_TIMEOUT_MS,
       tokenTtlMs: v.SHIPROCKET_TOKEN_TTL_MS,
       configured: shiprocketConfigured,
+      quotesEnabled: shiprocketConfigured && v.SHIPROCKET_QUOTES_ENABLED,
+      shipmentsEnabled: shiprocketConfigured && v.SHIPROCKET_SHIPMENTS_ENABLED,
+      codEnabled: shiprocketConfigured && v.COD_ENABLED,
     },
     cloudinary: {
       cloudName: cloudinaryCloudName,

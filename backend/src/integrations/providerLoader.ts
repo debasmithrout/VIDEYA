@@ -236,24 +236,60 @@ async function tryImportIntegrationPackage<T>(
   }
 }
 
-function bridgeShippingAdapter(adapter: ShippingProviderPort): ShippingProviderPort {
+function bridgeShippingAdapter(adapter: ShippingProviderPort, env: AppEnv): ShippingProviderPort {
+  const quotesEnabled = () => adapter.isConfigured() && env.shiprocket.quotesEnabled;
+  const shipmentsEnabled = () => adapter.isConfigured() && env.shiprocket.shipmentsEnabled;
+  const codEnabled = () => adapter.isConfigured() && env.shiprocket.codEnabled;
+
   return {
-    isConfigured: () => adapter.isConfigured(),
-    calculateShippingQuote: (input) =>
-      wrapIntegrationAsync(() => adapter.calculateShippingQuote(input)),
-    checkCodServiceability: (destinationPinCode, payablePaise) =>
-      wrapIntegrationAsync(() =>
+    isConfigured: () => quotesEnabled() || shipmentsEnabled() || codEnabled(),
+    isQuotesEnabled: quotesEnabled,
+    isShipmentsEnabled: shipmentsEnabled,
+    isCodEnabled: codEnabled,
+    calculateShippingQuote: async (input) => {
+      if (!quotesEnabled()) {
+        throw new ServiceUnavailableError(
+          'Shiprocket shipping quotes are disabled (SHIPROCKET_QUOTES_ENABLED=false).',
+          'SHIPPING_QUOTES_DISABLED'
+        );
+      }
+      return wrapIntegrationAsync(() => adapter.calculateShippingQuote(input));
+    },
+    checkCodServiceability: async (destinationPinCode, payablePaise) => {
+      if (!codEnabled()) {
+        return {
+          eligible: false,
+          reason: 'Cash on Delivery (COD) is currently disabled (COD_ENABLED=false).',
+        };
+      }
+      return wrapIntegrationAsync(() =>
         adapter.checkCodServiceability(destinationPinCode, payablePaise)
-      ),
+      );
+    },
     ...(adapter.createShipment
       ? {
-          createShipment: (input) => wrapIntegrationAsync(() => adapter.createShipment!(input)),
+          createShipment: async (input) => {
+            if (!shipmentsEnabled()) {
+              throw new ServiceUnavailableError(
+                'Shiprocket shipment creation is disabled (SHIPROCKET_SHIPMENTS_ENABLED=false).',
+                'SHIPPING_SHIPMENTS_DISABLED'
+              );
+            }
+            return wrapIntegrationAsync(() => adapter.createShipment!(input));
+          },
         }
       : {}),
     ...(adapter.createReversePickup
       ? {
-          createReversePickup: (input) =>
-            wrapIntegrationAsync(() => adapter.createReversePickup!(input)),
+          createReversePickup: async (input) => {
+            if (!shipmentsEnabled()) {
+              throw new ServiceUnavailableError(
+                'Shiprocket reverse pickup scheduling is disabled (SHIPROCKET_SHIPMENTS_ENABLED=false).',
+                'SHIPPING_SHIPMENTS_DISABLED'
+              );
+            }
+            return wrapIntegrationAsync(() => adapter.createReversePickup!(input));
+          },
         }
       : {}),
     ...(adapter.verifyWebhookSignature
@@ -354,7 +390,7 @@ export async function loadShiprocketShippingProvider(
   const rawAdapter = mod.createShiprocketAdapterFromEnv(buildIntegrationEnvMap(env), {
     logger: options.logger,
   });
-  return bridgeShippingAdapter(rawAdapter);
+  return bridgeShippingAdapter(rawAdapter, env);
 }
 
 export async function loadNotificationDispatcher(

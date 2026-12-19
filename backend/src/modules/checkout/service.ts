@@ -472,7 +472,10 @@ export class CheckoutService {
     let estimatedDispatchText = 'Awaiting shipping provider configuration';
     let shippingBanner: string | null = null;
 
-    if (this.deps.shippingProvider.isConfigured()) {
+    const quotesEnabled = this.deps.shippingProvider.isQuotesEnabled
+      ? this.deps.shippingProvider.isQuotesEnabled()
+      : this.deps.shippingProvider.isConfigured();
+    if (quotesEnabled) {
       const taxMetaMap = this.deps.taxRepo.isConfigured()
         ? await this.deps.taxRepo
             .getTaxRulesForProducts(resolved.map((r) => r.product.id))
@@ -602,7 +605,10 @@ export class CheckoutService {
   public getPaymentMethods(): PaymentMethodConfigDto[] {
     const cashfreeEnabled =
       this.deps.paymentProvider.isConfigured() && this.deps.paymentRepo.isConfigured();
-    const codEnabled = this.deps.shippingProvider.isConfigured();
+    const codEnabled =
+      this.deps.shippingProvider.isCodEnabled !== undefined
+        ? this.deps.shippingProvider.isCodEnabled()
+        : this.deps.shippingProvider.isConfigured();
 
     return [
       {
@@ -813,6 +819,16 @@ export class CheckoutService {
       const finalPayableInr = paiseToRoundedInr(finalPayablePaise);
 
       if (params.input.paymentMethod === 'cod') {
+        const codAllowed =
+          this.deps.shippingProvider.isCodEnabled !== undefined
+            ? this.deps.shippingProvider.isCodEnabled()
+            : this.deps.shippingProvider.isConfigured();
+        if (!codAllowed) {
+          throw new ServiceUnavailableError(
+            'Cash on Delivery (COD) is currently disabled (COD_ENABLED=false).',
+            'COD_DISABLED'
+          );
+        }
         const codCheck = await this.deps.shippingProvider.checkCodServiceability(
           address.pinCode,
           finalPayablePaise

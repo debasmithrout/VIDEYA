@@ -607,10 +607,18 @@ export class ReturnsService {
       throw new NotFoundError(`Original order "${ret.orderId}" not found.`);
     }
 
-    if (!this.shippingProvider.isConfigured() || !this.shippingProvider.createReversePickup) {
+    const reversePickupAllowed =
+      this.shippingProvider.isShipmentsEnabled !== undefined
+        ? this.shippingProvider.isShipmentsEnabled()
+        : this.shippingProvider.isConfigured();
+    if (!reversePickupAllowed || !this.shippingProvider.createReversePickup) {
       throw new ServiceUnavailableError(
-        'Shipping & Shiprocket reverse-pickup integration (integrations/shiprocket) is not configured yet.',
-        'SHIPPING_CONFIGURATION_UNAVAILABLE'
+        this.shippingProvider.isConfigured()
+          ? 'Shiprocket reverse pickup scheduling is disabled (SHIPROCKET_SHIPMENTS_ENABLED=false).'
+          : 'Shipping & Shiprocket reverse-pickup integration (integrations/shiprocket) is not configured yet.',
+        this.shippingProvider.isConfigured()
+          ? 'SHIPPING_SHIPMENTS_DISABLED'
+          : 'SHIPPING_CONFIGURATION_UNAVAILABLE'
       );
     }
 

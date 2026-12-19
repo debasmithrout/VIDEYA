@@ -14,6 +14,9 @@ import type {
  */
 export interface ShippingProviderPort {
   isConfigured(): boolean;
+  isQuotesEnabled?(): boolean;
+  isShipmentsEnabled?(): boolean;
+  isCodEnabled?(): boolean;
   calculateShippingQuote(input: ShippingQuoteInput): Promise<ShippingQuoteResult>;
   checkCodServiceability(
     destinationPinCode: string,

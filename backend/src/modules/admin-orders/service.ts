@@ -587,10 +587,18 @@ export class AdminOrdersService {
       );
     }
 
-    if (!this.shippingProvider.isConfigured() || !this.shippingProvider.createShipment) {
+    const shipmentsAllowed =
+      this.shippingProvider.isShipmentsEnabled !== undefined
+        ? this.shippingProvider.isShipmentsEnabled()
+        : this.shippingProvider.isConfigured();
+    if (!shipmentsAllowed || !this.shippingProvider.createShipment) {
       throw new ServiceUnavailableError(
-        'Shipping & Shiprocket integration (integrations/shiprocket) is not configured yet.',
-        'SHIPPING_CONFIGURATION_UNAVAILABLE'
+        this.shippingProvider.isConfigured()
+          ? 'Shiprocket shipment creation is disabled (SHIPROCKET_SHIPMENTS_ENABLED=false).'
+          : 'Shipping & Shiprocket integration (integrations/shiprocket) is not configured yet.',
+        this.shippingProvider.isConfigured()
+          ? 'SHIPPING_SHIPMENTS_DISABLED'
+          : 'SHIPPING_CONFIGURATION_UNAVAILABLE'
       );
     }
 
