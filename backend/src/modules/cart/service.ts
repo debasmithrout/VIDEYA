@@ -7,6 +7,7 @@ import {
 } from '../../utils/errors.js';
 import type { CatalogRepositoryPort } from '../catalog/ports.js';
 import type { CatalogProductRecord, CatalogVariantRecord } from '../catalog/types.js';
+import { CART_IDEMPOTENCY_TTL_SECONDS, computeCartAddFingerprint } from './idempotency.js';
 import type { CartRepositoryPort } from './ports.js';
 import {
   type CartItemAvailability,
@@ -281,6 +282,15 @@ export class CartService {
   }
 
   public async addItem(customerId: string, input: AddCartItemInput): Promise<CartSummaryDto> {
+    const result = await this.addItemWithMeta(customerId, input);
+    return result.cart;
+  }
+
+  public async addItemWithMeta(
+    customerId: string,
+    input: AddCartItemInput,
+    idempotencyKey?: string
+  ): Promise<{ cart: CartSummaryDto; replayed: boolean }> {
     this.assertConfigured();
 
     const product = await this.catalogRepo.findProductByIdRaw(input.productId);
@@ -294,6 +304,43 @@ export class CartService {
         'Selected product variant is currently inactive.',
         'VARIANT_UNAVAILABLE'
       );
+    }
+
+    if (idempotencyKey) {
+      if (!this.cartRepo.addItemIdempotent) {
+        throw new ServiceUnavailableError(
+          'Durable cart mutation idempotency store is not yet integrated.',
+          'CART_IDEMPOTENCY_UNAVAILABLE'
+        );
+      }
+
+      const requestHash = computeCartAddFingerprint(customerId, input, product.id, variant.id);
+      const outcome = await this.cartRepo.addItemIdempotent({
+        customerId,
+        productId: product.id,
+        variantId: variant.id,
+        quantity: input.quantity,
+        maxQuantity: Math.min(MAX_CART_LINE_QUANTITY, Math.max(0, variant.stockQty)),
+        idempotencyKey,
+        requestHash,
+        ttlSeconds: CART_IDEMPOTENCY_TTL_SECONDS,
+      });
+
+      if (outcome.status === 'conflict') {
+        throw new ConflictError(
+          'Idempotency-Key was already used with a different cart mutation payload.',
+          'IDEMPOTENCY_KEY_REUSE_CONFLICT'
+        );
+      }
+      if (outcome.status === 'in_progress') {
+        throw new ConflictError(
+          'A cart mutation with this Idempotency-Key is currently in progress.',
+          'IDEMPOTENCY_REQUEST_IN_PROGRESS'
+        );
+      }
+
+      const cart = await this.getCart(customerId);
+      return { cart, replayed: outcome.replayed };
     }
 
     const existing = await this.cartRepo.findItemByCustomerProductVariant(
@@ -324,7 +371,7 @@ export class CartService {
       await this.cartRepo.insertItem(customerId, product.id, variant.id, targetQty);
     }
 
-    return this.getCart(customerId);
+    return { cart: await this.getCart(customerId), replayed: false };
   }
 
   public async updateItemQuantity(

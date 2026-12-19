@@ -1,6 +1,23 @@
 import { ServiceUnavailableError } from '../../utils/errors.js';
 import type { CartItemRecord } from './types.js';
 
+export interface AddCartItemIdempotentParams {
+  customerId: string;
+  productId: string;
+  variantId: string;
+  quantity: number;
+  maxQuantity: number;
+  idempotencyKey: string;
+  requestHash: string;
+  ttlSeconds: number;
+}
+
+export type AddCartItemIdempotentResult =
+  | { status: 'applied'; item: CartItemRecord; replayed: false }
+  | { status: 'replayed'; item: CartItemRecord; replayed: true }
+  | { status: 'conflict' }
+  | { status: 'in_progress' };
+
 export interface CartRepositoryPort {
   isConfigured(): boolean;
   listItemsByCustomerId(customerId: string): Promise<CartItemRecord[]>;
@@ -16,6 +33,7 @@ export interface CartRepositoryPort {
     variantId: string,
     quantity: number
   ): Promise<CartItemRecord>;
+  addItemIdempotent?(params: AddCartItemIdempotentParams): Promise<AddCartItemIdempotentResult>;
   updateItemQuantity(
     itemId: string,
     customerId: string,

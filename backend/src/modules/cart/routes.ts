@@ -10,6 +10,7 @@ import {
 import type { CatalogRepositoryPort } from '../catalog/ports.js';
 import { ALLOWED_SIZES } from '../catalog/validators.js';
 import type { CartRepositoryPort } from './ports.js';
+import { normalizeCartIdempotencyKey } from './idempotency.js';
 import { CartService } from './service.js';
 import {
   AddCartItemBodySchema,
@@ -107,6 +108,7 @@ export async function cartRoutes(
         summary: 'Add a validated published product variant to the authenticated customer cart',
         body: AddCartItemBodySchema,
         response: {
+          200: createSuccessEnvelopeSchema(CartSummaryDtoSchema),
           201: createSuccessEnvelopeSchema(CartSummaryDtoSchema),
           400: ErrorEnvelopeSchema,
           401: ErrorEnvelopeSchema,
@@ -120,7 +122,16 @@ export async function cartRoutes(
       },
     },
     async (request, reply) => {
-      const cart = await service.addItem(request.customerAuth!.customer.id, request.body);
+      const idempotencyKey = normalizeCartIdempotencyKey(request.headers['idempotency-key']);
+      const { cart, replayed } = await service.addItemWithMeta(
+        request.customerAuth!.customer.id,
+        request.body,
+        idempotencyKey
+      );
+      if (replayed) {
+        reply.header('X-Idempotency-Replayed', 'true');
+        return reply.code(200).send(buildSuccessEnvelope(cart));
+      }
       return reply.code(201).send(buildSuccessEnvelope(cart));
     }
   );
