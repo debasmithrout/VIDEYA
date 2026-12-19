@@ -47,6 +47,8 @@ describe('Security foundation: CORS, Helmet headers, and Rate Limiting', () => {
       expect(getRes.statusCode).toBe(200);
       expect(getRes.headers['access-control-allow-origin']).toBe(origin);
       expect(getRes.headers['access-control-allow-credentials']).toBe('true');
+      expect(getRes.headers['access-control-expose-headers']).toContain('X-Request-Id');
+      expect(getRes.headers['access-control-expose-headers']).toContain('Retry-After');
       expect(getRes.headers['x-content-type-options']).toBe('nosniff');
     }
   });
