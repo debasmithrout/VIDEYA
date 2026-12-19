@@ -47,8 +47,49 @@ $DependentContainers = @(
   "supabase_auth_$ProjectId",
   "supabase_rest_$ProjectId",
   "supabase_storage_$ProjectId",
+  "supabase_realtime_$ProjectId",
   "supabase_pg_meta_$ProjectId"
 )
+
+function Wait-PostgresReady {
+  param(
+    [string]$ContainerName,
+    [int]$TimeoutSeconds = 30
+  )
+
+  for ($i = 0; $i -lt $TimeoutSeconds; $i++) {
+    try {
+      docker exec $ContainerName pg_isready -U postgres -d postgres 2>$null | Out-Null
+      if ($LASTEXITCODE -eq 0) {
+        return
+      }
+    } catch {}
+    Start-Sleep -Seconds 1
+  }
+
+  throw "PostgreSQL container $ContainerName did not report pg_isready within ${TimeoutSeconds}s."
+}
+
+function Sync-DependentPoolContainers {
+  param([string[]]$Containers)
+
+  foreach ($dep in $Containers) {
+    $exists = (docker ps -a --filter "name=^/$dep$" --format '{{.Names}}' 2>$null | Out-String).Trim()
+    if ($exists -ne $dep) {
+      continue
+    }
+
+    $running = (docker inspect --format '{{.State.Running}}' $dep 2>$null | Out-String).Trim()
+    if ($running -eq 'true') {
+      docker restart $dep | Out-Null
+    } else {
+      docker start $dep | Out-Null
+    }
+    if ($LASTEXITCODE -ne 0) {
+      throw "Failed to start/restart dependent pool container $dep"
+    }
+  }
+}
 
 function Stop-ExposedContainersSafely {
   Write-Warning "Fail-closed guard triggered: stopping exposed containers for $ProjectId..."
@@ -114,10 +155,9 @@ try {
   }
 
   if ($alreadyHardened) {
-    Write-Host '[2/5] Existing containers are already bound strictly to 127.0.0.1; starting directly via Docker (0 ms LAN exposure)...'
-    $allProjectContainers = @($ExposedContainers + $DependentContainers)
-    foreach ($c in $allProjectContainers) {
-      $exists = docker ps -a --filter "name=^/$c$" --format '{{.Names}}'
+    Write-Host '[2/5] Existing containers are already bound strictly to 127.0.0.1; starting exposed containers first (0 ms LAN exposure)...'
+    foreach ($c in $ExposedContainers) {
+      $exists = (docker ps -a --filter "name=^/$c$" --format '{{.Names}}' 2>$null | Out-String).Trim()
       if ($exists -eq $c) {
         docker start $c | Out-Null
         if ($LASTEXITCODE -ne 0) {
@@ -125,6 +165,9 @@ try {
         }
       }
     }
+    Write-Host '[3/5] Waiting for Postgres pg_isready and refreshing dependent connection pools (preventing SQLSTATE 57P01)...'
+    Wait-PostgresReady -ContainerName "supabase_db_$ProjectId" -TimeoutSeconds $HealthTimeoutSeconds
+    Sync-DependentPoolContainers -Containers $DependentContainers
   } else {
     if (-not $SupabaseExe) {
       $cmd = Get-Command supabase -ErrorAction SilentlyContinue
@@ -173,15 +216,30 @@ try {
         icacls $_.FullName /inheritance:r /grant:r "${currentUser}:F" | Out-Null
       }
     }
+
+    Write-Host '[3b/5] Waiting for Postgres pg_isready and restarting dependent pool containers to drain stale 57P01 sockets...'
+    Wait-PostgresReady -ContainerName "supabase_db_$ProjectId" -TimeoutSeconds $HealthTimeoutSeconds
+    Sync-DependentPoolContainers -Containers $DependentContainers
   }
 
-  Write-Host "[4/5] Verifying Kong Auth health on 127.0.0.1:$KongPort..."
+  Write-Host "[4/5] Verifying Kong Auth, PostgREST, and Storage readiness on 127.0.0.1:$KongPort..."
   $healthy = $false
   $attempts = [Math]::Max(1, [Math]::Ceiling($HealthTimeoutSeconds / 2))
   for ($i = 0; $i -lt $attempts; $i++) {
     try {
-      $r = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$KongPort/auth/v1/health" -TimeoutSec 3 -ErrorAction Stop
-      if ($r.StatusCode -eq 200) {
+      $rAuth = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$KongPort/auth/v1/health" -TimeoutSec 3 -ErrorAction Stop
+      $restStatus = 0
+      try {
+        $rRest = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$KongPort/rest/v1/" -TimeoutSec 3 -ErrorAction Stop
+        $restStatus = [int]$rRest.StatusCode
+      } catch [System.Net.WebException] {
+        if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+          $restStatus = [int]$_.Exception.Response.StatusCode.value__
+        }
+      }
+      $rStorage = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$KongPort/storage/v1/status" -TimeoutSec 3 -ErrorAction Stop
+      $authState = (docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "supabase_auth_$ProjectId" 2>$null | Out-String).Trim()
+      if ($rAuth.StatusCode -eq 200 -and ($restStatus -eq 200 -or $restStatus -eq 401) -and $rStorage.StatusCode -eq 200 -and $authState -eq 'healthy') {
         $healthy = $true
         break
       }
@@ -189,17 +247,7 @@ try {
     Start-Sleep -Seconds 2
   }
   if (-not $healthy) {
-    foreach ($dep in $DependentContainers) {
-      $exists = docker ps -a --filter "name=^/$dep$" --format '{{.Names}}'
-      if ($exists -eq $dep) {
-        docker restart $dep | Out-Null
-      }
-    }
-    Start-Sleep -Seconds 4
-    $r = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$KongPort/auth/v1/health" -TimeoutSec 5 -ErrorAction Stop
-    if ($r.StatusCode -ne 200) {
-      throw "Kong Auth health check failed on 127.0.0.1:$KongPort after hardening."
-    }
+    throw "Supabase Auth/Rest/Storage readiness verification failed on 127.0.0.1:$KongPort within ${HealthTimeoutSeconds}s."
   }
 
   Write-Host '[5/5] Verifying strict IPv4 (127.0.0.1 only) and zero IPv6/IPv4 wildcard listeners...'
