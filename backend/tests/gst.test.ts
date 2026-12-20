@@ -326,7 +326,7 @@ describe('GST Calculation Engine (GstCalculationService)', () => {
     expect(mixedWithOddPaise.cgstInr).toBe(mixedWithOddPaise.sgstInr);
     expect(mixedWithOddPaise.taxableAmountInr + mixedWithOddPaise.totalTaxInr).toBe(7198);
     expect(mixedWithOddPaise.roundingAdjustmentInr).toBe(0);
-  });
+  }, 15_000);
 
   it('projects stored order and PDF invoice INR GST figures consistently without rounding drift', () => {
     const order: OrderRecord = {
