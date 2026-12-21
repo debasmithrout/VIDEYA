@@ -151,6 +151,7 @@ import {
 import { SupabaseReviewsRepository } from '../modules/reviews/supabaseRepository.js';
 import { ReviewsService } from '../modules/reviews/service.js';
 import { reviewsRoutes } from '../modules/reviews/routes.js';
+import { supportRoutes } from '../modules/support/routes.js';
 import { healthRoutes } from './health.js';
 
 export interface Phase3Dependencies {
@@ -564,6 +565,10 @@ export async function registerApiRoutes(
       await v1App.register(reviewsRoutes, {
         service: reviewsService,
         guards: authGuards,
+      });
+      await v1App.register(supportRoutes, {
+        env,
+        notifications: authDeps.notifications,
       });
     },
     { prefix: env.apiPrefix }

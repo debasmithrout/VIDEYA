@@ -760,3 +760,106 @@ export function buildAdminOperationalSecurityAlertEmail(params: {
     supportEmail: params.supportEmail,
   });
 }
+
+export function buildAdminStaffInviteEmail(params: {
+  name: string;
+  role: string;
+  inviteToken: string;
+  expiresInMinutes: number;
+  setupUrl: string;
+  supportEmail: string;
+}): RenderedEmailContent {
+  const safeToken = escapeHtml(params.inviteToken.trim());
+  const safeRole = escapeHtml(params.role.trim());
+  return renderVideyaLayout({
+    subject: `VIDEYA Admin Invitation — ${params.role}`,
+    eyebrow: 'Admin Onboarding',
+    heading: `Welcome to the VIDEYA Team, ${params.name}`,
+    intro: `You have been invited to join the VIDEYA Admin Center as ${safeRole}. Use the single-use setup token below within ${params.expiresInMinutes} minutes to activate your account and choose your own password.`,
+    sectionsHtml: `${renderKeyValueRowsHtml([
+      { label: 'Assigned Role', value: params.role, bold: true },
+      { label: 'Token Validity', value: `${params.expiresInMinutes} minutes (single-use)` },
+    ])}<div style="margin:20px 0;padding:16px;background-color:#FAF8F5;border:1px solid #D9D0C1;border-radius:6px;text-align:center;">
+      <div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#6A645B;margin-bottom:6px;">One-Time Account Setup Token</div>
+      <code style="font-size:18px;font-weight:700;letter-spacing:0.08em;color:#0B0F19;word-break:break-all;">${safeToken}</code>
+    </div>`,
+    sectionsText: [
+      `Assigned Role: ${params.role}`,
+      `One-Time Setup Token: ${params.inviteToken.trim()}`,
+      `Expires in: ${params.expiresInMinutes} minutes (single-use)`,
+      'Never share this token. You will set your own password during activation.',
+    ],
+    cta: { label: 'Activate Admin Account', url: params.setupUrl },
+    footerNote: `If you were not expecting this invitation, ignore this email or contact ${params.supportEmail}.`,
+    supportEmail: params.supportEmail,
+  });
+}
+
+export function buildSupportTicketAcknowledgementEmail(params: {
+  ticketReference: string;
+  customerName: string;
+  subject: string;
+  category: string;
+  orderNumber?: string | null;
+  supportEmail: string;
+}): RenderedEmailContent {
+  return renderVideyaLayout({
+    subject: `Support Request Received [${params.ticketReference}] — ${params.subject}`,
+    eyebrow: 'VIDEYA Concierge',
+    heading: 'We Have Received Your Message',
+    intro: `Hello ${params.customerName}, thank you for contacting VIDEYA. Our concierge team has logged your request and will reply directly to this thread.`,
+    sectionsHtml: renderKeyValueRowsHtml([
+      { label: 'Ticket Reference', value: params.ticketReference, bold: true },
+      { label: 'Category', value: params.category },
+      { label: 'Subject', value: params.subject },
+      ...(params.orderNumber ? [{ label: 'Order Reference', value: params.orderNumber }] : []),
+    ]),
+    sectionsText: [
+      `Ticket Reference: ${params.ticketReference}`,
+      `Category: ${params.category}`,
+      `Subject: ${params.subject}`,
+      ...(params.orderNumber ? [`Order Reference: ${params.orderNumber}`] : []),
+    ],
+    footerNote: `Reply directly to ${params.supportEmail} with your ticket reference for any follow-up details.`,
+    supportEmail: params.supportEmail,
+  });
+}
+
+export function buildAdminSupportTicketAlertEmail(params: {
+  ticketReference: string;
+  customerName: string;
+  customerEmail: string;
+  category: string;
+  subject: string;
+  message: string;
+  orderNumber?: string | null;
+  adminSupportUrl: string;
+  supportEmail: string;
+}): RenderedEmailContent {
+  const safeMessage = escapeHtml(params.message).replace(/\r?\n/g, '<br/>');
+  return renderVideyaLayout({
+    subject: `[VIDEYA Support] ${params.ticketReference} — ${params.category}: ${params.subject}`,
+    eyebrow: 'Internal Support Ticket',
+    heading: `New Support Ticket: ${params.ticketReference}`,
+    intro: 'A customer submitted a new support request. Replying to this email addresses the customer directly.',
+    sectionsHtml: `${renderKeyValueRowsHtml([
+      { label: 'Ticket Reference', value: params.ticketReference, bold: true },
+      { label: 'Customer Name', value: params.customerName },
+      { label: 'Customer Email', value: params.customerEmail },
+      { label: 'Category', value: params.category },
+      { label: 'Subject', value: params.subject },
+      ...(params.orderNumber ? [{ label: 'Order Reference', value: params.orderNumber }] : []),
+    ])}<div style="margin:16px 0;padding:14px 16px;background-color:#FAF8F5;border:1px solid #D9D0C1;border-radius:6px;font-size:13px;line-height:1.6;color:#1F2937;">${safeMessage}</div>`,
+    sectionsText: [
+      `Ticket Reference: ${params.ticketReference}`,
+      `Customer: ${params.customerName} <${params.customerEmail}>`,
+      `Category: ${params.category}`,
+      `Subject: ${params.subject}`,
+      ...(params.orderNumber ? [`Order Reference: ${params.orderNumber}`] : []),
+      '',
+      params.message,
+    ],
+    cta: { label: 'Open Admin Center', url: params.adminSupportUrl },
+    supportEmail: params.supportEmail,
+  });
+}

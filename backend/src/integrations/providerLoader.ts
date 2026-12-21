@@ -17,6 +17,7 @@ import {
 } from '../modules/auth/ports.js';
 import { sendTransactionalEmailViaConfiguredProvider } from '../modules/notifications/emailTransportRouter.js';
 import {
+  buildAdminStaffInviteEmail,
   buildEmailVerificationOtpEmail,
   buildPasswordRecoveryEmail,
 } from '../modules/notifications/templates.js';
@@ -422,6 +423,27 @@ function createEmailRouterNotificationDispatcher(
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
+      });
+    },
+    sendAdminStaffInvite: async (params) => {
+      const setupUrl = `${env.notifications.adminAppUrl}/accept-invite`;
+      const rendered = buildAdminStaffInviteEmail({
+        name: params.name,
+        role: params.role,
+        inviteToken: params.inviteToken,
+        expiresInMinutes: params.expiresInMinutes,
+        setupUrl,
+        supportEmail: env.notifications.supportEmail,
+      });
+      await dispatchEmail({
+        to: params.email,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+        tags: [
+          { name: 'event_type', value: 'admin_staff_invite' },
+          { name: 'role', value: params.role },
+        ],
       });
     },
     sendTransactionalEmail: dispatchEmail,
