@@ -6,6 +6,74 @@ export interface GstInvoicePdfOptions {
   paymentMethodLabel?: string;
   paymentStatusLabel?: string;
   provisional?: boolean;
+  /** Renders a prominent banner indicating the document is synthetic/non-statutory. */
+  isTestInvoice?: boolean;
+  /** Optional registered legal entity name (never invented if omitted). */
+  sellerLegalName?: string;
+  /** Optional configured registered seller address lines (never invented if omitted). */
+  sellerAddressLines?: string[];
+}
+
+const INDIAN_GST_STATE_CODES: Record<string, string> = {
+  'andhra pradesh': '37',
+  'arunachal pradesh': '12',
+  assam: '18',
+  bihar: '10',
+  chhattisgarh: '22',
+  delhi: '07',
+  'nct of delhi': '07',
+  goa: '30',
+  gujarat: '24',
+  haryana: '06',
+  'himachal pradesh': '02',
+  'jammu and kashmir': '01',
+  jharkhand: '20',
+  karnataka: '29',
+  kerala: '32',
+  ladakh: '38',
+  'madhya pradesh': '23',
+  maharashtra: '27',
+  manipur: '14',
+  meghalaya: '17',
+  mizoram: '15',
+  nagaland: '13',
+  odisha: '21',
+  puducherry: '34',
+  punjab: '03',
+  rajasthan: '08',
+  sikkim: '11',
+  'tamil nadu': '33',
+  telangana: '36',
+  tripura: '16',
+  'uttar pradesh': '09',
+  uttarakhand: '05',
+  'west bengal': '19',
+};
+
+function formatStateWithCode(state: string): string {
+  const clean = state.trim();
+  const code = INDIAN_GST_STATE_CODES[clean.toLowerCase().replace(/\s+/g, ' ')];
+  return code ? `${clean} (State Code: ${code})` : clean;
+}
+
+function formatReadableIstDate(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  try {
+    return (
+      new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }).format(parsed) + ' IST'
+    );
+  } catch {
+    return iso;
+  }
 }
 
 const PAGE_WIDTH = 595.28;
@@ -233,51 +301,92 @@ export function generateGstInvoicePdfBuffer(
   canvas.drawText(
     MARGIN_X + 12,
     topY - 30,
-    options.provisional ? 'PROVISIONAL ORDER TAX SUMMARY' : 'TAX INVOICE (GST COMPLIANT)',
+    options.provisional ? 'PROVISIONAL ORDER TAX SUMMARY' : 'TAX INVOICE',
     { bold: true, size: 8.5, gray: 0.85 }
   );
-  canvas.drawText(360, topY - 16, `Invoice: ${invoice.invoiceNumber}`, {
+  canvas.drawText(340, topY - 16, `Invoice: ${invoice.invoiceNumber}`, {
     bold: true,
     size: 9,
     gray: 0.98,
   });
-  canvas.drawText(360, topY - 30, `Order: ${invoice.orderNumber}`, {
+  canvas.drawText(340, topY - 30, `Order: ${invoice.orderNumber}`, {
     bold: false,
     size: 8.5,
     gray: 0.85,
   });
 
-  canvas.setY(topY - 58);
+  let nextSectionY = topY - 58;
+  if (options.isTestInvoice) {
+    canvas.drawRectFill(MARGIN_X, topY - 62, PAGE_WIDTH - MARGIN_X * 2, 18, 0.90);
+    canvas.drawLine(MARGIN_X, topY - 62, PAGE_WIDTH - MARGIN_X, topY - 62, 0.8, 0.35);
+    canvas.drawLine(MARGIN_X, topY - 44, PAGE_WIDTH - MARGIN_X, topY - 44, 0.8, 0.35);
+    canvas.drawText(
+      MARGIN_X + 12,
+      topY - 56,
+      'TEST INVOICE - NOT FOR TAX PURPOSES (SYNTHETIC VERIFICATION DOCUMENT)',
+      { bold: true, size: 8, gray: 0.15 }
+    );
+    nextSectionY = topY - 78;
+  }
 
-  // Seller & Invoice Meta Columns
+  canvas.setY(nextSectionY);
+
+  // Seller & Invoice Meta Columns (dynamic height)
   const metaTopY = canvas.getY();
-  canvas.drawText(MARGIN_X, metaTopY, 'SELLER & TAX REGISTRATION', { bold: true, size: 8, gray: 0.35 });
-  canvas.drawText(MARGIN_X, metaTopY - 13, 'VIDEYA Atelier (Apparel & Outerwear)', {
-    bold: true,
-    size: 9.5,
-  });
-  canvas.drawText(MARGIN_X, metaTopY - 25, `GSTIN: ${invoice.sellerGstin}`, { size: 8.5 });
-  canvas.drawText(MARGIN_X, metaTopY - 37, `Registered State: ${invoice.sellerState}`, { size: 8.5 });
-  canvas.drawText(
-    MARGIN_X,
-    metaTopY - 49,
-    `Tax Regime: ${isInterState ? 'Inter-State Supply (IGST)' : 'Intra-State Supply (CGST + SGST)'}`,
-    { size: 8.5 }
-  );
+  const sellerName = options.sellerLegalName?.trim() || 'VIDEYA Atelier (Apparel & Outerwear)';
+  const leftMetaLines: Array<{ text: string; bold?: boolean; size?: number; gray?: number }> = [
+    { text: 'SELLER & TAX REGISTRATION', bold: true, size: 8, gray: 0.35 },
+    { text: sellerName, bold: true, size: 9.2 },
+    { text: `GSTIN: ${invoice.sellerGstin}`, size: 8.3 },
+    { text: `Registered State: ${formatStateWithCode(invoice.sellerState)}`, size: 8.3 },
+    ...(options.sellerAddressLines && options.sellerAddressLines.length > 0
+      ? options.sellerAddressLines.flatMap((line) => wrapText(line, 44).map((l) => ({ text: l, size: 8 })))
+      : [{ text: 'Registered Address: Pending configuration', size: 8, gray: 0.45 }]),
+    {
+      text: `Tax Regime: ${isInterState ? 'Inter-State Supply (IGST)' : 'Intra-State Supply (CGST + SGST)'}`,
+      size: 8.3,
+    },
+  ];
 
-  const rightX = 325;
-  canvas.drawText(rightX, metaTopY, 'INVOICE & PAYMENT DETAILS', { bold: true, size: 8, gray: 0.35 });
-  canvas.drawText(rightX, metaTopY - 13, `Issued: ${invoice.issuedAt}`, { size: 8.5 });
-  canvas.drawText(rightX, metaTopY - 25, `Place of Supply: ${invoice.supplyState}`, { size: 8.5 });
-  if (options.paymentMethodLabel) {
-    canvas.drawText(rightX, metaTopY - 37, `Payment Method: ${options.paymentMethodLabel}`, { size: 8.5 });
+  const rightMetaLines: Array<{ text: string; bold?: boolean; size?: number; gray?: number }> = [
+    { text: 'INVOICE & PAYMENT DETAILS', bold: true, size: 8, gray: 0.35 },
+    { text: `Invoice Date: ${formatReadableIstDate(invoice.issuedAt)}`, size: 8.3 },
+    { text: `Place of Supply: ${formatStateWithCode(invoice.supplyState)}`, size: 8.3 },
+    ...(options.paymentMethodLabel
+      ? [{ text: `Payment Method: ${options.paymentMethodLabel}`, size: 8.3 }]
+      : []),
+    ...(options.paymentStatusLabel
+      ? [{ text: `Payment Status: ${options.paymentStatusLabel}`, size: 8.3 }]
+      : []),
+    {
+      text: `Pricing Basis: ${invoice.billing.taxInclusive ? 'GST Inclusive' : 'GST Exclusive'}`,
+      size: 8.3,
+    },
+  ];
+
+  const rightX = 320;
+  let leftY = metaTopY;
+  for (const item of leftMetaLines) {
+    canvas.drawText(MARGIN_X, leftY, item.text, {
+      bold: item.bold,
+      size: item.size,
+      gray: item.gray,
+    });
+    leftY -= 12;
   }
-  if (options.paymentStatusLabel) {
-    canvas.drawText(rightX, metaTopY - 49, `Payment Status: ${options.paymentStatusLabel}`, { size: 8.5 });
+  let rightY = metaTopY;
+  for (const item of rightMetaLines) {
+    canvas.drawText(rightX, rightY, item.text, {
+      bold: item.bold,
+      size: item.size,
+      gray: item.gray,
+    });
+    rightY -= 12;
   }
 
-  canvas.drawLine(MARGIN_X, metaTopY - 62, PAGE_WIDTH - MARGIN_X, metaTopY - 62, 0.6, 0.78);
-  canvas.setY(metaTopY - 76);
+  const metaBottomY = Math.min(leftY, rightY) - 4;
+  canvas.drawLine(MARGIN_X, metaBottomY, PAGE_WIDTH - MARGIN_X, metaBottomY, 0.6, 0.78);
+  canvas.setY(metaBottomY - 14);
 
   // Customer Billing & Shipping Snapshot
   const addr = invoice.shippingAddress;
@@ -340,10 +449,7 @@ export function generateGstInvoicePdfBuffer(
     canvas.setY(bottomY - 12);
   }
 
-  // Totals block
-  canvas.ensureSpace(150);
-  canvas.setY(canvas.getY() - 6);
-
+  // Totals block — dynamic height with non-overlapping spacing above Grand Total box
   const summaryPairs: Array<[string, string, boolean?]> = [
     ['Product Subtotal (MRP)', formatInr(invoice.billing.productSubtotalInr)],
   ];
@@ -362,41 +468,91 @@ export function generateGstInvoicePdfBuffer(
     invoice.billing.otherFeeInr;
   summaryPairs.push(['Shipping & Handling Fees', formatInr(shippingAndFeesInr)]);
   summaryPairs.push([
-    `Taxable Value (${invoice.billing.taxInclusive ? 'Tax Inclusive' : 'Tax Exclusive'})`,
+    'Taxable Value (Excluding GST)',
     formatInr(invoice.billing.taxableAmountInr),
   ]);
+  const totalGstInr = isInterState
+    ? invoice.billing.igstInr
+    : invoice.billing.cgstInr + invoice.billing.sgstInr;
+  const distinctRates = Array.from(new Set(invoice.lines.map((l) => l.gstRatePercent))).sort(
+    (a, b) => a - b
+  );
   if (isInterState) {
-    summaryPairs.push(['IGST Total', formatInr(invoice.billing.igstInr)]);
+    const rateLabel = distinctRates.length === 1 ? ` (${distinctRates[0]}%)` : '';
+    summaryPairs.push([`IGST Total${rateLabel}`, formatInr(invoice.billing.igstInr)]);
   } else {
-    summaryPairs.push(['CGST Total', formatInr(invoice.billing.cgstInr)]);
-    summaryPairs.push(['SGST Total', formatInr(invoice.billing.sgstInr)]);
+    const halfRateLabel = distinctRates.length === 1 ? ` (${distinctRates[0]! / 2}%)` : '';
+    summaryPairs.push([`CGST Total${halfRateLabel}`, formatInr(invoice.billing.cgstInr)]);
+    summaryPairs.push([`SGST Total${halfRateLabel}`, formatInr(invoice.billing.sgstInr)]);
   }
-  summaryPairs.push(['GRAND TOTAL (INR)', formatInr(invoice.billing.finalPayableInr), true]);
+  summaryPairs.push(['Total GST', formatInr(totalGstInr)]);
+  summaryPairs.push(['GRAND TOTAL (GST Inclusive)', formatInr(invoice.billing.finalPayableInr), true]);
+
+  const SUMMARY_BOX_X = 282;
+  const SUMMARY_LABEL_X = 290;
+  const SUMMARY_VALUE_X = 472;
+  const SUMMARY_ROW_HEIGHT = 16;
+  const GRAND_TOTAL_PRE_GAP = 12;
+  const GRAND_TOTAL_BOX_HEIGHT = 24;
+  const SUMMARY_BOTTOM_PAD = 18;
+
+  const regularRowCount = summaryPairs.length - 1;
+  const totalSummaryHeight =
+    regularRowCount * SUMMARY_ROW_HEIGHT +
+    GRAND_TOTAL_PRE_GAP +
+    GRAND_TOTAL_BOX_HEIGHT +
+    SUMMARY_BOTTOM_PAD;
+
+  canvas.ensureSpace(totalSummaryHeight + 42);
+  canvas.setY(canvas.getY() - 8);
 
   for (const [label, value, isTotal] of summaryPairs) {
-    const y = canvas.getY();
     if (isTotal) {
-      canvas.drawRectFill(320, y - 6, PAGE_WIDTH - MARGIN_X - 320, 20, 0.93);
-      canvas.drawLine(320, y + 14, PAGE_WIDTH - MARGIN_X, y + 14, 0.8, 0.25);
+      // Explicit gap so the top border of the Grand Total box never overlaps SGST/IGST/Total GST
+      const totalBoxTopY = canvas.getY() + 4 - GRAND_TOTAL_PRE_GAP;
+      const totalBoxBottomY = totalBoxTopY - GRAND_TOTAL_BOX_HEIGHT;
+      const totalTextY = totalBoxBottomY + 8;
+      canvas.drawRectFill(
+        SUMMARY_BOX_X,
+        totalBoxBottomY,
+        PAGE_WIDTH - MARGIN_X - SUMMARY_BOX_X,
+        GRAND_TOTAL_BOX_HEIGHT,
+        0.93
+      );
+      canvas.drawLine(SUMMARY_BOX_X, totalBoxTopY, PAGE_WIDTH - MARGIN_X, totalBoxTopY, 0.9, 0.2);
+      canvas.drawLine(SUMMARY_BOX_X, totalBoxBottomY, PAGE_WIDTH - MARGIN_X, totalBoxBottomY, 0.6, 0.55);
+      canvas.drawText(SUMMARY_LABEL_X, totalTextY, label, { bold: true, size: 9.2 });
+      canvas.drawText(SUMMARY_VALUE_X, totalTextY, value, { bold: true, size: 9.2 });
+      canvas.setY(totalBoxBottomY - 16);
+      continue;
     }
-    canvas.drawText(328, y, label, { bold: Boolean(isTotal), size: isTotal ? 9.5 : 8.5 });
-    canvas.drawText(470, y, value, { bold: Boolean(isTotal), size: isTotal ? 9.5 : 8.5 });
-    canvas.setY(y - (isTotal ? 24 : 13));
+
+    const y = canvas.getY();
+    canvas.drawText(SUMMARY_LABEL_X, y, label, { size: 8.5 });
+    canvas.drawText(SUMMARY_VALUE_X, y, value, { size: 8.5 });
+    canvas.setY(y - SUMMARY_ROW_HEIGHT);
   }
 
   // Footer
-  canvas.ensureSpace(40);
-  const footY = Math.max(BOTTOM_MARGIN - 6, canvas.getY() - 8);
+  canvas.ensureSpace(34);
+  const footY = Math.max(BOTTOM_MARGIN - 6, canvas.getY() - 6);
   canvas.drawLine(MARGIN_X, footY + 14, PAGE_WIDTH - MARGIN_X, footY + 14, 0.5, 0.8);
   canvas.drawText(
     MARGIN_X,
     footY,
-    `System-generated VIDEYA GST invoice document. Support & queries: ${supportEmail}`,
-    { size: 8, gray: 0.4 }
+    options.isTestInvoice
+      ? `TEST INVOICE - NOT FOR TAX PURPOSES. Support: ${supportEmail}`
+      : `System-generated VIDEYA invoice document. Support & queries: ${supportEmail}`,
+    { size: 7.8, gray: 0.4 }
   );
 
-  // Serialize PDF 1.4 objects cleanly
+  // Serialize PDF 1.4 objects cleanly with per-page numbering
   const pageStreams = canvas.getPageStreams();
+  const totalPages = pageStreams.length;
+  for (let i = 0; i < totalPages; i += 1) {
+    const pageTag = `Page ${i + 1} of ${totalPages}`;
+    pageStreams[i] += `\nBT /F1 7.50 Tf 0.45 g 1 0 0 1 510.00 28.00 Tm (${pageTag}) Tj ET`;
+  }
   const objects: string[] = [];
   const catalogObjId = 1;
   const pagesObjId = 2;

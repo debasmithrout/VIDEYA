@@ -221,4 +221,91 @@ describe('Zero-Dependency PDF GST Invoice Generator', () => {
     const buf = generateGstInvoicePdfBuffer(doc.invoice, { provisional: doc.provisional });
     expect(buf.toString('latin1')).toContain('PROVISIONAL ORDER TAX SUMMARY');
   });
+
+  it('prevents SGST/Total GST overlap with Grand Total box, uses Excluding GST label, removes GST COMPLIANT claim, and supports TEST INVOICE banner', () => {
+    const invoice = makeSampleInvoice();
+    const pdf = generateGstInvoicePdfBuffer(invoice, {
+      isTestInvoice: true,
+      paymentMethodLabel: 'Online Payment (Synthetic Test)',
+      paymentStatusLabel: 'PAID',
+      sellerAddressLines: ['Plot 12, Atelier Lane', 'Worli, Mumbai 400018'],
+    });
+    const ascii = pdf.toString('latin1');
+
+    expect(ascii).toContain('TEST INVOICE - NOT FOR TAX PURPOSES');
+    expect(ascii).not.toContain('GST COMPLIANT');
+    expect(ascii).toContain('Taxable Value \\(Excluding GST\\)');
+    expect(ascii).not.toContain('Taxable Value \\(Tax Inclusive\\)');
+    expect(ascii).toContain('Maharashtra \\(State Code: 27\\)');
+    expect(ascii).toContain('Plot 12, Atelier Lane');
+    expect(ascii).toContain('Total GST');
+    expect(ascii).toContain('GRAND TOTAL \\(GST Inclusive\\)');
+    expect(ascii).toContain('CGST Total \\(6%\\)');
+    expect(ascii).toContain('SGST Total \\(6%\\)');
+    expect(ascii).toContain('Page 1 of 1');
+
+    // Programmatically verify SGST Total baseline and Total GST baseline sit strictly ABOVE Grand Total box top edge
+    const sgstMatch = /1 0 0 1 [\d.]+ ([\d.]+) Tm \(SGST Total/.exec(ascii);
+    const totalGstMatch = /1 0 0 1 [\d.]+ ([\d.]+) Tm \(Total GST\)/.exec(ascii);
+    const grandTotalRectMatch = /q 0\.93 g 282\.00 ([\d.]+) [\d.]+ 24\.00 re f Q/.exec(ascii);
+    expect(sgstMatch).not.toBeNull();
+    expect(totalGstMatch).not.toBeNull();
+    expect(grandTotalRectMatch).not.toBeNull();
+
+    const sgstY = Number(sgstMatch![1]);
+    const totalGstY = Number(totalGstMatch![1]);
+    const grandTotalBoxTopY = Number(grandTotalRectMatch![1]) + 24;
+    expect(sgstY).toBeGreaterThan(totalGstY + 12);
+    expect(totalGstY).toBeGreaterThan(grandTotalBoxTopY + 4);
+  });
+
+  it('reconciles synthetic multi-rate, shipping, discount, long-description and multi-page invoices cleanly', () => {
+    const longLines = Array.from({ length: 16 }, (_, idx) => ({
+      title: `Limited Edition Architectural Cashmere Double-Breasted Overcoat Series ${idx + 1}`,
+      sku: `VDY-COAT-LONG-${idx + 1}`,
+      hsnCode: idx % 2 === 0 ? '6201' : '6110',
+      size: 'XL' as const,
+      quantity: 1,
+      unitSellingInr: 1000,
+      gstRatePercent: idx % 2 === 0 ? 12 : 5,
+      taxableAmountInr: idx % 2 === 0 ? 893 : 952,
+      cgstInr: 0,
+      sgstInr: 0,
+      igstInr: idx % 2 === 0 ? 107 : 48,
+      lineTotalInr: 1000,
+    }));
+
+    const multiInvoice = makeSampleInvoice({
+      supplyState: 'Delhi',
+      taxMode: 'inter_state_igst',
+      billing: {
+        productSubtotalInr: 17000,
+        productDiscountInr: 500,
+        couponCode: 'ATELIER500',
+        couponDiscountInr: 500,
+        deliveryFeeInr: 150,
+        packagingFeeInr: 50,
+        otherFeeInr: 0,
+        taxableAmountInr: 14760,
+        cgstInr: 0,
+        sgstInr: 0,
+        igstInr: 1240,
+        taxInclusive: true,
+        finalPayableInr: 16200,
+        invoiceNumber: 'INV-TEST-MULTI-001',
+        invoiceAvailable: true,
+      },
+      lines: longLines,
+    });
+
+    const pdf = generateGstInvoicePdfBuffer(multiInvoice, { isTestInvoice: true });
+    const ascii = pdf.toString('latin1');
+    expect(ascii).toContain('Delhi \\(State Code: 07\\)');
+    expect(ascii).toContain('INR 200.00'); // shipping + packaging = 150 + 50
+    expect(ascii).toContain('ATELIER500');
+    expect(ascii).toContain('Page 1 of 2');
+    expect(ascii).toContain('Page 2 of 2');
+    // Multi-rate orders should NOT append a single misleading percentage next to IGST Total
+    expect(ascii).toContain('(IGST Total) Tj');
+  });
 });
