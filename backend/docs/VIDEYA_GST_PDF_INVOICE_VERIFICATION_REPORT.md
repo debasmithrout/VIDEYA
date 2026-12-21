@@ -47,17 +47,29 @@ Verified against the synthetic invoice (`MRP 14,000 - catalog discount 1,000 - c
 
 ---
 
-## 3. Local Synthetic PDF Scenarios Verified
+## 3. Actual Visual Verification (All 4 Rendered Pages)
 
-Generated outside Git (`scratch/gst-pdfs/`) using `isTestInvoice: true` (all valid PDF 1.4 with verified `startxref` byte offsets):
+All 3 synthetic PDFs were regenerated from the newly compiled `dist/modules/orders/invoicePdf.js` (`isTestInvoice: true`) and visually rendered at high resolution (`page_image`):
 
-| File | Bytes | Pages | `xrefOk` | Coverage |
-| --- | --- | --- | --- | --- |
-| `01-intra-state-test.pdf` | `5,201` | `1` | `true` | Intra-state `CGST+SGST (6%+6%)`, catalog & coupon discounts, test banner |
-| `02-inter-state-shipping-test.pdf` | `5,052` | `1` | `true` | Inter-state `IGST (12%)`, `Delhi (State Code: 07)`, shipping/packaging fees |
-| `03-multi-rate-long-multipage-test.pdf` | `17,813` | `2` | `true` | 16 items, long titles, mixed `12%` & `5%` GST rates, multi-page `Page 1 of 2` / `Page 2 of 2` |
+| File | Bytes | Pages | Visual Checklist Result |
+| --- | --- | --- | --- |
+| `01-intra-state-test.pdf` | `5,934` | `1` | **PASS** — zero clipping/overlap; clear ~12pt gap above `GRAND TOTAL (GST Inclusive)`; `TEST INVOICE` banner, `Maharashtra (State Code: 27)`, `CGST Total (6%)`, `SGST Total (6%)`, `Total GST`, `Page 1 of 1` all crisp |
+| `02-inter-state-shipping-test.pdf` | `5,779` | `1` | **PASS** — zero clipping/overlap; `Delhi (State Code: 07)`, `Shipping & Handling Fees: INR 200.00`, `IGST Total (12%)`, `Total GST`, `Page 1 of 1` all crisp |
+| `03-multi-rate-long-multipage-test.pdf` | `18,600` | `2` | **PASS** — items 1–9 on Page 1, **table header repeated cleanly at top of Page 2** for items 10–16, long titles wrap smoothly, mixed-rate `IGST Total` omits single `%`, `Page 1 of 2` / `Page 2 of 2` crisp |
 
-*Note:* Actual rasterized visual inspection of the newly generated scratch PDFs in a PDF viewer is still recommended for Dev prior to merging into `testing`.
+### Monetary Display Policy Audit (No Policy Change Applied Yet)
+- `OrderRecord` already stores **exact integer paise**: `1,116,071` (taxable) + `66,964` (CGST) + `66,965` (SGST) = `1,250,000` (`INR 12,500.00`, **0 paise drift**).
+- Switching `buildOrderInvoiceDtoForDocument()` from `paiseToRoundedInr()` to exact 2-decimal paise formatting (`paise / 100`) **eliminates the `+₹1` display discrepancy (`12,501.00` vs `12,500.00`) without changing `GstCalculationService` logic**.
+- No monetary display policy change was applied yet; presented for explicit CA approval before changing invoice rounding/display.
+
+### Branch Ancestry & PR Merge Order
+- `testing` (`6752ac36`): **ancestor** (`exit 0`).
+- `feat/be-google-smtp-local-testing` (`d49ac21`): **ancestor** (`exit 0`).
+- `fix/be-gst-inclusive-rounding`: **NOT an ancestor** (independent parallel branch).
+- **Recommended PR merge order into `testing`:**
+  1. `feat/be-google-smtp-local-testing`
+  2. `fix/be-gst-invoice-pdf-layout`
+  3. `fix/be-gst-inclusive-rounding` (independent)
 
 ---
 
