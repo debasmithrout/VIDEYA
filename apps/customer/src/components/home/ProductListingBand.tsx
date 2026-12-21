@@ -29,6 +29,8 @@ const SORT_OPTIONS: Array<{ value: CatalogSortOption; label: string }> = [
 interface ProductListingBandProps {
   products: Product[];
   loading: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
   selectedCategory: 'all' | GarmentCategory;
   onSelectCategory: (cat: 'all' | GarmentCategory) => void;
   selectedSize?: GarmentSize;
@@ -40,6 +42,8 @@ interface ProductListingBandProps {
 export function ProductListingBand({
   products,
   loading,
+  errorMessage = null,
+  onRetry,
   selectedCategory,
   onSelectCategory,
   selectedSize,
@@ -179,6 +183,27 @@ export function ProductListingBand({
                 className="aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl"
               />
             ))}
+          </div>
+        ) : errorMessage ? (
+          <div
+            role="alert"
+            className="py-16 px-6 text-center bg-white border border-[var(--border-strong)] rounded-2xl space-y-3"
+          >
+            <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
+              CATALOG UNAVAILABLE
+            </p>
+            <p className="text-sm text-[var(--color-deep-blue)] max-w-md mx-auto">
+              {errorMessage}
+            </p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="mt-2 min-h-[44px] px-6 py-2.5 bg-[var(--color-deep-blue)] text-white font-mono text-xs uppercase tracking-[0.14em] hover:bg-[var(--color-fuchsia)] active:scale-95 transition-all rounded-full cursor-pointer"
+              >
+                Retry Catalog
+              </button>
+            )}
           </div>
         ) : products.length === 0 ? (
           <div className="py-16 px-6 text-center bg-white border border-[var(--border-subtle)] rounded-2xl">

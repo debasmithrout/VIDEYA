@@ -1,5 +1,6 @@
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import type { GarmentSize } from '@/types/catalog';
 
 export type StyleGalleryModerationStatus = 'pending' | 'approved' | 'rejected' | 'hidden';
@@ -98,7 +99,7 @@ const DEV_PREVIEW_GALLERY_ITEMS: StyleGalleryItem[] =
 export async function fetchApprovedStyleGallery(ctx: {
   isDevPreview?: boolean;
 } = {}): Promise<StyleGalleryFetchResult> {
-  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
+  if (isCustomerQaFixtureModeEnabled() && ctx.isDevPreview) {
     return {
       items: DEV_PREVIEW_GALLERY_ITEMS.filter((i) => i.status === 'approved'),
       source: 'dev_preview',

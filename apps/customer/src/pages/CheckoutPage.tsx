@@ -1020,7 +1020,9 @@ export function CheckoutPage() {
                                   </Link>
                                   <div className="flex flex-wrap items-center gap-2 mt-0.5">
                                     {(() => {
-                                      const fixtureProduct = PRODUCT_FIXTURES.find((p) => p.id === item.productId);
+                                      const fixtureProduct = isCustomerQaFixtureModeEnabled()
+                                        ? PRODUCT_FIXTURES.find((p) => p.id === item.productId)
+                                        : undefined;
                                       const sizeOptions =
                                         item.availableSizes && item.availableSizes.length > 0
                                           ? item.availableSizes

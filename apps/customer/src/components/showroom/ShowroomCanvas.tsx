@@ -5,6 +5,7 @@ import { ProductFocusPanel } from './ProductFocusPanel';
 import { ShowroomLoadingScreen } from './ShowroomLoadingScreen';
 import { ShowroomFallback } from './ShowroomFallback';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import type { ShowroomDisplayItem } from './types';
 
 function isWebGLSupported(): boolean {
@@ -46,9 +47,10 @@ export const ShowroomCanvas: React.FC<ShowroomCanvasProps> = ({
   const [selectedItem, setSelectedItem] = useState<ShowroomDisplayItem | null>(null);
   const [hoveredItem, setHoveredItem] = useState<ShowroomDisplayItem | null>(null);
 
-  // Construct representative items from real product fixtures
+  // Construct representative items strictly when customItems are supplied or local QA fixtures are enabled
   const displayItems = useMemo<ShowroomDisplayItem[]>(() => {
     if (customItems && customItems.length > 0) return customItems;
+    if (!isCustomerQaFixtureModeEnabled()) return [];
 
     const p1 = PRODUCT_FIXTURES.find((p) => p.id === 'prod-vdy-01') || PRODUCT_FIXTURES[0];
     const p2 = PRODUCT_FIXTURES.find((p) => p.id === 'prod-vdy-15') || PRODUCT_FIXTURES[1];

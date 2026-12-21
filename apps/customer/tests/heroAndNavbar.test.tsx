@@ -99,7 +99,7 @@ test('3. HeroBannerBand merges Winter Sale cleanly, removes top badge pill, and 
     React.createElement(
       MemoryRouter,
       { initialEntries: ['/'] },
-      React.createElement(HeroBannerBand),
+      React.createElement(HeroBannerBand, { deals: DEALS_PEDESTAL_FIXTURES }),
     ),
   );
 

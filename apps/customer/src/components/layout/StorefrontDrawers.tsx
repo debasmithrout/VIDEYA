@@ -1,5 +1,5 @@
 import { useDialogFocus } from '@/lib/useDialogFocus';
-import { getCustomerInitials } from '@/lib/qaFixtureMode';
+import { getCustomerInitials, isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -89,8 +89,11 @@ export function StorefrontDrawers() {
     return null;
   }
 
+  const qaFixturesAllowed = isCustomerQaFixtureModeEnabled();
   const snapshotMap = new Map(wishlistProducts.map((p) => [p.id, p]));
-  const fixtureMap = new Map(PRODUCT_FIXTURES.map((p) => [p.id, p]));
+  const fixtureMap = qaFixturesAllowed
+    ? new Map(PRODUCT_FIXTURES.map((p) => [p.id, p]))
+    : new Map<string, (typeof PRODUCT_FIXTURES)[number]>();
   const wishlistedProducts = wishlistIds
     .map((id) => snapshotMap.get(id) ?? fixtureMap.get(id))
     .filter((p): p is NonNullable<typeof p> => Boolean(p));
@@ -227,7 +230,9 @@ export function StorefrontDrawers() {
                         </div>
                         <div className="flex flex-wrap items-center gap-2 mt-1">
                           {(() => {
-                            const fixtureProduct = PRODUCT_FIXTURES.find((p) => p.id === item.productId);
+                            const fixtureProduct = qaFixturesAllowed
+                              ? PRODUCT_FIXTURES.find((p) => p.id === item.productId)
+                              : undefined;
                             const sizeOptions =
                               item.availableSizes && item.availableSizes.length > 0
                                 ? item.availableSizes

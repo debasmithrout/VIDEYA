@@ -22,9 +22,17 @@ import {
   persistLookbookDragHintDismissed,
   readLookbookDragHintDismissed,
 } from './lookbookBagUtils';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
+import { fetchLookbookOutfits } from '@/services/lookbookService';
 import { LOOKBOOK_OUTFITS } from './lookbookFixtures';
 import { LookbookThreeCanvas } from './LookbookThreeCanvas';
-import type { LookbookViewMode } from './types';
+import type { LookbookOutfit, LookbookViewMode } from './types';
+
+const EDITORIAL_RUNWAY_SHELLS: LookbookOutfit[] = LOOKBOOK_OUTFITS.map((outfit) => ({
+  ...outfit,
+  products: [],
+  hotspots: [],
+}));
 
 interface LookbookStudioProps {
   className?: string;
@@ -96,8 +104,38 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
   const dropNonce = useRef(0);
   const nativeDropTime = useRef(-Infinity);
 
-  const total = LOOKBOOK_OUTFITS.length;
-  const activeOutfit = LOOKBOOK_OUTFITS[activeIndex] ?? LOOKBOOK_OUTFITS[0];
+  const qaMode = isCustomerQaFixtureModeEnabled();
+  const [outfits, setOutfits] = useState<LookbookOutfit[]>(() =>
+    qaMode ? LOOKBOOK_OUTFITS : EDITORIAL_RUNWAY_SHELLS
+  );
+  const [lookbookError, setLookbookError] = useState<string | null>(null);
+  const [lookbookRetry, setLookbookRetry] = useState(0);
+
+  useEffect(() => {
+    if (qaMode) {
+      setOutfits(LOOKBOOK_OUTFITS);
+      setLookbookError(null);
+      return;
+    }
+    let active = true;
+    setLookbookError(null);
+    fetchLookbookOutfits().then((res) => {
+      if (!active) return;
+      if (res.data.length > 0) {
+        setOutfits(res.data);
+        setLookbookError(null);
+      } else {
+        setOutfits(EDITORIAL_RUNWAY_SHELLS);
+        setLookbookError(res.errorMessage ?? null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [qaMode, lookbookRetry]);
+
+  const total = outfits.length;
+  const activeOutfit = outfits[activeIndex] ?? outfits[0];
 
   useEffect(() => {
     return () => {
@@ -119,21 +157,21 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
 
   const handleSelectIndex = useCallback((idx: number) => {
     setActiveIndex(idx);
-    const nextOutfit = LOOKBOOK_OUTFITS[idx];
+    const nextOutfit = outfits[idx];
     setSelectedProductId(nextOutfit?.products[0]?.id ?? null);
-  }, []);
+  }, [outfits]);
 
   const handleEnterDetail = useCallback((idx: number) => {
     setIsPlaying(false);
     setActiveIndex(idx);
     setViewMode('detail');
     setMobileDrawerOpen(true);
-    const nextOutfit = LOOKBOOK_OUTFITS[idx];
+    const nextOutfit = outfits[idx];
     setSelectedProductId((prev) => {
       const stillInLook = nextOutfit?.products.some((p) => p.id === prev);
       return stillInLook ? prev : nextOutfit?.products[0]?.id ?? null;
     });
-  }, []);
+  }, [outfits]);
 
   const handleBackToLineup = useCallback(() => {
     setViewMode('lineup');
@@ -279,7 +317,7 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
             }`}
           >
             <LookbookThreeCanvas
-              outfits={LOOKBOOK_OUTFITS}
+              outfits={outfits}
               activeIndex={activeIndex}
               viewMode={viewMode}
               selectedProductId={selectedProductId}
@@ -321,6 +359,8 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
                 onItemAddedToBag={handleItemAddedNotice}
                 dragHintDismissed={dragHintDismissed}
                 onDismissDragHint={dismissDragHint}
+                unavailableMessage={lookbookError}
+                onRetry={() => setLookbookRetry((n) => n + 1)}
               />
             </div>
           )}
@@ -330,7 +370,9 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
         <div className="lg:hidden mt-4 flex items-center justify-between gap-3 p-3.5 bg-[var(--color-ice-blue)]/45 border border-[var(--color-ice-blue)] rounded-arch">
           <div className="min-w-0">
             <span className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[var(--color-fuchsia)] block">
-              {activeOutfit.lookCode} · {activeOutfit.products.length} PIECES
+              {activeOutfit.products.length > 0
+                ? `${activeOutfit.lookCode} · ${activeOutfit.products.length} PIECES`
+                : `${activeOutfit.lookCode} · EDITORIAL LOOK`}
             </span>
             <p className="font-editorial text-sm font-bold text-[var(--color-deep-blue)] truncate">
               {activeOutfit.title}
@@ -369,7 +411,7 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
               </button>
 
               <div className="flex items-center gap-1" role="tablist" aria-label="Select Look 01 to 06">
-                {LOOKBOOK_OUTFITS.map((outfit, idx) => {
+                {outfits.map((outfit, idx) => {
                   const isActive = idx === activeIndex;
                   return (
                     <button
@@ -473,6 +515,8 @@ export const LookbookStudio: React.FC<LookbookStudioProps> = ({ className = '' }
               onItemAddedToBag={handleItemAddedNotice}
               dragHintDismissed={dragHintDismissed}
               onDismissDragHint={dismissDragHint}
+              unavailableMessage={lookbookError}
+              onRetry={() => setLookbookRetry((n) => n + 1)}
             />
           </div>
         </div>

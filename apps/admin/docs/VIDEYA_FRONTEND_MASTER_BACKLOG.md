@@ -3,8 +3,9 @@
 **Maintained by:** Vishal (Frontend UI/UX & Integration)
 **Repository:** `https://github.com/debasmithrout/VIDEYA.git`
 **Branch:** `feature/fe-stylish-3d-winterwear`
-**Last Updated:** **Stage B — Customer Experience Refinement & Production Demo Cleanup**
-**Detailed File-Level Demo Tracker:** [`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md) (`DR-001`–`DR-027`)
+**Last Updated:** **Stage B Owner-Approved Finalization** *(Corrective catalog fixture isolation + Homepage CMS backlog expansion)*
+**Owner Approval:** Vishal explicitly reviewed and approved Stage B frontend changes (`410c5da1e303da1b1538f2a976d7be5bd94ae4f8`) and authorized corrective catalog fixture cleanup, Preview demo-flag removal, GitHub push to `feature/fe-stylish-3d-winterwear`, Preview-only deployment updates, and Dev notification. No merge into `testing`/`main` or Production deployment is authorized.
+**Detailed File-Level Demo Tracker:** [`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md) (`DR-001`–`DR-037`)
 
 > **Roadmap & Authorization Notice:** **Phase 9.6.1 — Merchandising & Campaign Control Center** (Stage A) is completed, and **Stage B — Customer Experience Refinement & Production Demo Cleanup** is the active milestone (NOT Phase 9.7). **No `testing` branch merge, `main` merge, Vercel/Render deployment, or production DB change is authorized by this backlog.**
 
@@ -20,7 +21,7 @@
 | Stage | Milestone | Scope & Primary Focus | Status / Authorization |
 |---|---|---|---|
 | **A** | **Phase 9.6.1** | Admin Merchandising & Campaign Control Center (`Collections & Drops`, `Pre-Orders`, `Discounts`, `Homepage Editor`, Backlog Correction) | **Completed** (`7c746ec5`) — Frontend-only (`apps/admin/**`) |
-| **B** | **Customer Experience Refinement** *(Current)* | Both-app demo cleanup, strict production fixture isolation, right-side Member Access drawer, Customer-only Auth UI (zero Admin gateways), permanent real Account dashboard, collapsible left account sidebar + mobile drawer, red Logout, file-level Demo Tracker, corrected Master Backlog | **UI Implemented** — awaits Vishal visual approval + Dev/Sadar chat replies before live integration |
+| **B** | **Customer Experience Refinement** *(Owner-Approved Finalization)* | Both-app demo cleanup, **full catalog/merchandising fixture isolation**, Vercel Preview demo-flag removal, right-side Member Access drawer, Customer-only Auth UI (zero Admin gateways), permanent real Account dashboard, collapsible left account sidebar + mobile drawer, red Logout, file-level Demo Tracker (`DR-001`–`DR-037`), corrected Master Backlog (**`97` IDs incl. Homepage CMS**) | **Owner Approved (Vishal)** — corrective finalization + Preview-only update; Dev/Sadar chat replies still pending |
 | **C** | **Connected Customer Features** | Google Maps Saved Address picker, Customer ↔ Admin Review moderation sync, full 13-state Returns & Refunds timeline, backend-authoritative VIP Pass tiers | `BLOCKED_BACKEND` / `BLOCKED_PROVIDER` / `BLOCKED_SCHEMA` — awaiting Dev & Sadar chat replies |
 | **D** | **Appearance & Customization** | Customer (`Account Settings -> General -> Appearance`) & Admin (Header toggle + Settings) `Light / Dark / System` theme (default `Light`), plus independent optional **Liquid Glass** experience (`OFF` by default) with isolated compatibility prototype | `DEFERRED_TO_APPROVED_STAGE` (Admin Liquid Glass scope needs Vishal confirmation) |
 | **E** | **Payment & Invoice Motion** | Backend-confirmed payment success animation (`POST /api/v1/checkout/payments/verify`) & invoice-generation motion sequence | `AWAITING_DEV_CHAT_REPLY` (Dev reel/animation reference required first) |
@@ -29,7 +30,7 @@
 
 ---
 
-## 2. Individually Tracked Master Requirements Registry (`65` IDs — All `61` Original IDs Preserved + `4` Stage B Additions)
+## 2. Individually Tracked Master Requirements Registry (`97` IDs — All `65` Existing IDs Preserved Un-renumbered + `32` Homepage CMS Additions)
 
 ### 2A. Demo Cleanup & Fixture Isolation (`DEMO-001` – `DEMO-005`)
 
@@ -47,9 +48,9 @@
 
 | ID | Requirement | Scope | Status | Owner | Backend Dependency | Approval Requirement | Target Stage | Acceptance Criteria | Evidence | Remaining Action |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `AUTH-001` | Preserve & upgrade existing right-side **Member Access** slide-in drawer (Guest: official emblem, concise welcome, `Sign In` + `Create Account`) | Customer | `AWAITING_OWNER_APPROVAL` | Vishal | `POST /api/v1/auth/login`, `/register` | Vishal UI approval + Dev chat reply | B | Right slide-in UX preserved; zero redundant technical copy | `StorefrontDrawers.tsx`, `stage-b/` screenshots | Await Vishal visual approval |
+| `AUTH-001` | Preserve & upgrade existing right-side **Member Access** slide-in drawer (Guest: official emblem, concise welcome, `Sign In` + `Create Account`) | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | `POST /api/v1/auth/login`, `/register` | **Vishal Approved (Stage B)** — Dev chat reply pending | B | Right slide-in UX preserved; zero redundant technical copy | `StorefrontDrawers.tsx`, `stage-b/` screenshots | Live backend auth E2E + Dev reply |
 | `AUTH-002` | Remove ALL public Customer-to-Admin gateways (`Admin Access` tab, `"Switch to Admin Access"`, `/admin-access` route, `"Admin Access Gateway"`, combined Customer+Admin headlines) | Customer | `IMPLEMENTED` | Vishal | Separate Admin `/login` on `:5174` isolated from `:5173` | Dev confirmation | B | Zero Admin routes/links in Customer app (`404` on `/admin-access`) | `App.tsx`, `AuthPage.tsx`, `StorefrontDrawers.tsx`, `authService.ts`, `stageBCustomerRefinement.test.tsx` | Await Dev chat confirm (`AWAITING_DEV_CHAT_REPLY`) |
-| `AUTH-003` | Place `Forgot Password?` cleanly near/below password field on Login form (remove redundant tab), preserving existing recovery screen | Customer | `AWAITING_OWNER_APPROVAL` | Vishal | `POST /api/v1/auth/forgot-password`, `/reset-password` | Vishal approval + Dev chat reply | B | Single clean link near password; `/forgot-password` reuses `ForgotPasswordPanel` | `AuthPage.tsx`, `ForgotPasswordPanel.tsx` | Await Vishal & Dev confirmation |
+| `AUTH-003` | Place `Forgot Password?` cleanly near/below password field on Login form (remove redundant tab), preserving existing recovery screen | Customer | `AWAITING_DEV_CHAT_REPLY` | Vishal | `POST /api/v1/auth/forgot-password`, `/reset-password` | **Vishal Approved (Stage B)** — Dev chat reply pending | B | Single clean link near password; `/forgot-password` reuses `ForgotPasswordPanel` | `AuthPage.tsx`, `ForgotPasswordPanel.tsx` | Await Dev confirmation |
 | `AUTH-004` | Authenticated right-side Member Access drawer: real avatar or initials, real name/email, conditional verified VIP badge, 9 account shortcuts, red `Logout` | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | `/api/v1/auth/session`, `/auth/logout`, `/customer/profile` | Vishal UI check | B | Real avatar/initials only; `Logout` requires server confirmation (`200`/`401`) with error handling & double-submit guard | `StorefrontDrawers.tsx`, `CustomerAuthContext.tsx` | Live signed-in E2E (Stage G) |
 | `AUTH-005` | Server-enforced Customer/Admin cookie & RBAC isolation (UX link removal never substitutes for backend RBAC) | Both | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Dev & Vishal | HttpOnly cookies + `requireCustomerAuth` / `requireAdminAuth` | Security review | Ongoing | `401`/`403` enforced server-side regardless of URL navigation | Backend `routes.ts` audit + Admin CDP checks | Combined live E2E (Stage G) |
 | `AUTH-006` | *(Stage B Discovery)* Google Sign-In / OAuth endpoint & UI integration | Customer | `BLOCKED_BACKEND` | Dev | Absent from `backend/src/modules/customer-auth/routes.ts` and `apps/customer/src` | Dev chat confirmation | C / Future | Do not render nonfunctional Google button until backend OAuth route exists | Read-only backend route audit | Confirm with Dev in chat |
@@ -61,7 +62,7 @@
 | ID | Requirement | Scope | Status | Owner | Backend Dependency | Approval Requirement | Target Stage | Acceptance Criteria | Evidence | Remaining Action |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `ACCOUNT-001` | Convert approved preview `/account` design permanently into real authenticated Customer Dashboard (Overview, Profile, Orders, Wishlist, Saved Addresses, Reviews, Returns, VIP Pass, Settings) | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | `/api/v1/customer/profile`, `/overview`, `/orders`, `/addresses`, `/returns`, `/reviews` | Vishal visual check | B | Preserves dark-left + white-card reference with zero fictional identity | `CustomerAccountPage.tsx`, `stage-b/` screenshots | Live signed-in E2E (Stage G) |
-| `ACCOUNT-002` | Collapsible left account sidebar (`256px` / `72px` icon rail + tooltips + red `Logout`) & separate mobile left-side slide-in drawer (`data-drawer="account-left"`, scroll lock, Escape, focus trap) | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | None | Vishal UI approval | B | Distinct from right Member Access drawer; smooth collapse & mobile drawer | `AccountShellLayout.tsx`, `stageBCustomerRefinement.test.tsx`, 12-viewport CDP | Await Vishal visual approval |
+| `ACCOUNT-002` | Collapsible left account sidebar (`256px` / `72px` icon rail + tooltips + red `Logout`) & separate mobile left-side slide-in drawer (`data-drawer="account-left"`, scroll lock, Escape, focus trap) | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | None | **Vishal Approved (Stage B)** | B | Distinct from right Member Access drawer; smooth collapse & mobile drawer | `AccountShellLayout.tsx`, `stageBCustomerRefinement.test.tsx`, 12-viewport CDP | Live signed-in E2E (Stage G) |
 | `ACCOUNT-003` | Surface real contact verification flags (`emailVerified`, `mobileVerified`) without inferring verification from field presence | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal & Dev | `CustomerProfileDtoSchema` + `POST /auth/verify-contact` | Dev parity | B | Exact boolean badges (`Verified` vs `Verification Pending`) | `CustomerAccountPage.tsx` | Live OTP provider verification (Sadar) |
 | `ACCOUNT-004` | Cloud Wishlist persistence (`localStorage` retained cleanly in v1.0) | Both | `BLOCKED_SCHEMA` | Sadar & Dev | No `wishlist` module in `backend/src/modules/` or `public.wishlists` in v1.0 DB | Sadar schema decision | C / v1.1 | Honest `localStorage` disclosure on `/account/wishlist` | `CustomerWishlistPage.tsx`, backend route scan | Await Sadar chat reply |
 | `ACCOUNT-005` | *(Stage B Discovery)* Safe double-submit-guarded Logout with honest error reporting (both Customer & Admin) | Both | `IMPLEMENTED` | Vishal | `POST /api/v1/auth/logout`, `POST /api/v1/admin/auth/logout` | Complete | B | Never displays logout success on network/5xx error; clears cleanly on `200`/`401` | `CustomerAuthContext.tsx`, `AdminAuthContext.tsx`, Stage B unit tests | Live cookie logout E2E (Stage G) |
@@ -142,19 +143,100 @@
 
 ---
 
-## 3. Demo Removal Tracker Summary (Linked to Full 27-Row File-Level Registry)
+### 2G. Homepage & Merchandising CMS Requirements (`CMS-001` – `CMS-032`)
+
+> **Owner Clarification (Stage B Finalization):** Authorized administrators must eventually manage Customer homepage content from the VIDEYA Admin Panel **without code edits, GitHub pushes, or frontend redeployments** for routine content updates. Phase 9.6.1 created `HomepageEditorPage.tsx` (`enableHomepageCms = false` in v1.0), **NOT** live CMS publishing. Every CMS capability below is tracked individually; **none** are marked live-published until backend APIs, DB schema, and live E2E verification exist.
+>
+> **CMS Classification Vocabulary:** `Existing implemented UI` · `QA-only preview` · `Live API integrated` · `Backend-dependent` · `Database-dependent` · `Not yet implemented` · `Live verification pending`
+
+#### Banner and Campaign Management (`CMS-001` – `CMS-006`)
+
+| ID | CMS Requirement | CMS Classification | Status | Owner | Backend / DB Dependency | Remaining Action |
+|---|---|---|---|---|---|---|
+| `CMS-001` | Add, edit, archive, and reorder hero campaign slides | `Existing implemented UI`, `QA-only preview`, `Backend-dependent`, `Database-dependent` | `BLOCKED_BACKEND` | Vishal, Dev & Sadar | `/api/v1/admin/homepage/campaigns` + DB ordering table | Deferred CMS milestone; keep `enableHomepageCms = false` |
+| `CMS-002` | Manage desktop and mobile campaign banner images independently (signed media upload) | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Vishal, Dev & Sadar | Cloudinary signed upload + responsive media columns | Confirm media storage contract with Dev & Sadar |
+| `CMS-003` | Manage campaign videos and poster images with format/size validation | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Vishal, Dev & Sadar | Cloudinary video transformation / poster asset schema | Confirm video budget & CDN rules with Sadar |
+| `CMS-004` | Edit slide headline and supporting description text | `Existing implemented UI`, `QA-only preview`, `Backend-dependent`, `Database-dependent` | `BLOCKED_BACKEND` | Vishal & Dev | Campaign content schema + `/api/v1/homepage` payload | Wire after backend contract approval |
+| `CMS-005` | Edit CTA button labels and validated internal destination routes | `Existing implemented UI`, `QA-only preview`, `Backend-dependent` | `BLOCKED_BACKEND` | Vishal & Dev | Server-side route allowlist validation (prevent open redirects) | Define allowed destination schema with Dev |
+| `CMS-006` | Campaign activation toggle and IST start/end scheduling | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Sadar | Server scheduler / query-time IST activation window | Confirm cron/query evaluation with Dev |
+
+#### Deals and Promotions (`CMS-007` – `CMS-012`)
+
+| ID | CMS Requirement | CMS Classification | Status | Owner | Backend / DB Dependency | Remaining Action |
+|---|---|---|---|---|---|---|
+| `CMS-007` | Curate selected products and collections for homepage deals pedestal | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Vishal | `/api/v1/admin/deals` + join table to `products`/`collections` | Confirm deals curation API with Dev |
+| `CMS-008` | Configure valid discounts and promotional offers (percent/flat/caps) | `Existing implemented UI`, `QA-only preview`, `Backend-dependent`, `Database-dependent` | `BLOCKED_BACKEND` | Dev & Vishal | `enableDiscountsCrud = false`; `/api/v1/admin/discounts` | Deferred v1.1 backend module |
+| `CMS-009` | Configure seasonal promotion campaigns (e.g., Winter Sale banner metadata) | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Vishal | Campaign-to-promotion link (no hardcoded `"30% OFF"`!) | Keep hero discount derived strictly from verified deals |
+| `CMS-010` | Manage promotion start and expiry dates in IST with automatic expiration | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Sadar | Authoritative server timestamp check | Confirm IST storage format with Sadar |
+| `CMS-011` | Enable and disable controls for individual deals and promotions | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Vishal | Atomic `PATCH` toggle + audit log | Confirm RBAC role permissions |
+| `CMS-012` | Guarantee real backend-authoritative pricing, GST, and coupon eligibility (zero client math) | `Live API integrated` (Checkout quote contract), `Backend-dependent` (deals pricing) | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Dev | `/api/v1/checkout/quote`, `/deals` | Verify live server pricing in Stage G |
+
+#### Homepage Content Management (`CMS-013` – `CMS-018`)
+
+| ID | CMS Requirement | CMS Classification | Status | Owner | Backend / DB Dependency | Remaining Action |
+|---|---|---|---|---|---|---|
+| `CMS-013` | Manage Winterwear & Live Drops section headings, copy, and featured slots | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Vishal & Dev | `/api/v1/homepage` section config JSON/tables | Define schema with Dev & Sadar |
+| `CMS-014` | Manage New Drops highlights and release-window presentation metadata | `Live API integrated` (`drops/upcoming` contract), `Backend-dependent` (CMS copy) | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Dev & Vishal | `/api/v1/admin/drops` + Customer `/drops/upcoming` | Live DB E2E (Stage G) + CMS copy wiring |
+| `CMS-015` | Manage Featured Collections linked to homepage category/collection tiles | `Live API integrated` (`admin/collections`), `Backend-dependent` (homepage slot mapping) | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Dev & Vishal | `/api/v1/admin/collections` + homepage slot relation | Confirm homepage slot mapping with Dev |
+| `CMS-016` | Manage optional Announcement Bar / campaign ticker content where supported | `Not yet implemented`, `Backend-dependent`, `Database-dependent` | `DEFERRED_TO_APPROVED_STAGE` | Vishal & Dev | Only if owner explicitly approves restoring ticker bar | Confirm scope with Vishal before enabling |
+| `CMS-017` | Manage White 3D Runway Lookbook outfits, editorial cutouts, pins, and featured product associations | `Backend-dependent`, `Database-dependent`, `Not yet implemented` (`enableLookbookCms = false`) | `BLOCKED_BACKEND` | Dev, Sadar & Vishal | `/api/v1/lookbook` + `/api/v1/admin/lookbook` + 3D pin coordinates schema | Do not replace White 3D Runway UX |
+| `CMS-018` | Manage other approved homepage editorial content (statement copy, story block, guarantees copy) | `Not yet implemented`, `Backend-dependent`, `Database-dependent` | `BLOCKED_BACKEND` | Vishal & Dev | Structured CMS key-value content table | Define editable field allowlist |
+
+#### Publishing Workflow (`CMS-019` – `CMS-027`)
+
+| ID | CMS Requirement | CMS Classification | Status | Owner | Backend / DB Dependency | Remaining Action |
+|---|---|---|---|---|---|---|
+| `CMS-019` | Draft editing isolated from live published homepage content | `Existing implemented UI` (editor stub), `Backend-dependent`, `Database-dependent` | `BLOCKED_BACKEND` | Dev & Sadar | Draft vs published revision tables (`version`, `status`) | Confirm versioning schema |
+| `CMS-020` | Responsive preview (mobile, tablet, desktop) of draft homepage before publishing | `Not yet implemented`, `Backend-dependent` | `DEFERRED_TO_APPROVED_STAGE` | Vishal & Dev | Signed draft-preview token or embedded preview iframe | Design secure preview token with Dev |
+| `CMS-021` | Explicit Publish action promoting validated draft to authoritative live payload | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Sadar | Transactional `POST /api/v1/admin/homepage/publish` + cache purge | Never mark functional from UI mock alone |
+| `CMS-022` | Unpublish or Archive live campaigns/sections safely with rollback support | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Sadar | Soft-archive status + previous-revision restore | Confirm rollback retention policy |
+| `CMS-023` | Scheduled publishing & automatic expiry across IST time windows | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Sadar | Server job or query-time windowing (zero client clock trust) | Confirm scheduler infra |
+| `CMS-024` | Pre-publish validation (required alt text, image aspect ratios, valid routes, active SKUs, no duplicate discounts) | `Not yet implemented`, `Backend-dependent` | `BLOCKED_BACKEND` | Vishal & Dev | Zod/DTO server validation + inline Admin error list | Co-author validation rules |
+| `CMS-025` | Server-enforced RBAC authorization for draft vs publish actions (`OWNER` / `MANAGER` / `CONTENT_STAFF`) | `Backend-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev | `requireAdminRole(...)` permission matrix | Confirm whether `CONTENT_STAFF` may publish or only draft |
+| `CMS-026` | Immutable audit history of who edited, published, archived, or rolled back homepage content | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Sadar | `admin_activity_logs` entries + diff snapshot | Confirm audit payload retention |
+| `CMS-027` | Safe recovery from failed publishing (atomic DB transaction; never leave live homepage blank/half-published) | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Sadar | Atomic transaction + previous snapshot preservation + clear retry UI | Require rollback test before launch |
+
+#### Homepage CMS Architecture Requirements (`CMS-028` – `CMS-032`)
+
+| ID | CMS Requirement | CMS Classification | Status | Owner | Backend / DB Dependency | Remaining Action |
+|---|---|---|---|---|---|---|
+| `CMS-028` | All homepage CMS changes persisted through verified backend APIs (zero `localStorage` pretending to publish) | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Vishal | REST API contract under `/api/v1/admin/homepage*` | Author API contract before Stage C+ CMS build |
+| `CMS-029` | Customer homepage consumes authoritative published CMS payload with honest loading/empty/unavailable states | `Live API integrated` (flag-gated `fetchActiveHomepageCampaigns` stub), `Backend-dependent`, `Live verification pending` | `BLOCKED_BACKEND` | Vishal & Dev | `GET /api/v1/homepage` (enable `V1_CUSTOMER_SCOPE.enableHomepageCms` after backend ships) | Keep `enableHomepageCms = false` until API live |
+| `CMS-030` | Routine approved content updates take effect without code edits, GitHub pushes, or frontend redeployments | `Backend-dependent`, `Database-dependent`, `Not yet implemented` | `BLOCKED_BACKEND` | Dev & Vishal | Cache TTL / SWR invalidation policy | Confirm CDN / API cache headers |
+| `CMS-031` | Preserve mandatory four homepage sections & exact order (`1. HeroBannerBand`, `2. LookbookStudio`, `3. DealsPedestalStrip`, `4. FlipWindowDeck`); NO unrestricted source-code or layout editing | `Existing implemented UI` (locked order enforced in code & tests) | `IMPLEMENTED` | Vishal | Schema disallows arbitrary HTML/JS/CSS or reordering bands 1–4 | Preserve invariant in CMS schema & tests |
+| `CMS-032` | Preserve existing RBAC and V1 scope restrictions (`enableHomepageCms = false`, `enableLookbookCms = false`, `enableDiscountsCrud = false`) until explicitly approved | `Existing implemented UI` | `IMPLEMENTED` | Vishal | `V1_ADMIN_SCOPE` / `V1_CUSTOMER_SCOPE` locks | Flip only via approved release PR |
+
+#### Explicit Homepage CMS Dependency Questions for Dev & Sadar
+
+**For Dev (Backend API & Authorization):**
+1. What exact route structure and DTOs will power `/api/v1/homepage` (public published payload) and `/api/v1/admin/homepage/*` (draft CRUD, reorder, preview token, publish, archive, rollback)?
+2. Which Admin roles (`OWNER`, `MANAGER`, `CONTENT_STAFF`) can save drafts vs directly publish/unpublish/schedule campaigns and deals?
+3. Will `GET /api/v1/lookbook` be added to serve published White 3D Runway outfits, hotspot pin coordinates, and live SKU pricing/stock?
+4. What server-side validation & redirect allowlist rules apply to CTA destinations, discount overlaps, and missing media?
+5. What cache TTL / revalidation mechanism ensures published changes appear immediately on Customer without redeploying Vercel?
+6. How are scheduled IST activations/expiries evaluated (query-time `NOW()` comparison vs cron worker)?
+
+**For Sadar (Database, Storage & RLS):**
+1. Which Supabase tables and versioning columns (`homepage_revisions`, `campaign_slides`, `lookbook_outfits`, `homepage_deals`, `cms_audit_snapshots`) will store drafts, published state, and rollback history?
+2. What RLS policies guarantee public `anon` reads **only** `published` + active-window records while mutations require verified Admin service-role/RPC authorization?
+3. What Cloudinary folders, upload signing endpoints, size/codec limits (especially hero videos & poster images), and retention cleanup apply to CMS media?
+4. Confirm database transaction/RPC guarantees so a failed publish cannot leave the live homepage empty or partially updated.
+
+---
+
+## 3. Demo Removal Tracker Summary (Linked to Full 37-Row File-Level Registry)
 Full table with exact paths, routes, classifications, replacements, data sources, owners, backend dependencies, verification evidence, statuses, and remaining gaps lives in:
-**[`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md)** (`DR-001` through `DR-027`).
+**[`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md)** (`DR-001` through `DR-037`).
 
 Summary counts:
 - **Public Demo Entries / Customer-to-Admin Gateways Removed or Strictly Isolated:** `DR-001`, `DR-002`, `DR-003`, `DR-004`, `DR-007`, `DR-022` (`6` findings).
-- **Live-Path Fixture Fallbacks Eliminated:** `DR-005`, `DR-006`, `DR-008`, `DR-009`, `DR-010`, `DR-021`, `DR-023`, `DR-024` (`8` findings).
-- **Retained Isolated QA / Test Fixtures:** `DR-015`, `DR-016`, `DR-017`, `DR-025`, `DR-027` (`5` findings).
+- **Live-Path Fixture Fallbacks Eliminated / Hardened:** `DR-005`, `DR-006`, `DR-008`, `DR-009`, `DR-010`, `DR-021`, `DR-023`, `DR-024`, `DR-028`, `DR-029`, `DR-030`, `DR-031`, `DR-032`, `DR-033`, `DR-034`, `DR-035`, `DR-036` (`17` findings).
+- **Retained Isolated QA / Test Fixtures:** `DR-015`, `DR-016`, `DR-017`, `DR-025`, `DR-027`, `DR-037` (`6` findings).
 - **Unverified Media / Brand / Placeholder / Deferred Items Documented:** `DR-011`, `DR-012`, `DR-013`, `DR-014`, `DR-018`, `DR-019`, `DR-020`, `DR-026` (`8` findings).
 
 ---
 
-## 4. Final Completeness Cross-Reference Gate (Original `30` + Expanded Stage B Items = `48` Verified Entries)
+## 4. Final Completeness Cross-Reference Gate (Original `30` + Stage B `18` + Homepage CMS `5` = `53` Verified Entries)
 
 | Required Backlog Item | Mapped ID(s) | Status | Target Stage | Owner |
 |---|---|---|---|---|
@@ -206,3 +288,8 @@ Summary counts:
 | 46. Dev & Sadar chat-reply workflow | `PAYMENT-003`, Stage B Report §§31–32 | `AWAITING_DEV_CHAT_REPLY` / `AWAITING_SADAR_CHAT_REPLY` | Ongoing | Dev & Sadar |
 | 47. No unauthorized integration merge | Stage G Roadmap Notice | `IMPLEMENTED` | Locked | Vishal |
 | 48. No unauthorized deployment | Stage G Roadmap Notice | `IMPLEMENTED` | Locked | Vishal |
+| 49. Homepage CMS Banner & Campaign Management | `CMS-001..006` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
+| 50. Homepage CMS Deals & Promotions | `CMS-007..012` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
+| 51. Homepage CMS Content Management | `CMS-013..018` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
+| 52. Homepage CMS Publishing Workflow | `CMS-019..027` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
+| 53. Homepage CMS Architecture (no-redeploy, locked order 1–4, RBAC) | `CMS-028..032` | `PARTIALLY_IMPLEMENTED` | Future CMS Milestone | Vishal, Dev & Sadar |

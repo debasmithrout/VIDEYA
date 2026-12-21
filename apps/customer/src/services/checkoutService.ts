@@ -7,6 +7,7 @@ import {
   validateDevPreviewCoupon,
 } from '@/data/checkoutDevFixtures';
 import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import type {
   CheckoutBillingQuote,
   CheckoutOrderSubmissionPayload,
@@ -28,7 +29,7 @@ export async function validateCheckoutCart(
     return { lines: [], source: 'api' };
   }
 
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     const lines: ValidatedCartLine[] = cart.map((item) => {
       const product = PRODUCT_FIXTURES.find((p) => p.id === item.productId);
       const targetColor = item.colorName.trim().toLowerCase();
@@ -261,7 +262,7 @@ export async function fetchAvailablePaymentMethods(options: {
   isDevPreview: boolean;
   isAuthenticated?: boolean;
 }): Promise<{ methods: PaymentMethodConfig[]; available: boolean }> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return { methods: DEV_PAYMENT_METHODS_FIXTURE, available: true };
   }
 

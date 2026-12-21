@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
 import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
-import { DEALS_PEDESTAL_FIXTURES } from '@/data/catalogFixtures';
 import {
   fetchActiveHomepageCampaigns,
   type HomepageCampaignSlide,
@@ -21,7 +20,7 @@ export interface VerifiedWinterSaleOffer {
 }
 
 export function deriveVerifiedWinterSaleOffer(
-  deals: DealOffer[] = DEALS_PEDESTAL_FIXTURES,
+  deals: DealOffer[] = [],
   campaigns: HomepageCampaignSlide[] = []
 ): VerifiedWinterSaleOffer {
   const campaignWithPct = campaigns.find((c) => /(\d{1,2})%\s*off/i.test(`${c.headline} ${c.supportingText}`));
@@ -125,7 +124,7 @@ export function pauseCampaign(paused: boolean, hovered: boolean, focused: boolea
   return paused || hovered || focused || reduced || !visible || !loaded;
 }
 
-export function HeroBannerBand({ deals = DEALS_PEDESTAL_FIXTURES }: { deals?: DealOffer[] } = {}) {
+export function HeroBannerBand({ deals = [] }: { deals?: DealOffer[] } = {}) {
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);

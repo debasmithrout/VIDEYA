@@ -222,11 +222,12 @@ Sadar, please verify the following database/provider items in the shared VIDEYA 
 
 ---
 
-## 33. Owner Approval Requirements — **`AWAITING_OWNER_APPROVAL`**
-- Guest right-side `MEMBER ACCESS` drawer visual review & Sign In / Create Account arrangement.
-- `Forgot Password?` placement cleanly beneath the password input on `/login`.
-- Permanent real `/account` overview presentation & collapsible left desktop sidebar / mobile drawer visual review.
-- Confirm whether Admin Liquid Glass expansion (Stage D) should be included or Customer-only.
+## 33. Owner Approval Requirements — **`APPROVED BY VISHAL (Stage B Finalization)`**
+- **Vishal explicitly reviewed and approved** Stage B frontend changes (`410c5da1e303da1b1538f2a976d7be5bd94ae4f8`), including the Guest right-side `MEMBER ACCESS` drawer, `Forgot Password?` placement on `/login`, and the permanent real `/account` overview with collapsible left desktop sidebar / mobile drawer.
+- Authorized limited corrective catalog/merchandising fixture cleanup (`DR-028`–`DR-037`), Homepage CMS backlog expansion (`CMS-001`–`CMS-032`, bringing Master Backlog to `97` IDs), Vercel Preview demo-flag removal (`VITE_ENABLE_PREVIEW_DEMO`), GitHub push to `origin/feature/fe-stylish-3d-winterwear`, Preview-only deployment updates, and a Dev notification message.
+- **Not authorized:** Production deployment, merging into `testing`/`main`, backend/database edits, or starting Stage C.
+- Remaining owner decision for Stage D: confirm whether Admin Liquid Glass expansion should be included alongside Customer.
+- Full finalization verification & deployed Preview URLs are recorded in `apps/customer/STAGE_B_FINALIZATION_REPORT.md`.
 
 ## 34. Changed-File Inventory
 - **Customer (`apps/customer/**`):** `src/lib/qaFixtureMode.ts`, `src/vite-env.d.ts`, `src/types/auth.ts`, `src/types/account.ts`, `src/context/CustomerAuthContext.tsx`, `src/services/authService.ts`, `src/services/customerProfileService.ts`, `src/services/customerOrdersService.ts`, `src/services/customerAddressService.ts`, `src/App.tsx`, `src/components/layout/StorefrontDrawers.tsx`, `src/pages/AuthPage.tsx`, `src/pages/CheckoutPage.tsx`, `src/components/account/AccountShellLayout.tsx`, `src/components/account/AddressFormModal.tsx`, `src/pages/account/CustomerAccountPage.tsx`, `src/pages/account/CustomerOrdersPage.tsx`, `src/pages/account/CustomerWishlistPage.tsx`, `src/pages/account/AccountSubSectionPage.tsx`, `src/data/accountDevFixtures.ts`, `tests/stageBCustomerRefinement.test.tsx`, `tests/backendAlignmentIntegration.test.tsx`, `docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`, `docs/stage-b/*.png`, `STAGE_B_CUSTOMER_EXPERIENCE_REFINEMENT_REPORT.md`.

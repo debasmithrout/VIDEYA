@@ -32,9 +32,9 @@ import { CompleteTheFitSection } from '@/components/pdp/CompleteTheFitSection';
 import { BackInStockNotifyCard } from '@/components/catalog/BackInStockNotifyCard';
 
 import { useStorefront } from '@/context/StorefrontContext';
-import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import { resolveProductFitProfile } from '@/lib/fitRecommendation';
 import {
+  fetchCatalogProducts,
   fetchProductBySlug,
   formatInr,
   getProductTotalStock,
@@ -70,7 +70,10 @@ export function ProductDetailPage() {
   const { addToCart, toggleWishlist, isWishlisted, cartSyncError } = useStorefront();
 
   const [product, setProduct] = useState<Product | null>(null);
+  const [relatedCatalog, setRelatedCatalog] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [failedVideo, setFailedVideo] = useState<string>();
   const [viewMode, setViewMode] = useState<'gallery' | '3d' | 'video'>('gallery');
@@ -137,6 +140,7 @@ export function ProductDetailPage() {
     setSelectedSize(undefined);
     setQuantity(1);
     setPurchaseError(null);
+    setErrorMessage(null);
     setRatingSummary(null);
     setDeliveryResult(null);
 
@@ -144,6 +148,7 @@ export function ProductDetailPage() {
       if (!active) return;
       const loaded = res.data;
       setProduct(loaded);
+      setErrorMessage(res.errorMessage ?? null);
       if (loaded) {
         setSelectedColor(loaded.available_colors[0]?.name ?? 'Default');
         getProductRatingSummary(loaded.id)
@@ -155,6 +160,23 @@ export function ProductDetailPage() {
           .catch(() => {
             // Leave rating badge absent if review summary fails
           });
+        fetchCatalogProducts({
+          collection: 'all',
+          categories: [],
+          sizes: [],
+          colors: [],
+          sort: 'featured',
+          page: 1,
+          limit: 12,
+        }).then((catRes) => {
+          if (active && !catRes.errorMessage) {
+            setRelatedCatalog(catRes.products);
+          } else if (active) {
+            setRelatedCatalog([]);
+          }
+        });
+      } else {
+        setRelatedCatalog([]);
       }
       setLoading(false);
     });
@@ -162,18 +184,18 @@ export function ProductDetailPage() {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, retryNonce]);
 
   const relatedProducts = useMemo(() => {
-    if (!product) return PRODUCT_FIXTURES.slice(0, 4);
-    const sameCategory = PRODUCT_FIXTURES.filter(
+    if (!product || relatedCatalog.length === 0) return [];
+    const sameCategory = relatedCatalog.filter(
       (p) => p.id !== product.id && p.category === product.category
     );
-    const others = PRODUCT_FIXTURES.filter(
+    const others = relatedCatalog.filter(
       (p) => p.id !== product.id && p.category !== product.category
     );
     return [...sameCategory, ...others].slice(0, 4);
-  }, [product]);
+  }, [product, relatedCatalog]);
 
   if (loading) {
     return (
@@ -183,6 +205,37 @@ export function ProductDetailPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7 aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl" />
             <div className="lg:col-span-5 h-[520px] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!product && errorMessage) {
+    return (
+      <main className="min-h-screen bg-[var(--color-ice-blue)] py-20">
+        <div role="alert" className="max-w-xl mx-auto px-4 text-center bg-white border border-[var(--border-strong)] p-10 rounded-2xl space-y-4">
+          <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">CATALOG UNAVAILABLE</p>
+          <h1 className="editorial-heading text-3xl font-bold text-[var(--color-deep-blue)] uppercase">
+            Unable to Load Garment
+          </h1>
+          <p className="text-sm text-[var(--ink-secondary)]">
+            {errorMessage}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setRetryNonce((n) => n + 1)}
+              className="inline-flex items-center gap-2 min-h-[44px] px-6 py-3 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full transition-colors cursor-pointer"
+            >
+              Retry
+            </button>
+            <Link
+              to="/collections/all"
+              className="inline-flex items-center gap-2 min-h-[44px] px-6 py-3 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" /> Browse All Garments
+            </Link>
           </div>
         </div>
       </main>
@@ -894,30 +947,32 @@ export function ProductDetailPage() {
         </div>
 
         {/* Related Products Section */}
-        <div className="vd-related mt-16 pt-12 border-t border-[var(--border-subtle)]">
-          <div className="flex items-end justify-between gap-4 mb-8">
-            <div>
-              <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
-                PAIR WITH THIS SILHOUETTE
-              </p>
-              <h2 className="editorial-heading text-2xl sm:text-3xl font-bold text-[var(--color-deep-blue)] uppercase mt-1">
-                Complementary Collection Pieces
-              </h2>
+        {relatedProducts.length > 0 && (
+          <div className="vd-related mt-16 pt-12 border-t border-[var(--border-subtle)]">
+            <div className="flex items-end justify-between gap-4 mb-8">
+              <div>
+                <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
+                  PAIR WITH THIS SILHOUETTE
+                </p>
+                <h2 className="editorial-heading text-2xl sm:text-3xl font-bold text-[var(--color-deep-blue)] uppercase mt-1">
+                  Complementary Collection Pieces
+                </h2>
+              </div>
+              <Link
+                to="/collections/all"
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-full transition-colors"
+              >
+                View All
+              </Link>
             </div>
-            <Link
-              to="/collections/all"
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-full transition-colors"
-            >
-              View All
-            </Link>
-          </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-            {relatedProducts.map((item) => (
-              <ProductCard key={item.id} product={item} />
-            ))}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+              {relatedProducts.map((item) => (
+                <ProductCard key={item.id} product={item} />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* Enlarged Image Zoom Lightbox */}
