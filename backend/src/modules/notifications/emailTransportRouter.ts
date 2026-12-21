@@ -3,14 +3,22 @@ import type { Transporter } from 'nodemailer';
 import type { AppEnv } from '../../config/env.js';
 import { ServiceUnavailableError } from '../../utils/errors.js';
 import type { TransactionalEmailPayload, TransactionalEmailResult } from '../auth/ports.js';
-import { sendResendTransactionalEmail } from './resendTransport.js';
-import { sendSmtpTransactionalEmail } from './smtpTransport.js';
+import { isResendDirectConfigured, sendResendTransactionalEmail } from './resendTransport.js';
+import { isSmtpConfigured, sendSmtpTransactionalEmail } from './smtpTransport.js';
 
 export interface EmailRouterOptions {
   fetchImpl?: typeof fetch;
   transporter?: Transporter;
   logger?: FastifyBaseLogger;
   maxIdempotentRetries?: number;
+}
+
+export function isEmailTransportConfigured(env: AppEnv): boolean {
+  const provider = env.notifications.emailProvider;
+  if (provider === 'mock') return true;
+  if (provider === 'smtp') return isSmtpConfigured(env);
+  if (provider === 'resend') return isResendDirectConfigured(env);
+  return false;
 }
 
 /**

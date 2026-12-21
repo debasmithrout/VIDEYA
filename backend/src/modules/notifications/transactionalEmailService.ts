@@ -20,7 +20,10 @@ import type {
   OutboxEventType,
 } from '../outbox/types.js';
 import type { ReturnRequestRecord } from '../returns/types.js';
-import { isResendDirectConfigured, sendResendTransactionalEmail } from './resendTransport.js';
+import {
+  isEmailTransportConfigured,
+  sendTransactionalEmailViaConfiguredProvider,
+} from './emailTransportRouter.js';
 import {
   buildAccountSecurityAlertEmail,
   buildAdminFailedEmailAlertEmail,
@@ -104,7 +107,7 @@ export class TransactionalEmailService {
     const portConfigured = Boolean(
       this.notifications?.isConfigured() && this.notifications?.sendTransactionalEmail
     );
-    return portConfigured || isResendDirectConfigured(this.env);
+    return portConfigured || isEmailTransportConfigured(this.env);
   }
 
   private rememberDedupKey(key: string): void {
@@ -166,15 +169,15 @@ export class TransactionalEmailService {
       return this.notifications.sendTransactionalEmail(enriched);
     }
 
-    if (isResendDirectConfigured(this.env)) {
-      return sendResendTransactionalEmail(this.env, enriched, {
+    if (isEmailTransportConfigured(this.env)) {
+      return sendTransactionalEmailViaConfiguredProvider(this.env, enriched, {
         fetchImpl: this.fetchImpl,
         logger: this.logger,
       });
     }
 
     throw new ServiceUnavailableError(
-      'Resend email provider is not configured.',
+      'Transactional email provider is not configured.',
       'NOTIFICATION_SERVICE_UNCONFIGURED'
     );
   }

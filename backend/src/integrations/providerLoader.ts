@@ -17,6 +17,10 @@ import {
 } from '../modules/auth/ports.js';
 import { sendTransactionalEmailViaConfiguredProvider } from '../modules/notifications/emailTransportRouter.js';
 import {
+  buildEmailVerificationOtpEmail,
+  buildPasswordRecoveryEmail,
+} from '../modules/notifications/templates.js';
+import {
   createUnconfiguredShippingProvider,
   type ShippingProviderPort,
 } from '../modules/shipping/ports.js';
@@ -357,6 +361,73 @@ export async function loadShiprocketShippingProvider(
   return bridgeShippingAdapter(rawAdapter);
 }
 
+function createEmailRouterNotificationDispatcher(
+  base: NotificationDispatcherPort,
+  env: AppEnv,
+  logger?: FastifyBaseLogger
+): NotificationDispatcherPort {
+  const dispatchEmail = async (payload: TransactionalEmailPayload) =>
+    sendTransactionalEmailViaConfiguredProvider(
+      env,
+      { ...payload, replyTo: payload.replyTo ?? env.notifications.supportEmail },
+      { logger }
+    );
+
+  return {
+    ...base,
+    isConfigured: () => true,
+    sendCustomerContactVerification: async (params) => {
+      const rendered = buildEmailVerificationOtpEmail({
+        fullName: 'VIDEYA Customer',
+        otpCode: params.otpCode,
+        expiresInMinutes: params.expiresInMinutes,
+        supportEmail: env.notifications.supportEmail,
+      });
+      await dispatchEmail({
+        to: params.email,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
+    },
+    sendCustomerRecoveryOtp: async (params) => {
+      if (params.channel !== 'email') {
+        throw new ServiceUnavailableError(
+          'SMS recovery OTP is disabled in local email testing mode.',
+          'SMS_PROVIDER_UNCONFIGURED'
+        );
+      }
+      const rendered = buildPasswordRecoveryEmail({
+        portal: 'customer',
+        codeOrToken: params.otpCode,
+        expiresInMinutes: params.expiresInMinutes,
+        supportEmail: env.notifications.supportEmail,
+      });
+      await dispatchEmail({
+        to: params.email,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
+    },
+    sendAdminRecoveryNotice: async (params) => {
+      const rendered = buildPasswordRecoveryEmail({
+        portal: 'admin',
+        codeOrToken: params.recoveryToken,
+        expiresInMinutes: params.expiresInMinutes,
+        supportEmail: env.notifications.supportEmail,
+      });
+      await dispatchEmail({
+        to: params.email,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
+    },
+    sendTransactionalEmail: dispatchEmail,
+  };
+}
+
 export async function loadNotificationDispatcher(
   env: AppEnv,
   options: ProviderLoaderOptions = {}
@@ -365,26 +436,21 @@ export async function loadNotificationDispatcher(
     return createUnconfiguredNotificationDispatcher();
   }
 
+  const useEmailRouterOverride =
+    (env.notifications.emailProvider === 'smtp' && env.notifications.smtp.configured) ||
+    env.notifications.emailProvider === 'mock';
+
   const mod = await tryImportIntegrationPackage<RawNotificationsAdapterModule>(
     'notifications',
     options
   );
   if (!mod || typeof mod.createNotificationsAdapterFromEnv !== 'function') {
-    if (
-      (env.notifications.emailProvider === 'smtp' && env.notifications.smtp.configured) ||
-      env.notifications.emailProvider === 'mock'
-    ) {
-      const base = createUnconfiguredNotificationDispatcher();
-      return {
-        ...base,
-        isConfigured: () => true,
-        sendTransactionalEmail: async (payload: TransactionalEmailPayload) =>
-          sendTransactionalEmailViaConfiguredProvider(
-            env,
-            { ...payload, replyTo: payload.replyTo ?? env.notifications.supportEmail },
-            { logger: options.logger }
-          ),
-      };
+    if (useEmailRouterOverride) {
+      return createEmailRouterNotificationDispatcher(
+        createUnconfiguredNotificationDispatcher(),
+        env,
+        options.logger
+      );
     }
     return createUnconfiguredNotificationDispatcher();
   }
@@ -406,7 +472,11 @@ export async function loadNotificationDispatcher(
     logger: options.logger,
     ...(resolveCustomerContact ? { resolveCustomerContact } : {}),
   });
-  return bridgeNotificationAdapter(rawAdapter, env, options.logger);
+  const bridged = bridgeNotificationAdapter(rawAdapter, env, options.logger);
+  if (useEmailRouterOverride) {
+    return createEmailRouterNotificationDispatcher(bridged, env, options.logger);
+  }
+  return bridged;
 }
 
 export async function loadMediaStorageProvider(
