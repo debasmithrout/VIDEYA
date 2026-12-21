@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GstCalculationService, paiseToRoundedInr } from '../src/modules/gst/service.js';
 import {
   buildOrderInvoiceDtoForDocument,
   generateGstInvoicePdfBuffer,
@@ -307,5 +308,80 @@ describe('Zero-Dependency PDF GST Invoice Generator', () => {
     expect(ascii).toContain('Page 2 of 2');
     // Multi-rate orders should NOT append a single misleading percentage next to IGST Total
     expect(ascii).toContain('(IGST Total) Tj');
+  });
+
+  it('reconciles inter-state shipping + packaging fees consistently from GstCalculationService (12500 + 200 = 12700)', () => {
+    const gst = new GstCalculationService();
+    const deliveryFeePaise = 15_000;
+    const packagingFeePaise = 5_000;
+    const shippingFeesPaise = deliveryFeePaise + packagingFeePaise;
+
+    const gstSummary = gst.calculateOrderGst({
+      sellerConfig: {
+        sellerState: 'Maharashtra',
+        sellerGstin: '27AABCU9603R1ZM',
+        taxInclusive: true,
+      },
+      supplyState: 'Delhi',
+      lines: [
+        {
+          productId: 'prod-ship-1',
+          hsnCode: '6201',
+          gstRatePercent: 12,
+          lineNetAmountPaise: 1_250_000,
+        },
+      ],
+    });
+
+    const finalPayablePaise = gstSummary.totalWithTaxPaise + shippingFeesPaise;
+    expect(finalPayablePaise).toBe(1_270_000);
+
+    const line = gstSummary.lines[0]!;
+    const invoice = makeSampleInvoice({
+      invoiceNumber: 'INV-TEST-SHIP-RECON',
+      orderNumber: 'VDY-TEST-SHIP-RECON',
+      supplyState: 'Delhi',
+      taxMode: 'inter_state_igst',
+      billing: {
+        productSubtotalInr: 14000,
+        productDiscountInr: 1000,
+        couponCode: 'TEST10',
+        couponDiscountInr: 500,
+        deliveryFeeInr: paiseToRoundedInr(deliveryFeePaise),
+        packagingFeeInr: paiseToRoundedInr(packagingFeePaise),
+        otherFeeInr: 0,
+        taxableAmountInr: paiseToRoundedInr(gstSummary.taxableAmountPaise),
+        cgstInr: 0,
+        sgstInr: 0,
+        igstInr: paiseToRoundedInr(gstSummary.igstPaise),
+        taxInclusive: true,
+        finalPayableInr: paiseToRoundedInr(finalPayablePaise),
+        invoiceNumber: 'INV-TEST-SHIP-RECON',
+        invoiceAvailable: true,
+      },
+      lines: [
+        {
+          title: 'Obsidian Wool Trench (Synthetic Test)',
+          sku: 'VDY-TEST-TRN-M',
+          hsnCode: '6201',
+          size: 'M',
+          quantity: 1,
+          unitSellingInr: 12500,
+          gstRatePercent: 12,
+          taxableAmountInr: paiseToRoundedInr(line.taxableAmountPaise),
+          cgstInr: 0,
+          sgstInr: 0,
+          igstInr: paiseToRoundedInr(line.igstPaise),
+          lineTotalInr: paiseToRoundedInr(line.lineWithTaxPaise),
+        },
+      ],
+    });
+
+    const pdf = generateGstInvoicePdfBuffer(invoice, { isTestInvoice: true });
+    const ascii = pdf.toString('latin1');
+    expect(ascii).toContain('Shipping & Handling Fees');
+    expect(ascii).toContain('INR 200.00');
+    expect(ascii).toContain('INR 12,700.00');
+    expect(ascii).toContain('IGST Total \\(12%\\)');
   });
 });
