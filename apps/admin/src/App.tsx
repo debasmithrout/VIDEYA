@@ -14,15 +14,22 @@ import { InventoryPage } from '@/pages/InventoryPage';
 import { OrdersPage } from '@/pages/OrdersPage';
 import { PreOrdersPage } from '@/pages/PreOrdersPage';
 import { ProductsPage } from '@/pages/ProductsPage';
-import { ReturnsPage } from '@/pages/ReturnsPage';
-import { ReviewsPage } from '@/pages/ReviewsPage';
 import { SellingGstPage } from '@/pages/SellingGstPage';
 import { SettingsPage } from '@/pages/SettingsPage';
-import { ShippingPage } from '@/pages/ShippingPage';
 import { StaffRolesPage } from '@/pages/StaffRolesPage';
+import { ModuleLoadingSkeleton } from '@/components/common/CommercePrimitives';
 
 const LazyCustomersPage = lazy(() =>
   import('@/pages/CustomersPage').then((m) => ({ default: m.CustomersPage }))
+);
+const LazyShippingPage = lazy(() =>
+  import('@/pages/ShippingPage').then((m) => ({ default: m.ShippingPage }))
+);
+const LazyReturnsPage = lazy(() =>
+  import('@/pages/ReturnsPage').then((m) => ({ default: m.ReturnsPage }))
+);
+const LazyReviewsPage = lazy(() =>
+  import('@/pages/ReviewsPage').then((m) => ({ default: m.ReviewsPage }))
 );
 
 function AdminProtectedShell({ children }: { children: ReactNode }) {
@@ -136,9 +143,30 @@ export function App() {
                       }
                     />
                     <Route path="/discounts" element={<DiscountsPage />} />
-                    <Route path="/shipping" element={<ShippingPage />} />
-                    <Route path="/returns" element={<ReturnsPage />} />
-                    <Route path="/reviews" element={<ReviewsPage />} />
+                    <Route
+                      path="/shipping"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyShippingPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/returns"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyReturnsPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/reviews"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyReviewsPage />
+                        </Suspense>
+                      }
+                    />
                     <Route path="/selling-gst" element={<SellingGstPage />} />
                     <Route path="/analytics" element={<AnalyticsPage />} />
                     <Route path="/staff" element={<StaffRolesPage />} />

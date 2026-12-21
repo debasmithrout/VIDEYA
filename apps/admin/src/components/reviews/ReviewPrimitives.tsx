@@ -32,8 +32,8 @@ export function ReviewStarMeter({
           strokeWidth={1.6}
           className={
             star <= rounded
-              ? 'fill-[#DB0D75] text-[#DB0D75]'
-              : 'text-[#134371]/25'
+              ? 'fill-[#F59E0B] text-[#F59E0B]'
+              : 'text-[#CBD5E1]'
           }
           aria-hidden="true"
         />
@@ -49,13 +49,13 @@ export function ReviewModerationBadge({
 }) {
   switch (status) {
     case 'published':
-      return <StatusBadge label="PUBLISHED" tone="navy" />;
+      return <StatusBadge label="PUBLISHED" tone="success" />;
     case 'pending':
-      return <StatusBadge label="PENDING" tone="ice" />;
+      return <StatusBadge label="PENDING" tone="warning" />;
     case 'reported':
-      return <StatusBadge label="REPORTED" tone="fuchsia" />;
+      return <StatusBadge label="REPORTED" tone="error" />;
     case 'rejected':
-      return <StatusBadge label="REJECTED" tone="fuchsia" />;
+      return <StatusBadge label="REJECTED" tone="error" />;
     case 'hidden':
     default:
       return <StatusBadge label="HIDDEN" tone="neutral" />;

@@ -109,8 +109,8 @@ export function getGroupedVisibleAdminNavItems(
   })).filter((g) => g.items.length > 0);
 }
 
-function initialsOf(name: string): string {
-  const parts = name
+function initialsOf(name?: string | null): string {
+  const parts = (name ?? '')
     .replace(/\(.*?\)/g, '')
     .trim()
     .split(/\s+/)
@@ -130,6 +130,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     orders,
     products,
     returns,
+    shipments,
     usingDevFixtures,
     loadingLiveModules,
   } = useAdminStore();
@@ -145,7 +146,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const profileWrapRef = useRef<HTMLDivElement | null>(null);
 
   const isLiveBackedRoute =
-    location.pathname.startsWith('/selling-gst') || location.pathname.startsWith('/reviews');
+    location.pathname.startsWith('/selling-gst') ||
+    location.pathname.startsWith('/reviews') ||
+    location.pathname.startsWith('/returns');
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -197,13 +200,24 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       (o) => o.orderStatus === 'payment_pending' || o.orderStatus === 'confirmed'
     );
     const pendingReturns = returns.filter((r) => r.status === 'pending_review');
+    const shippingAttention = shipments.filter(
+      (s) =>
+        s.dispatchStatus === 'pending_pickup' ||
+        s.deliveryStatus === 'rto' ||
+        (s.dispatchStatus !== 'cancelled' && (!s.trackingNumber || !s.trackingNumber.trim()))
+    );
     return {
-      total: lowStock.length + pendingOrders.length + pendingReturns.length,
+      total:
+        lowStock.length +
+        pendingOrders.length +
+        pendingReturns.length +
+        shippingAttention.length,
       lowStockCount: lowStock.length,
       pendingOrdersCount: pendingOrders.length,
       pendingReturnsCount: pendingReturns.length,
+      shippingAttentionCount: shippingAttention.length,
     };
-  }, [orders, products, returns]);
+  }, [orders, products, returns, shipments]);
 
   const searchResults = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -683,6 +697,18 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                             <span>Pending Returns / Exchanges</span>
                             <strong className="font-mono tabular-nums">
                               {notifications.pendingReturnsCount}
+                            </strong>
+                          </Link>
+                        )}
+                        {hasPermission('shipping:read') && (
+                          <Link
+                            to="/shipping"
+                            onClick={() => setNotifOpen(false)}
+                            className="flex items-center justify-between text-xs text-[#111827] hover:text-[#0A84FF] py-1"
+                          >
+                            <span>Shipments Awaiting Manifest / RTO</span>
+                            <strong className="font-mono tabular-nums text-[#D97706]">
+                              {notifications.shippingAttentionCount}
                             </strong>
                           </Link>
                         )}
