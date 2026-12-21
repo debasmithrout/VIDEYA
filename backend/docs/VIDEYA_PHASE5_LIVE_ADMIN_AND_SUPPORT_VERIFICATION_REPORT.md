@@ -18,7 +18,7 @@
 | Defect #2 caught & fixed (concurrent `accept-invite`) | **FIXED & RE-VERIFIED** | Initial live DB race returned `[200, 200]`; fixed with atomic `UPDATE ... WHERE consumed_at IS NULL AND expires_at > now() RETURNING id` and proven `[200, 422]` in live DB |
 | `support_tickets` persistence | **BLOCKED (Expected)** | `PGRST205` — endpoint honestly returned `persisted: false` |
 | Outbox migration `0011` (`enqueue_outbox_event_atomic`) | **BLOCKED (Expected)** | `PGRST202` — durable outbox verification blocked pending Sadar |
-| Manual Gmail inbox confirmation (8 new Phase 5 emails) | **PENDING DEV REVIEW** | Antigravity does not access Gmail inboxes |
+| Manual Gmail inbox confirmation (8 new Phase 5 emails) | **COMPLETE (8/8 Received)** | Cumulative manual inbox verification: **22/22** sent emails received (1 initial + 13 Phase 2 + 8 Phase 5) |
 | Final regression & security checks | **PASS** | `typecheck=0`, `35/35` files (**156/156** tests), `build=0`, `git diff --check=0`, `secretHits=0` |
 
 ---

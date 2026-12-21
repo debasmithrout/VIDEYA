@@ -86,8 +86,9 @@ Because Phase 5 hit its strict `8 / 8` email cap, the internal support alert ema
 
 ## 6. Pending Manual / External Items
 
-- Manual Gmail confirmation of the **8 Phase 5 emails** and **Phase 2 Email #4 GST PDF invoice attachment contents**.
-- Explicit approval to send the **1 remaining live internal support alert email**.
+- **Cumulative manual Gmail inbox verification:** **COMPLETE — 22/22** sent emails visibly received (`1` initial welcome + `13` Phase 2 + `8` Phase 5).
+- **Unverified live email:** Internal support ticket alert (not sent during Phase 5 due to `8/8` cap; mock-verified only). Requires explicit approval to send **1** live email.
+- **Pending manual file review:** **Phase 2 Email #4 GST PDF invoice attachment contents** (`INV-TEST-P2-001.pdf`).
 - Sadar: `support_tickets`, outbox `0011`, and atomic final-`OWNER` RPCs.
 - Production email switch (`EMAIL_PROVIDER=resend` + DNS + `RESEND_API_KEY`).
 - Live checkout order automation (`CASHFREE_*`, `SHIPROCKET_*`, `COD_ENABLED`).
