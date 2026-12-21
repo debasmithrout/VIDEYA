@@ -154,19 +154,44 @@ export function CustomerReturnsPlaceholderPage() {
 export function CustomerVipPlaceholderPage() {
   return (
     <AccountShellLayout
-      eyebrow="PLANNED MODULE · PHASE 11"
-      title="VIDEYA VIP PASS"
-      description="Configurable loyalty tiers (Regular, Loyal, Elite, VIP), qualifying order milestones, and member privileges."
+      eyebrow="MEMBERSHIP PROGRAM · STAGE C"
+      title="VIDEYA VIP Pass"
+      description="Membership eligibility is evaluated exclusively by the VIDEYA backend using verified delivered, non-refunded orders."
     >
-      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 sm:p-8 space-y-4">
+      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 sm:p-8 space-y-5">
         <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[var(--color-deep-blue)] text-white font-mono text-[10px] font-bold uppercase tracking-[0.14em] rounded-sharp">
-          <Award className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" /> PHASE 11 ROADMAP PLACEHOLDER
+          <Award className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" /> Standard Member Experience
         </div>
-        <h2 className="font-editorial text-xl font-bold text-[var(--color-deep-blue)] uppercase">
-          VIP Membership Tiers &amp; Activity Policy
-        </h2>
-        <p className="text-xs sm:text-sm text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
-          VIP qualification counts exclusively backend-verified non-refunded delivered orders. Live progress bars, drop early-access rules, and inactivity reminders activate with Phase 11 &amp; VIP backend rules.
+        <div className="space-y-2">
+          <h2 className="font-editorial text-xl font-bold text-[var(--color-deep-blue)] uppercase">
+            VIP Membership Verification Pending
+          </h2>
+          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
+            No membership tier has been assigned yet because backend VIP tier evaluation is not active in v1.0. Zero-order accounts never receive a fabricated tier, and no paid subscription or unapproved inactivity expiration rule is active.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+          {[
+            { tier: 'Regular', rule: '1–4 delivered non-refunded orders' },
+            { tier: 'Loyal', rule: '5–9 delivered non-refunded orders' },
+            { tier: 'Elite', rule: '10–19 delivered non-refunded orders' },
+            { tier: 'VIP', rule: '20+ delivered non-refunded orders' },
+          ].map((entry) => (
+            <div
+              key={entry.tier}
+              className="p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-subtle)] rounded-arch space-y-1"
+            >
+              <p className="font-editorial text-base font-bold text-[var(--color-deep-blue)]">
+                {entry.tier}
+              </p>
+              <p className="text-[11px] text-[var(--ink-secondary)]">{entry.rule}</p>
+            </div>
+          ))}
+        </div>
+
+        <p className="text-[11px] text-[var(--ink-muted)]">
+          Cancelled and refunded orders are excluded from planned qualification counts. Final entitlements await backend confirmation.
         </p>
       </div>
     </AccountShellLayout>
@@ -175,42 +200,74 @@ export function CustomerVipPlaceholderPage() {
 
 export function CustomerSettingsPage() {
   const navigate = useNavigate();
-  const { user, signOut } = useCustomerAuth();
+  const { user, isSigningOut, signOutError, signOut } = useCustomerAuth();
+
+  const handleLogout = async () => {
+    const ok = await signOut();
+    if (ok) {
+      navigate('/login', { replace: true });
+    }
+  };
 
   return (
     <AccountShellLayout
       eyebrow="ACCOUNT PREFERENCES & SECURITY"
       title="Account Settings"
-      description="Review active session security and credential recovery controls."
+      description="Manage account identity, password recovery, and session sign-out controls."
     >
-      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 space-y-5 text-xs">
-        <div className="border-b border-[var(--border-subtle)] pb-4 space-y-1">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-            SIGNED IN ACCOUNT
-          </p>
-          <p className="font-editorial text-lg font-bold text-[var(--color-deep-blue)]">
-            {user?.fullName ?? 'Customer Account'}
-          </p>
-          <p className="text-[var(--ink-secondary)]">{user?.email}</p>
-        </div>
+      <div className="space-y-4">
+        <section className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 space-y-4 text-xs">
+          <div className="border-b border-[var(--border-subtle)] pb-4 space-y-1">
+            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+              General · Signed In Account
+            </p>
+            <p className="font-editorial text-lg font-bold text-[var(--color-deep-blue)]">
+              {user?.fullName ?? 'VIDEYA Member'}
+            </p>
+            <p className="text-[var(--ink-secondary)] break-all">{user?.email}</p>
+          </div>
 
-        <div className="flex flex-wrap gap-3">
-          <Link
-            to="/forgot-password"
-            className="inline-flex items-center gap-2 px-4 py-2.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch"
-          >
-            <KeyRound className="w-3.5 h-3.5" /> Reset Password
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              void signOut().then(() => navigate('/login', { replace: true }));
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" /> Sign Out Everywhere
-          </button>
-        </div>
+          <div className="space-y-1.5">
+            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+              Appearance (Planned · Stage D)
+            </p>
+            <p className="text-[var(--ink-secondary)] leading-relaxed">
+              Theme controls (Light default, Dark, System) and optional Liquid Glass preferences are scheduled for Stage D and intentionally inactive in Stage B.
+            </p>
+          </div>
+        </section>
+
+        <section className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 space-y-4 text-xs">
+          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+            Security &amp; Session
+          </p>
+
+          {signOutError && (
+            <div
+              role="alert"
+              className="p-3 bg-red-50 border border-red-200 border-l-4 border-l-red-600 text-red-800 rounded-arch"
+            >
+              {signOutError}
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-3">
+            <Link
+              to="/forgot-password"
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch"
+            >
+              <KeyRound className="w-3.5 h-3.5" /> Reset Password
+            </Link>
+            <button
+              type="button"
+              disabled={isSigningOut}
+              onClick={() => void handleLogout()}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" /> {isSigningOut ? 'Logging Out...' : 'Logout'}
+            </button>
+          </div>
+        </section>
       </div>
     </AccountShellLayout>
   );

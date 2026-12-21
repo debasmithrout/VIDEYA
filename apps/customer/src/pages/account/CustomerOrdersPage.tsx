@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -37,12 +37,21 @@ const ORDER_TABS: Array<{ key: OrderFilterTab; label: string }> = [
 
 export function CustomerOrdersPage() {
   const { isDevPreview, simulateEmpty } = useCustomerAuth();
+  const [searchParams] = useSearchParams();
+  const rawFilter = searchParams.get('filter') as OrderFilterTab | null;
+  const initialFilter: OrderFilterTab =
+    rawFilter && ['all', 'active', 'delivered', 'cancelled', 'returned'].includes(rawFilter)
+      ? rawFilter
+      : 'all';
 
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [filterTab, setFilterTab] = useState<OrderFilterTab>('all');
+  const [filterTab, setFilterTab] = useState<OrderFilterTab>(initialFilter);
+  useEffect(() => {
+    setFilterTab(initialFilter);
+  }, [initialFilter]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<OrderSortOrder>('newest');
   const [ratingTarget, setRatingTarget] = useState<{

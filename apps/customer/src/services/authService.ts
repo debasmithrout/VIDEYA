@@ -1,7 +1,5 @@
 import { ApiClientError, apiClient } from '@/lib/apiClient';
 import type {
-  AdminGatewayAuthResponse,
-  AdminGatewayLoginPayload,
   AuthSessionResponse,
   CustomerLoginPayload,
   CustomerRegisterPayload,
@@ -87,15 +85,6 @@ export function isValidMobile(value: string): boolean {
 
 export function isValidEmailOrMobile(value: string): boolean {
   return isValidEmail(value) || isValidMobile(value);
-}
-
-export function getAdminPortalLoginUrl(): string {
-  const configured = import.meta.env.VITE_ADMIN_APP_URL?.trim();
-  if (configured && configured.length > 0) {
-    const clean = configured.replace(/\/+$/, '');
-    return clean.endsWith('/login') ? clean : `${clean}/login`;
-  }
-  return import.meta.env.DEV ? 'http://localhost:5174/login' : '/admin/login';
 }
 
 export function formatAuthError(error: unknown, endpointLabel: string): string {
@@ -205,23 +194,5 @@ export async function verifyContactOtp(
     identifier: payload.identifier.trim(),
     verificationCode: payload.verificationCode.trim(),
   });
-  return res.data;
-}
-
-/**
- * Calls backend Admin authentication strictly for server-side role verification.
- * Selecting the Admin mode in UI does NOT grant access without verified backend response.
- */
-export async function loginAdminFromGateway(
-  payload: AdminGatewayLoginPayload
-): Promise<AdminGatewayAuthResponse> {
-  const res = await apiClient.post<AdminGatewayAuthResponse>(
-    '/admin/auth/login',
-    {
-      identifier: payload.adminIdentifier.trim(),
-      password: payload.password,
-    },
-    { credentials: 'include' }
-  );
   return res.data;
 }

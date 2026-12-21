@@ -69,7 +69,7 @@ export function AddressFormModal({
           lng: Number(pos.coords.longitude.toFixed(6)),
         });
         setGeoStatus(
-          'Coordinates captured from browser permission. Reverse geocoding requires Google Maps API integration (Phase 7) — confirm street/PIN manually below.'
+          'Coordinates captured from browser permission. Google Maps reverse geocoding is scheduled for Stage C — confirm street/PIN manually below.'
         );
       },
       (err) => {
@@ -160,7 +160,7 @@ export function AddressFormModal({
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[var(--color-fuchsia)]" />
                 <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--color-deep-blue)]">
-                  Location Finder (Google Maps Ready)
+                  Location Finder (Google Maps Planned · Stage C)
                 </span>
               </div>
               <button
@@ -179,7 +179,7 @@ export function AddressFormModal({
                 type="text"
                 value={mapSearchQuery}
                 onChange={(e) => setMapSearchQuery(e.target.value)}
-                placeholder="Search area, building, or landmark (Autocomplete connects in Phase 7)"
+                placeholder="Optional landmark label (Google Maps autocomplete planned for Stage C)"
                 className="w-full px-2.5 py-2 text-xs bg-transparent text-[var(--color-deep-blue)] focus:outline-none"
               />
             </div>
@@ -192,7 +192,7 @@ export function AddressFormModal({
                 </p>
               ) : (
                 <p className="text-[11px] text-[var(--ink-muted)]">
-                  Map preview container ready for Google Maps SDK (Phase 7 integration). No fake GPS pins are generated.
+                  Google Maps pin picker awaits provider configuration (Stage C). Manual address entry works cleanly below; no fake GPS pins are generated.
                 </p>
               )}
               {geoStatus && (

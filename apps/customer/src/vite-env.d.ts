@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_CASHFREE_ENV?: 'sandbox' | 'production' | string;
   readonly VITE_CLOUDINARY_CLOUD_NAME?: string;
   readonly VITE_ENABLE_PREVIEW_DEMO?: string;
+  readonly VITE_CUSTOMER_QA_FIXTURES?: string;
   readonly VITE_SUPABASE_URL?: string;
   readonly VITE_SUPABASE_ANON_KEY?: string;
 }

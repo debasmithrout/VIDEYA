@@ -254,7 +254,6 @@ export function App() {
                 <Route path="/login" element={<AuthPage initialMode="customer-login" />} />
                 <Route path="/register" element={<AuthPage initialMode="customer-register" />} />
                 <Route path="/forgot-password" element={<AuthPage initialMode="customer-forgot" />} />
-                <Route path="/admin-access" element={<AuthPage initialMode="admin-gateway" />} />
                 <Route path="/checkout" element={<CheckoutPage />} />
                 <Route path="/checkout/payment-return" element={<CheckoutPage />} />
                 <Route

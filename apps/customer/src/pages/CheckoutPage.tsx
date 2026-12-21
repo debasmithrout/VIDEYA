@@ -31,6 +31,7 @@ import { FreeShippingProgressBar } from '@/components/checkout/FreeShippingProgr
 import { InvoicePreviewModal } from '@/components/checkout/InvoicePreviewModal';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { getCartItemKey, useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
@@ -737,8 +738,8 @@ export function CheckoutPage() {
           </span>
         </div>
 
-        {/* DEV / VERCEL PREVIEW Controls Banner (Strictly compiled out of production bundles) */}
-        {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
+        {/* Isolated QA Fixture Controls Banner (Strictly disabled in normal mode & production bundles) */}
+        {isCustomerQaFixtureModeEnabled() && (
           <div className="bg-[var(--color-deep-blue)] text-white p-3.5 rounded-arch border border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-start sm:items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5 sm:mt-0" />
@@ -1272,13 +1273,13 @@ export function CheckoutPage() {
                           >
                             Sign In / Register <ArrowRight className="w-3.5 h-3.5" />
                           </Link>
-                          {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
+                          {isCustomerQaFixtureModeEnabled() && (
                             <button
                               type="button"
                               onClick={enterDevCustomerPreview}
                               className="px-4 py-2.5 border border-[var(--border-strong)] bg-white text-[var(--color-deep-blue)] font-mono text-xs uppercase rounded-arch hover:border-[var(--color-fuchsia)] cursor-pointer"
                             >
-                              Use Demo Preview Addresses (Mock)
+                              Use QA Fixture Addresses (Not Live)
                             </button>
                           )}
                         </div>

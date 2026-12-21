@@ -14,6 +14,7 @@ import {
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import { getCustomerInitials, isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import {
   formatAuthError,
   isValidMobile,
@@ -119,12 +120,7 @@ export function CustomerAccountPage() {
     }
   };
 
-  const initials = (profile?.fullName ?? user?.fullName ?? 'V')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('');
+  const initials = getCustomerInitials(profile?.fullName ?? user?.fullName);
 
   return (
     <AccountShellLayout
@@ -380,7 +376,7 @@ export function CustomerAccountPage() {
                     setVerifyOtpError('Enter the verification code sent to your contact.');
                     return;
                   }
-                  if (isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+                  if (isDevPreview && isCustomerQaFixtureModeEnabled()) {
                     setVerifyOtpError(
                       'Contact OTP verification requires the live backend API (POST /api/v1/auth/verify-contact).'
                     );
@@ -493,7 +489,14 @@ export function CustomerAccountPage() {
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-ice-blue)] inline-flex items-center gap-1">
                 <Award className="w-3 h-3 text-[var(--color-fuchsia)]" /> VIP Pass
               </p>
-              <p className="font-editorial text-xl font-bold mt-1">{overview.vipTier}</p>
+              <p className="font-editorial text-lg font-bold mt-1">
+                {overview.vipTier === 'Not Enrolled' ? 'Standard Member' : overview.vipTier}
+              </p>
+              {overview.vipTier === 'Not Enrolled' && (
+                <p className="text-[10px] text-[var(--color-ice-blue)]/75 mt-0.5">
+                  Tier status pending backend
+                </p>
+              )}
             </div>
           </section>
 
@@ -629,7 +632,7 @@ export function CustomerAccountPage() {
             )}
 
             <p className="text-[11px] text-[var(--ink-muted)]">
-              Order counts and pricing displayed in overview reconcile cleanly against backend records in {formatInr(0).replace('0', 'INR')}.
+              All amounts are displayed in INR and reconciled from authoritative backend order records.
             </p>
           </section>
         </div>

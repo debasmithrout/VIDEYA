@@ -1,8 +1,7 @@
 export type AuthGatewayMode =
   | 'customer-login'
   | 'customer-register'
-  | 'customer-forgot'
-  | 'admin-gateway';
+  | 'customer-forgot';
 
 export type PasswordStrengthLevel = 'Weak' | 'Fair' | 'Good' | 'Strong';
 
@@ -25,6 +24,8 @@ export interface CustomerUser {
   fullName: string;
   email: string;
   mobile: string;
+  avatarUrl?: string | null;
+  vipTier?: 'Regular' | 'Loyal' | 'Elite' | 'VIP' | 'Not Enrolled' | null;
   emailVerified: boolean;
   mobileVerified: boolean;
   role: 'customer';
@@ -56,17 +57,4 @@ export interface PasswordResetVerifyPayload {
 export interface AuthSessionResponse {
   user: CustomerUser;
   expiresAt?: string;
-}
-
-export interface AdminGatewayLoginPayload {
-  adminIdentifier: string;
-  password: string;
-}
-
-export interface AdminGatewayAuthResponse {
-  adminId: string;
-  name: string;
-  email: string;
-  role: 'OWNER' | 'MANAGER' | 'INVENTORY_STAFF' | 'ORDER_STAFF' | 'CONTENT_STAFF';
-  redirectPath?: string;
 }

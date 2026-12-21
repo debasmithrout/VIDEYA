@@ -123,7 +123,7 @@ function initialsOf(name?: string | null): string {
 export function AdminLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { session, authStatus, hasPermission, switchDevRole, signOut } = useAdminAuth();
+  const { session, authStatus, hasPermission, switchDevRole, signOut, isSigningOut, signOutError, clearSignOutError } = useAdminAuth();
   const {
     globalSearch,
     setGlobalSearch,
@@ -133,6 +133,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     shipments,
     usingDevFixtures,
     loadingLiveModules,
+    liveSyncError,
   } = useAdminStore();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -247,7 +248,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const handleSignOut = () => {
     setProfileOpen(false);
     setMobileNavOpen(false);
-    void signOut().then(() => navigate('/login'));
+    void signOut().then((ok) => {
+      if (ok) navigate('/login');
+    });
   };
 
   const renderSidebarNav = (mobile = false) => (
@@ -367,10 +370,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               </div>
               <button
                 type="button"
+                disabled={isSigningOut}
                 onClick={handleSignOut}
                 aria-label="Sign out of Admin session"
                 title="Sign out"
-                className="w-9 h-9 rounded-[8px] flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-[8px] flex items-center justify-center text-red-300 hover:text-white hover:bg-red-600/80 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -378,10 +382,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           ) : (
             <button
               type="button"
+              disabled={isSigningOut}
               onClick={handleSignOut}
               aria-label="Sign out of Admin session"
               title="Sign out"
-              className="w-10 h-10 mx-auto rounded-[8px] flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="w-10 h-10 mx-auto rounded-[8px] flex items-center justify-center text-red-300 hover:text-white hover:bg-red-600/80 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -442,8 +447,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               </div>
               <button
                 type="button"
+                disabled={isSigningOut}
                 onClick={handleSignOut}
-                className="min-h-[44px] px-3 rounded-[8px] bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-[8px] bg-red-600/20 hover:bg-red-600 border border-red-400/40 text-red-200 hover:text-white disabled:opacity-50 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5 shrink-0" /> Sign out
               </button>
@@ -635,7 +641,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                   className="relative min-w-[44px] min-h-[44px] lg:min-w-[38px] lg:min-h-[38px] flex items-center justify-center bg-white border border-[#E2E8F0] hover:border-[#0A84FF] text-[#111827] hover:text-[#0A84FF] rounded-[10px] transition-colors cursor-pointer"
                 >
                   <Bell className="w-4 h-4" />
-                  {notifications.total > 0 && (
+                  {notifications.total > 0 && (usingDevFixtures || (!loadingLiveModules && !liveSyncError)) && (
                     <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-[#DC2626] text-white font-mono text-[10px] font-bold flex items-center justify-center rounded-full ring-2 ring-white">
                       {notifications.total}
                     </span>
@@ -735,7 +741,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                   </span>
                   <span className="hidden sm:block text-left leading-tight max-w-[140px]">
                     <span className="block text-xs font-semibold text-[#111827] truncate">
-                      {session.name.replace(' (Owner — Dev Fixture)', '').replace(/\s*\(.*?\)/, '')}
+                      {session.name.replace(/\s*\(.*?\)/g, '').trim()}
                     </span>
                     <span className="block text-[10px] font-mono text-[#64748B] uppercase">
                       {session.role}
@@ -782,10 +788,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
                     <button
                       type="button"
+                      disabled={isSigningOut}
                       onClick={handleSignOut}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[8px] text-xs font-semibold text-[#DC2626] hover:bg-[#DC2626]/5 cursor-pointer"
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[8px] text-xs font-semibold text-[#DC2626] hover:bg-[#DC2626]/10 disabled:opacity-50 cursor-pointer"
                     >
-                      <LogOut className="w-3.5 h-3.5" /> Sign out
+                      <LogOut className="w-3.5 h-3.5" /> {isSigningOut ? 'Signing out...' : 'Sign out'}
                     </button>
                   </div>
                 )}
@@ -796,6 +803,21 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
         {/* Active Page Canvas */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {signOutError && (
+            <div
+              role="alert"
+              className="mb-4 rounded-[10px] border border-red-200 border-l-4 border-l-red-600 bg-red-50 px-4 py-3 text-xs text-red-800 flex items-center justify-between gap-3"
+            >
+              <span>{signOutError}</span>
+              <button
+                type="button"
+                onClick={clearSignOutError}
+                className="font-mono text-[10px] uppercase font-semibold text-red-700 hover:text-red-900 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {children}
         </main>
       </div>

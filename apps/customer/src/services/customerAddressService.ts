@@ -1,5 +1,6 @@
 import { DEV_CUSTOMER_ADDRESSES_FIXTURE } from '@/data/accountDevFixtures';
 import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { isValidMobile } from '@/services/authService';
 import type {
   AccountDataResult,
@@ -29,7 +30,7 @@ export async function fetchCustomerAddresses(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<CustomerAddress[]>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: options.simulateEmpty
         ? []
@@ -51,7 +52,7 @@ export async function createCustomerAddress(
   input: CustomerAddressInput,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<CustomerAddress>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: {
         ...input,
@@ -72,7 +73,7 @@ export async function updateCustomerAddress(
   input: Partial<CustomerAddressInput>,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<CustomerAddress>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     const existing =
       DEV_CUSTOMER_ADDRESSES_FIXTURE.find((a) => a.id === addressId) ??
       DEV_CUSTOMER_ADDRESSES_FIXTURE[0];
@@ -98,7 +99,7 @@ export async function deleteCustomerAddress(
   addressId: string,
   options: { isDevPreview: boolean }
 ): Promise<{ deletedId: string }> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return { deletedId: addressId };
   }
 

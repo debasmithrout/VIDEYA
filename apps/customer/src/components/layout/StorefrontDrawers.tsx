@@ -1,7 +1,27 @@
 import { useDialogFocus } from '@/lib/useDialogFocus';
-import { useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Bookmark, Minus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { getCustomerInitials } from '@/lib/qaFixtureMode';
+import { useEffect, useRef } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowRight,
+  Award,
+  Bookmark,
+  Heart,
+  Loader2,
+  LogOut,
+  MapPin,
+  Minus,
+  Package,
+  Plus,
+  RefreshCcw,
+  Settings,
+  Star,
+  Trash2,
+  Truck,
+  User,
+  X,
+} from 'lucide-react';
 import { FreeShippingProgressBar } from '@/components/checkout/FreeShippingProgressBar';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { VideyaLogo } from '@/components/common/VideyaLogo';
@@ -12,7 +32,16 @@ import { formatInr } from '@/services/catalogService';
 import type { GarmentSize } from '@/types/catalog';
 
 export function StorefrontDrawers() {
-  const { user, isAuthenticated, signOut } = useCustomerAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, isAuthenticated, isSigningOut, signOutError, clearSignOutError, signOut } =
+    useCustomerAuth();
+  const safeReturnFrom =
+    location.pathname.startsWith('/') &&
+    !location.pathname.startsWith('//') &&
+    !['/login', '/register', '/forgot-password'].includes(location.pathname)
+      ? `${location.pathname}${location.search}`
+      : '/';
   const {
     activeDrawer,
     closeDrawer,
@@ -36,6 +65,15 @@ export function StorefrontDrawers() {
   } = useStorefront();
 
   const dialog = useDialogFocus(Boolean(activeDrawer));
+  const prevPathRef = useRef(location.pathname);
+  useEffect(() => {
+    if (prevPathRef.current !== location.pathname) {
+      prevPathRef.current = location.pathname;
+      if (activeDrawer) {
+        closeDrawer();
+      }
+    }
+  }, [activeDrawer, closeDrawer, location.pathname]);
   useEffect(() => {
     if (!activeDrawer) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -451,107 +489,158 @@ export function StorefrontDrawers() {
           </>
         )}
 
-        {/* Account Panel */}
+        {/* Account Panel — Member Access Drawer */}
         {activeDrawer === 'account' && (
-          <div className="flex-1 overflow-y-auto px-6 py-6 space-y-5">
-            <div className="p-5 bg-[var(--color-deep-blue)] text-white border border-white/15 rounded-arch">
-              <div className="inline-flex items-center gap-2 px-2 py-0.5 bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold uppercase tracking-[0.16em] rounded-sharp">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                VIDEYA ATELIER PORTAL
-              </div>
-              <h3 className="font-editorial text-xl font-semibold mt-3">
-                {isAuthenticated && user ? `Welcome, ${user.fullName}` : 'Customer & Admin Access'}
-              </h3>
-              <p className="text-xs text-[var(--color-ice-blue)] mt-2 leading-relaxed">
-                {isAuthenticated && user
-                  ? `Signed in cleanly as ${user.email}. Session state is verified by VIDEYA auth endpoints.`
-                  : 'Sign in or create your VIDEYA customer account for early drop access and order tracking, or open the Admin gateway.'}
-              </p>
-            </div>
-
+          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-6 flex flex-col justify-between gap-5">
             {isAuthenticated && user ? (
-              <div className="space-y-3 border border-[var(--border-subtle)] bg-white p-5 rounded-arch">
-                <p className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
-                  ACTIVE ACCOUNT
-                </p>
-                <p className="text-xs text-[var(--ink-secondary)]">
-                  {user.email} · {user.mobile}
-                </p>
-                <div className="grid grid-cols-1 gap-2 pt-2">
-                  <Link
-                    to="/account"
-                    onClick={closeDrawer}
-                    className="px-4 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
-                  >
-                    <span>My Profile</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                  <Link
-                    to="/account/orders"
-                    onClick={closeDrawer}
-                    className="px-4 py-2.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
-                  >
-                    <span>My Orders</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                  <Link
-                    to="/account/addresses"
-                    onClick={closeDrawer}
-                    className="px-4 py-2.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
-                  >
-                    <span>Saved Addresses</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => void signOut()}
-                    className="px-4 py-2.5 border border-[var(--border-strong)] bg-white hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch cursor-pointer text-left"
-                  >
-                    Sign Out
-                  </button>
+              <div className="space-y-4">
+                {/* Authenticated Identity Card */}
+                <div className="p-5 bg-[var(--color-deep-blue)] text-white border border-white/15 rounded-arch space-y-3">
+                  <div className="flex items-center gap-3.5">
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.fullName}
+                        className="w-12 h-12 rounded-arch object-cover border border-white/20 shrink-0"
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="w-12 h-12 rounded-arch bg-[var(--color-fuchsia)] text-white font-editorial text-base font-bold flex items-center justify-center shrink-0"
+                      >
+                        {getCustomerInitials(user.fullName) || <User className="w-5 h-5" />}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-editorial text-lg font-semibold leading-tight truncate text-white">
+                        {user.fullName}
+                      </p>
+                      <p className="text-xs text-[var(--color-ice-blue)] truncate mt-0.5">
+                        {user.email}
+                      </p>
+                    </div>
+                  </div>
+                  {user.vipTier && user.vipTier !== 'Not Enrolled' ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white/10 border border-white/20 text-white font-mono text-[10px] font-semibold uppercase tracking-[0.14em] rounded-sharp">
+                      <Award className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
+                      {user.vipTier} Member
+                    </span>
+                  ) : (
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--color-ice-blue)]/80">
+                      VIDEYA Member Account
+                    </p>
+                  )}
                 </div>
+
+                {signOutError && (
+                  <div
+                    role="alert"
+                    className="p-3 bg-red-50 border border-red-200 border-l-4 border-l-red-600 text-xs text-red-800 rounded-arch flex items-start justify-between gap-2"
+                  >
+                    <span className="inline-flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <span>{signOutError}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearSignOutError}
+                      aria-label="Dismiss logout error"
+                      className="text-red-700 hover:text-red-900 shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Account Navigation Shortcuts */}
+                <nav
+                  aria-label="Member account shortcuts"
+                  className="bg-white border border-[var(--border-subtle)] rounded-arch divide-y divide-[var(--border-subtle)] overflow-hidden"
+                >
+                  {[
+                    { label: 'My Profile / Overview', to: '/account', icon: User },
+                    { label: 'My Orders', to: '/account/orders', icon: Package },
+                    { label: 'Track Order', to: '/account/orders?filter=active', icon: Truck },
+                    { label: 'My Wishlist', to: '/account/wishlist', icon: Heart },
+                    { label: 'Saved Addresses', to: '/account/addresses', icon: MapPin },
+                    { label: 'My Reviews', to: '/account/reviews', icon: Star },
+                    { label: 'Returns & Refunds', to: '/account/returns', icon: RefreshCcw },
+                    { label: 'VIDEYA VIP Pass', to: '/account/vip', icon: Award },
+                    { label: 'Account Settings', to: '/account/settings', icon: Settings },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={closeDrawer}
+                        className="group min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-mono font-medium uppercase tracking-[0.12em] text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/55 transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-3 min-w-0">
+                          <Icon className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[var(--ink-muted)] group-hover:text-[var(--color-deep-blue)] group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </Link>
+                    );
+                  })}
+                </nav>
+
+                {/* Refined Red Logout Action */}
+                <button
+                  type="button"
+                  disabled={isSigningOut}
+                  onClick={async () => {
+                    const loggedOut = await signOut();
+                    if (loggedOut) {
+                      closeDrawer();
+                      navigate('/login', { replace: true });
+                    }
+                  }}
+                  className="w-full min-h-[44px] px-4 py-2.5 bg-red-600/10 hover:bg-red-600 border border-red-300 hover:border-red-600 text-red-700 hover:text-white disabled:opacity-60 font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {isSigningOut ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Logging Out...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogOut className="w-4 h-4" />
+                      <span>Logout</span>
+                    </>
+                  )}
+                </button>
               </div>
             ) : (
-              <div className="space-y-3 border border-[var(--border-subtle)] bg-white p-5 rounded-arch">
-                <p className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
-                  CLIENT AUTHENTICATION
-                </p>
-                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                  Guest session active. Passwords are validated on our backend auth service and never stored in browser storage.
-                </p>
-                <div className="grid grid-cols-1 gap-2.5 pt-1">
+              <div className="space-y-5">
+                <div className="p-6 bg-[var(--color-deep-blue)] text-white border border-white/15 rounded-arch space-y-2.5">
+                  <h3 className="font-editorial text-2xl font-semibold text-white">
+                    Welcome to VIDEYA
+                  </h3>
+                  <p className="text-sm text-[var(--color-ice-blue)] leading-relaxed">
+                    Sign in to track orders, manage saved addresses, and access your client profile.
+                  </p>
+                </div>
+
+                <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-3">
                   <Link
                     to="/login"
+                    state={{ from: safeReturnFrom }}
                     onClick={closeDrawer}
-                    className="w-full py-2.5 px-4 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
+                    className="w-full min-h-[48px] py-3 px-4 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white text-xs font-mono font-semibold uppercase tracking-[0.16em] transition-colors rounded-arch flex items-center justify-between"
                   >
-                    <span>Customer Sign In</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span>Sign In</span>
+                    <ArrowRight className="w-4 h-4" />
                   </Link>
                   <Link
                     to="/register"
+                    state={{ from: safeReturnFrom }}
                     onClick={closeDrawer}
-                    className="w-full py-2.5 px-4 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white text-xs font-mono font-semibold uppercase tracking-[0.14em] transition-colors rounded-arch flex items-center justify-between"
+                    className="w-full min-h-[48px] py-3 px-4 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white text-xs font-mono font-semibold uppercase tracking-[0.16em] transition-colors rounded-arch flex items-center justify-between"
                   >
-                    <span>Create Customer Account</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                  <Link
-                    to="/forgot-password"
-                    onClick={closeDrawer}
-                    className="text-xs font-mono uppercase tracking-[0.12em] text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] underline pt-1"
-                  >
-                    Forgot Password?
-                  </Link>
-                </div>
-
-                <div className="pt-3 mt-3 border-t border-[var(--border-subtle)]">
-                  <Link
-                    to="/admin-access"
-                    onClick={closeDrawer}
-                    className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] transition-colors"
-                  >
-                    Admin Access Gateway <ArrowRight className="w-3.5 h-3.5" />
+                    <span>Create Account</span>
+                    <ArrowRight className="w-4 h-4" />
                   </Link>
                 </div>
               </div>

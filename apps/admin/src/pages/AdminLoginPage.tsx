@@ -465,14 +465,14 @@ export function AdminLoginPage() {
               </div>
             )}
 
-            {/* Development / Vercel-Preview Fixture Workspace Entry (excluded completely from production bundles) */}
+            {/* Isolated QA Fixture Workspace Entry (strictly disabled in normal mode & production bundles) */}
             {canEnterDevPreview && (
               <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
                 <p className="text-[11px] text-[var(--ink-muted)] max-w-md">
                   <strong className="font-mono uppercase text-[#134371]">
-                    {import.meta.env.DEV ? 'Dev Mode Only:' : 'Demo / Mock Preview Only:'}
+                    Isolated QA Mode (`VITE_ADMIN_USE_FIXTURES=true`):
                   </strong>{' '}
-                  Open isolated mock fixture workspace without claiming live Admin authentication.
+                  Local fixture workspace only — disabled in normal and production builds.
                 </p>
                 <button
                   type="button"
@@ -482,7 +482,7 @@ export function AdminLoginPage() {
                   }}
                   className="px-3.5 py-2 border border-[#134371] bg-[#D8E2EB]/45 hover:bg-[#134371] hover:text-white text-[#134371] font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp transition-colors cursor-pointer"
                 >
-                  Preview Admin Fixtures (Demo / Mock)
+                  Open Isolated QA Fixtures (Not Live Auth)
                 </button>
               </div>
             )}

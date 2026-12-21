@@ -62,7 +62,7 @@ export function CustomerWishlistPage() {
     <AccountShellLayout
       eyebrow="SAVED ARCHIVE // WISHLIST"
       title="My Saved Wishlist"
-      description="Garments curated for your wardrobe and saved in your browser session (cloud wishlist sync opens in VIDEYA v1.1)."
+      description="Garments saved on this device in browser localStorage. Cloud account-synced wishlist storage awaits backend/database support (public.wishlists)."
     >
       {feedback && (
         <div

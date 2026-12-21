@@ -6,12 +6,10 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  ExternalLink,
   Eye,
   EyeOff,
   Loader2,
-  Lock,
-  ShieldAlert,
+  LogOut,
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
@@ -19,14 +17,13 @@ import { ForgotPasswordPanel } from '@/components/auth/ForgotPasswordPanel';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { VideyaLogo } from '@/components/common/VideyaLogo';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import { isCustomerQaQueryPreviewActive } from '@/lib/qaFixtureMode';
 import {
   evaluatePasswordStrength,
   formatAuthError,
-  getAdminPortalLoginUrl,
   isValidEmail,
   isValidEmailOrMobile,
   isValidMobile,
-  loginAdminFromGateway,
   verifyContactOtp,
 } from '@/services/authService';
 import type { AuthGatewayMode } from '@/types/auth';
@@ -39,19 +36,38 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
   const announce = useConfirmation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, isAuthenticated, signIn, register, signOut, enterDevCustomerPreview } =
-    useCustomerAuth();
+  const {
+    user,
+    isAuthenticated,
+    isSigningOut,
+    signOutError,
+    authEndReason,
+    signIn,
+    register,
+    signOut,
+    enterDevCustomerPreview,
+  } = useCustomerAuth();
 
   const rawFrom = (location.state as { from?: unknown } | null)?.from;
   const safeRedirectTarget =
     typeof rawFrom === 'string' && rawFrom.startsWith('/') && !rawFrom.startsWith('//')
       ? rawFrom
-      : '/';
+      : '/account';
 
   const [mode, setMode] = useState<AuthGatewayMode>(initialMode);
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
+
+  // Isolated non-production QA fixture activation strictly requires BOTH
+  // VITE_CUSTOMER_QA_FIXTURES=true (in non-production build) AND explicit ?preview=qa.
+  // Production builds ALWAYS evaluate isCustomerQaQueryPreviewActive() === false.
+  useEffect(() => {
+    if (!isAuthenticated && isCustomerQaQueryPreviewActive(location.search)) {
+      enterDevCustomerPreview();
+      navigate('/account', { replace: true });
+    }
+  }, [enterDevCustomerPreview, isAuthenticated, location.search, navigate]);
 
   // Customer Login state (in-memory only; passwords are never persisted)
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -78,16 +94,6 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
   const [regOtpSubmitting, setRegOtpSubmitting] = useState(false);
   const [regOtpFeedback, setRegOtpFeedback] = useState<string | null>(null);
 
-  // Admin Gateway state (never prefilled, never hardcoded)
-  const [adminIdentifier, setAdminIdentifier] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
-  const [showAdminPassword, setShowAdminPassword] = useState(false);
-  const [adminSubmitting, setAdminSubmitting] = useState(false);
-  const [adminError, setAdminError] = useState<string | null>(null);
-
-  const adminPortalUrl = getAdminPortalLoginUrl();
-  const isAdminMode = mode === 'admin-gateway';
-
   const switchMode = (next: AuthGatewayMode) => {
     setMode(next);
     setLoginError(null);
@@ -97,7 +103,6 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
     setRegVerifyTarget('');
     setRegOtpCode('');
     setRegOtpFeedback(null);
-    setAdminError(null);
   };
 
   const handleCustomerLogin = async (e: FormEvent) => {
@@ -193,271 +198,163 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
     }
   };
 
-  const handleAdminGatewayLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setAdminError(null);
-
-    if (!adminIdentifier.trim()) {
-      setAdminError('Admin ID or official email address is required.');
-      return;
-    }
-    if (!adminPassword) {
-      setAdminError('Admin password is required.');
-      return;
-    }
-
-    setAdminSubmitting(true);
-    try {
-      const verifiedAdmin = await loginAdminFromGateway({
-        adminIdentifier,
-        password: adminPassword,
-      });
-      setAdminPassword('');
-      const baseAdminUrl = adminPortalUrl.replace(/\/login$/, '');
-      const targetPath = verifiedAdmin.redirectPath?.startsWith('/')
-        ? verifiedAdmin.redirectPath
-        : '/';
-      window.location.assign(`${baseAdminUrl}${targetPath}`);
-    } catch (err) {
-      setAdminError(formatAuthError(err, 'POST /api/v1/admin/auth/login'));
-    } finally {
-      setAdminSubmitting(false);
-    }
-  };
-
   return (
-    <main className="min-h-screen bg-[var(--color-ice-blue)] py-10 sm:py-16">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <main className="min-h-[calc(100svh-4rem)] bg-[var(--color-ice-blue)] py-8 sm:py-14">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="flex items-center justify-between gap-3">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] transition-colors"
+            className="inline-flex min-h-[44px] items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Return to Storefront
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" /> Return to Storefront
           </Link>
-
-          {/* Gateway Switcher: Customer vs Admin */}
-          <div
-            className="inline-flex border border-[var(--border-strong)] bg-white p-1 rounded-arch"
-            role="tablist"
-            aria-label="Select Access Portal"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!isAdminMode}
-              onClick={() => switchMode('customer-login')}
-              className={`px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] rounded-sharp transition-colors cursor-pointer ${
-                !isAdminMode
-                  ? 'bg-[var(--color-fuchsia)] text-white'
-                  : 'text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/60'
-              }`}
-            >
-              Customer Access
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isAdminMode}
-              onClick={() => switchMode('admin-gateway')}
-              className={`px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] rounded-sharp transition-colors cursor-pointer ${
-                isAdminMode
-                  ? 'bg-[var(--color-deep-blue)] text-white'
-                  : 'text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/60'
-              }`}
-            >
-              Admin Access
-            </button>
-          </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Editorial Identity Rail */}
-          <section
-            className={`lg:col-span-5 p-7 sm:p-9 rounded-arch border transition-colors ${
-              isAdminMode
-                ? 'bg-[var(--color-deep-blue)] text-white border-white/15'
-                : 'bg-white text-[var(--color-deep-blue)] border-[var(--border-subtle)]'
-            }`}
-          >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Left Brand Identity Rail */}
+          <section className="lg:col-span-5 bg-white text-[var(--color-deep-blue)] border border-[var(--border-subtle)] rounded-arch p-6 sm:p-8 space-y-5">
             <div className="flex items-center justify-between gap-3">
-              <div className={isAdminMode ? 'p-1.5 bg-white rounded-arch inline-flex' : 'inline-flex'}>
-                <VideyaLogo
-                  variant="mark"
-                  surface="light"
-                  className={isAdminMode ? 'w-7 h-7' : 'w-9 h-9'}
-                />
-              </div>
-              <span
-                className={`px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.16em] rounded-sharp ${
-                  isAdminMode
-                    ? 'bg-[var(--color-fuchsia)] text-white'
-                    : 'bg-[var(--color-deep-blue)] text-white'
-                }`}
-              >
-                {isAdminMode ? 'OPERATIONS GATE' : 'CLIENT PORTAL'}
+              <VideyaLogo variant="mark" surface="light" className="w-9 h-9 shrink-0" />
+              <span className="px-2.5 py-1 bg-[var(--color-deep-blue)] text-white font-mono text-[10px] font-bold uppercase tracking-[0.16em] rounded-sharp">
+                CLIENT ACCOUNT
               </span>
             </div>
 
-            <h1
-              className={`editorial-heading text-3xl sm:text-4xl font-bold uppercase mt-6 ${
-                isAdminMode ? 'text-white' : 'text-[var(--color-deep-blue)]'
-              }`}
-            >
-              {isAdminMode ? 'VIDEYA Admin Gateway' : 'Wear Your Confidence.'}
-            </h1>
+            <div>
+              <h1 className="editorial-heading text-2xl sm:text-3xl lg:text-4xl font-bold uppercase text-[var(--color-deep-blue)] leading-tight">
+                Wear Your Confidence.
+              </h1>
+              <p className="text-sm text-[var(--ink-secondary)] mt-3 leading-relaxed">
+                Sign in or create a VIDEYA account to manage saved addresses, track active deliveries, review past purchases, and manage returns.
+              </p>
+            </div>
 
-            <p
-              className={`text-sm mt-3 leading-relaxed ${
-                isAdminMode ? 'text-[var(--color-ice-blue)]' : 'text-[var(--ink-secondary)]'
-              }`}
-            >
-              {isAdminMode
-                ? 'Restricted operational access for VIDEYA Owner and authorized staff. Public sign-up is disabled; credentials are verified exclusively by the backend role service.'
-                : 'Sign in or create a VIDEYA client account to manage your saved archive, track orders across Shiprocket dispatch stages, and verify deliveries securely.'}
-            </p>
-
-            <div
-              className={`mt-7 pt-6 border-t space-y-3 text-xs ${
-                isAdminMode ? 'border-white/15 text-[var(--color-ice-blue)]' : 'border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-              }`}
-            >
-              {isAdminMode ? (
-                <>
-                  <div className="flex items-start gap-2.5">
-                    <ShieldAlert className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                    <span>
-                      <strong>No Public Registration:</strong> Admin staff accounts are pre-provisioned or invited by the Owner only.
-                    </span>
-                  </div>
-                  <div className="flex items-start gap-2.5">
-                    <Lock className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                    <span>
-                      <strong>Zero Client Bypass:</strong> Selecting Admin mode never elevates permissions; server JWT claims validate every Admin session.
-                    </span>
-                  </div>
-                  <a
-                    href={adminPortalUrl}
-                    className="inline-flex items-center gap-2 mt-3 px-4 py-2.5 bg-white text-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] hover:text-white font-mono text-[11px] font-bold uppercase tracking-[0.14em] rounded-arch transition-colors"
-                  >
-                    Open Standalone Admin Portal <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-start gap-2.5">
-                    <ShieldCheck className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                    <span>
-                      Separate Customer &amp; Admin portals protect account isolation and checkout integrity.
-                    </span>
-                  </div>
-                  <div className="flex items-start gap-2.5">
-                    <UserCheck className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                    <span>
-                      Passwords are never saved to browser storage or telemetry logs.
-                    </span>
-                  </div>
-                </>
-              )}
+            <div className="pt-5 border-t border-[var(--border-subtle)] space-y-3 text-xs text-[var(--ink-secondary)]">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
+                <span>Protected session cookies keep your personal orders and addresses private.</span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <UserCheck className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
+                <span>Order verification and delivery updates link directly to your verified account.</span>
+              </div>
             </div>
           </section>
 
           {/* Right Form Card */}
-          <section
-            className={`lg:col-span-7 p-6 sm:p-9 rounded-arch border ${
-              isAdminMode
-                ? 'bg-[#0E3357] text-white border-[var(--color-deep-blue)] shadow-xl'
-                : 'bg-white text-[var(--color-deep-blue)] border-[var(--border-subtle)] deck-elevation'
-            }`}
-          >
-            {/* Authenticated Customer View */}
-            {!isAdminMode && isAuthenticated && user ? (
+          <section className="lg:col-span-7 bg-white text-[var(--color-deep-blue)] border border-[var(--border-subtle)] rounded-arch p-5 sm:p-8 deck-elevation">
+            {isAuthenticated && user ? (
               <div className="space-y-6">
                 <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 bg-[var(--color-deep-blue)] text-white inline-flex items-center justify-center rounded-arch">
+                  <span className="w-10 h-10 bg-[var(--color-deep-blue)] text-white inline-flex items-center justify-center rounded-arch shrink-0">
                     <CheckCircle2 className="w-5 h-5" />
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
                       SESSION ACTIVE
                     </span>
-                    <h2 className="font-editorial text-2xl font-bold uppercase">
+                    <h2 className="font-editorial text-2xl font-bold uppercase truncate">
                       Welcome, {user.fullName}
                     </h2>
                   </div>
                 </div>
 
+                {signOutError && (
+                  <div
+                    role="alert"
+                    className="p-3.5 bg-red-50 border border-red-200 border-l-4 border-l-red-600 text-xs text-red-800 rounded-arch"
+                  >
+                    {signOutError}
+                  </div>
+                )}
+
                 <div className="p-4 bg-[var(--color-ice-blue)]/45 border border-[var(--border-subtle)] rounded-arch space-y-1.5 text-xs">
-                  <p>
+                  <p className="break-all">
                     <span className="font-mono uppercase text-[var(--ink-muted)] mr-2">Email:</span>
                     <strong className="text-[var(--color-deep-blue)]">{user.email}</strong>
                   </p>
-                  <p>
-                    <span className="font-mono uppercase text-[var(--ink-muted)] mr-2">Mobile:</span>
-                    <strong className="text-[var(--color-deep-blue)]">{user.mobile}</strong>
-                  </p>
+                  {user.mobile && (
+                    <p>
+                      <span className="font-mono uppercase text-[var(--ink-muted)] mr-2">Mobile:</span>
+                      <strong className="text-[var(--color-deep-blue)]">{user.mobile}</strong>
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-3">
                   <Link
                     to="/account"
-                    className="px-5 py-3 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch transition-colors inline-flex items-center gap-2"
+                    className="min-h-[44px] px-5 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch transition-colors inline-flex items-center gap-2"
                   >
                     Open My Account <ArrowRight className="w-4 h-4" />
                   </Link>
                   <Link
                     to="/account/orders"
-                    className="px-5 py-3 border border-[var(--border-strong)] bg-white hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors"
+                    className="min-h-[44px] px-5 py-2.5 border border-[var(--border-strong)] bg-white hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors inline-flex items-center"
                   >
                     My Orders
                   </Link>
                   <button
                     type="button"
+                    disabled={isSigningOut}
                     onClick={() => void signOut()}
-                    className="px-5 py-3 border border-[var(--border-strong)] bg-white hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors cursor-pointer"
+                    className="min-h-[44px] px-5 py-2.5 bg-red-600/10 hover:bg-red-600 border border-red-300 hover:border-red-600 text-red-700 hover:text-white disabled:opacity-60 font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch transition-colors inline-flex items-center gap-2 cursor-pointer"
                   >
-                    Sign Out
+                    <LogOut className="w-3.5 h-3.5" />
+                    {isSigningOut ? 'Logging Out...' : 'Logout'}
                   </button>
                 </div>
               </div>
             ) : (
               <>
-                {/* Customer Sub-Tabs */}
-                {!isAdminMode && (
-                  <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-4 mb-6">
+                {/* Primary Auth Tabs: Sign In / Create Account */}
+                {mode !== 'customer-forgot' && (
+                  <div
+                    role="tablist"
+                    aria-label="Customer authentication options"
+                    className="grid grid-cols-2 gap-2 border-b border-[var(--border-subtle)] pb-4 mb-6"
+                  >
                     <button
                       type="button"
-                      onClick={() => switchMode('customer-login')}
-                      className={`px-3.5 py-2 font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors cursor-pointer ${
+                      role="tab"
+                      aria-selected={mode === 'customer-login'}
+                      onClick={() => {
+                        switchMode('customer-login');
+                        if (location.pathname !== '/login') navigate('/login', { replace: true, state: location.state });
+                      }}
+                      className={`min-h-[44px] px-4 py-2 font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors cursor-pointer ${
                         mode === 'customer-login'
                           ? 'bg-[var(--color-deep-blue)] text-white font-semibold'
-                          : 'bg-[var(--color-ice-blue)]/50 text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]'
+                          : 'bg-[var(--color-ice-blue)]/55 text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]'
                       }`}
                     >
                       Sign In
                     </button>
                     <button
                       type="button"
-                      onClick={() => switchMode('customer-register')}
-                      className={`px-3.5 py-2 font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors cursor-pointer ${
+                      role="tab"
+                      aria-selected={mode === 'customer-register'}
+                      onClick={() => {
+                        switchMode('customer-register');
+                        if (location.pathname !== '/register') navigate('/register', { replace: true, state: location.state });
+                      }}
+                      className={`min-h-[44px] px-4 py-2 font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors cursor-pointer ${
                         mode === 'customer-register'
                           ? 'bg-[var(--color-deep-blue)] text-white font-semibold'
-                          : 'bg-[var(--color-ice-blue)]/50 text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]'
+                          : 'bg-[var(--color-ice-blue)]/55 text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]'
                       }`}
                     >
                       Create Account
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => switchMode('customer-forgot')}
-                      className={`px-3.5 py-2 font-mono text-xs uppercase tracking-[0.14em] rounded-arch transition-colors cursor-pointer ${
-                        mode === 'customer-forgot'
-                          ? 'bg-[var(--color-deep-blue)] text-white font-semibold'
-                          : 'bg-[var(--color-ice-blue)]/50 text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]'
-                      }`}
-                    >
-                      Forgot Password
-                    </button>
+                  </div>
+                )}
+
+                {authEndReason === 'expired' && mode === 'customer-login' && !loginError && (
+                  <div
+                    role="status"
+                    className="mb-5 p-3.5 bg-amber-50 border border-amber-200 border-l-4 border-l-amber-600 text-xs text-amber-900 rounded-arch"
+                  >
+                    Your session expired. Sign in again to continue to your account.
                   </div>
                 )}
 
@@ -502,51 +399,53 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                         onChange={(e) => setLoginIdentifier(e.target.value)}
                         placeholder="you@example.com or +91 9876543210"
                         autoComplete="username"
-                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
                       />
                     </label>
 
-                    <label className="block space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
+                    <div className="space-y-1.5">
+                      <label className="block space-y-1.5">
                         <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em]">
                           Password
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => switchMode('customer-forgot')}
-                          className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--color-fuchsia)] hover:text-[var(--color-deep-blue)] underline cursor-pointer"
+                        <div className="relative">
+                          <input
+                            type={showLoginPassword ? 'text' : 'password'}
+                            value={loginPassword}
+                            onChange={(e) => setLoginPassword(e.target.value)}
+                            placeholder="Enter your password"
+                            autoComplete="current-password"
+                            className="w-full min-h-[44px] px-3.5 py-2.5 pr-12 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowLoginPassword((prev) => !prev)}
+                            aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] cursor-pointer"
+                          >
+                            {showLoginPassword ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                      </label>
+                      <div className="flex justify-end">
+                        <Link
+                          to="/forgot-password"
+                          state={location.state}
+                          className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--color-fuchsia)] hover:text-[var(--color-deep-blue)] underline py-1"
                         >
                           Forgot Password?
-                        </button>
+                        </Link>
                       </div>
-                      <div className="relative">
-                        <input
-                          type={showLoginPassword ? 'text' : 'password'}
-                          value={loginPassword}
-                          onChange={(e) => setLoginPassword(e.target.value)}
-                          placeholder="Enter your password"
-                          autoComplete="current-password"
-                          className="w-full px-3.5 py-2.5 pr-11 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowLoginPassword((prev) => !prev)}
-                          aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] cursor-pointer"
-                        >
-                          {showLoginPassword ? (
-                            <EyeOff className="w-4 h-4" />
-                          ) : (
-                            <Eye className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
-                    </label>
+                    </div>
 
                     <button
                       type="submit"
                       disabled={loginSubmitting}
-                      className="w-full py-3.5 px-5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[48px] py-3.5 px-5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {loginSubmitting ? (
                         <>
@@ -559,21 +458,15 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                       )}
                     </button>
 
-                    <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => switchMode('customer-register')}
-                        className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] cursor-pointer"
+                    <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-[var(--ink-secondary)]">New to VIDEYA?</span>
+                      <Link
+                        to="/register"
+                        state={location.state}
+                        className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] underline"
                       >
-                        New to VIDEYA? Create Account →
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => switchMode('admin-gateway')}
-                        className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] cursor-pointer"
-                      >
-                        Switch to Admin Access →
-                      </button>
+                        Create Account →
+                      </Link>
                     </div>
                   </form>
                 )}
@@ -613,7 +506,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                             onChange={(e) => setRegOtpCode(e.target.value)}
                             placeholder="Enter verification code"
                             aria-label="Contact verification code"
-                            className="flex-1 min-w-[160px] px-3 py-2 text-xs border border-[var(--border-strong)] bg-white rounded-arch focus:outline-none focus:border-[var(--color-fuchsia)]"
+                            className="flex-1 min-w-[160px] min-h-[40px] px-3 py-2 text-xs border border-[var(--border-strong)] bg-white rounded-arch focus:outline-none focus:border-[var(--color-fuchsia)]"
                           />
                           <button
                             type="button"
@@ -635,7 +528,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                                 setRegOtpSubmitting(false);
                               }
                             }}
-                            className="px-3.5 py-2 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] disabled:opacity-50 text-white font-mono text-[10px] uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
+                            className="min-h-[40px] px-3.5 py-2 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] disabled:opacity-50 text-white font-mono text-[10px] uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
                           >
                             {regOtpSubmitting ? 'Verifying...' : 'Verify Code'}
                           </button>
@@ -643,13 +536,13 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                         {regOtpFeedback && (
                           <p className="font-semibold text-[var(--color-deep-blue)]">{regOtpFeedback}</p>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => switchMode('customer-login')}
-                          className="font-mono text-[11px] uppercase text-[var(--color-fuchsia)] underline cursor-pointer"
+                        <Link
+                          to="/login"
+                          state={location.state}
+                          className="font-mono text-[11px] uppercase text-[var(--color-fuchsia)] underline inline-block"
                         >
                           Proceed to Customer Login
-                        </button>
+                        </Link>
                       </div>
                     )}
 
@@ -661,9 +554,9 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                         type="text"
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
-                        placeholder="Aarav Sharma"
+                        placeholder="Your full name"
                         autoComplete="name"
-                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
                       />
                     </label>
 
@@ -678,7 +571,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                           onChange={(e) => setRegEmail(e.target.value)}
                           placeholder="name@example.com"
                           autoComplete="email"
-                          className="w-full px-3.5 py-2.5 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
                         />
                       </label>
 
@@ -692,7 +585,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                           onChange={(e) => setRegMobile(e.target.value)}
                           placeholder="+91 9876543210"
                           autoComplete="tel"
-                          className="w-full px-3.5 py-2.5 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
                         />
                       </label>
                     </div>
@@ -708,13 +601,13 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                           onChange={(e) => setRegPassword(e.target.value)}
                           placeholder="Create a strong password"
                           autoComplete="new-password"
-                          className="w-full px-3.5 py-2.5 pr-11 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 pr-12 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
                         />
                         <button
                           type="button"
                           onClick={() => setShowRegPassword((prev) => !prev)}
                           aria-label={showRegPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] cursor-pointer"
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] cursor-pointer"
                         >
                           {showRegPassword ? (
                             <EyeOff className="w-4 h-4" />
@@ -738,13 +631,13 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                           onChange={(e) => setRegConfirmPassword(e.target.value)}
                           placeholder="Re-enter your password"
                           autoComplete="new-password"
-                          className="w-full px-3.5 py-2.5 pr-11 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 pr-12 text-sm bg-white border border-[var(--border-strong)] rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
                         />
                         <button
                           type="button"
                           onClick={() => setShowRegConfirm((prev) => !prev)}
                           aria-label={showRegConfirm ? 'Hide confirm password' : 'Show confirm password'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] cursor-pointer"
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] cursor-pointer"
                         >
                           {showRegConfirm ? (
                             <EyeOff className="w-4 h-4" />
@@ -760,19 +653,19 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                         type="checkbox"
                         checked={regAcceptedTerms}
                         onChange={(e) => setRegAcceptedTerms(e.target.checked)}
-                        className="mt-0.5 w-4 h-4 accent-[var(--color-fuchsia)]"
+                        className="mt-0.5 w-4 h-4 accent-[var(--color-fuchsia)] shrink-0"
                       />
                       <span>
                         I accept the{' '}
                         <Link
-                          to="/policies#terms" style={{ display: 'inline-block' }}
+                          to="/policies#terms"
                           className="text-[var(--color-deep-blue)] font-semibold underline hover:text-[var(--color-fuchsia)]"
                         >
                           Terms of Service
                         </Link>{' '}
                         and{' '}
                         <Link
-                          to="/policies#privacy" style={{ display: 'inline-block' }}
+                          to="/policies#privacy"
                           className="text-[var(--color-deep-blue)] font-semibold underline hover:text-[var(--color-fuchsia)]"
                         >
                           Privacy Policy
@@ -784,7 +677,7 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                     <button
                       type="submit"
                       disabled={regSubmitting}
-                      className="w-full py-3.5 px-5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[48px] py-3.5 px-5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] disabled:opacity-60 text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-arch transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {regSubmitting ? (
                         <>
@@ -796,137 +689,27 @@ export function AuthPage({ initialMode = 'customer-login' }: AuthPageProps) {
                         </>
                       )}
                     </button>
+
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-[var(--ink-secondary)]">Already have an account?</span>
+                      <Link
+                        to="/login"
+                        state={location.state}
+                        className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-deep-blue)] hover:text-[var(--color-fuchsia)] underline"
+                      >
+                        Sign In →
+                      </Link>
+                    </div>
                   </form>
                 )}
 
                 {/* MODE 3: FORGOT PASSWORD */}
                 {mode === 'customer-forgot' && (
-                  <ForgotPasswordPanel onBackToLogin={() => switchMode('customer-login')} />
-                )}
-
-                {/* MODE 4: ADMIN ACCESS GATEWAY */}
-                {mode === 'admin-gateway' && (
-                  <form aria-busy={adminSubmitting} onSubmit={handleAdminGatewayLogin} className="space-y-5" noValidate>
-                    <div className="border-b border-white/15 pb-4">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-fuchsia)]">
-                        OWNER-PROVISIONED ACCESS ONLY
-                      </span>
-                      <h2 className="font-editorial text-2xl font-bold text-white uppercase mt-1">
-                        Admin Sign In
-                      </h2>
-                      <p className="text-xs text-[var(--color-ice-blue)] mt-1.5 leading-relaxed">
-                        Public Admin registration is disabled. Sign in with Owner-issued Admin credentials, or open the standalone Admin Portal directly.
-                      </p>
-                    </div>
-
-                    {adminError && (
-                      <div
-                        role="alert"
-                        className="p-3.5 bg-[var(--color-fuchsia)]/20 border-l-4 border-[var(--color-fuchsia)] text-xs text-white flex items-start gap-2.5"
-                      >
-                        <AlertCircle className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                        <span>{adminError}</span>
-                      </div>
-                    )}
-
-                    <label className="block space-y-1.5">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-ice-blue)]">
-                        Admin ID or Official Email
-                      </span>
-                      <input
-                        type="text"
-                        value={adminIdentifier}
-                        onChange={(e) => setAdminIdentifier(e.target.value)}
-                        placeholder="staff@videya-domain"
-                        autoComplete="username"
-                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-white/25 rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
-                      />
-                    </label>
-
-                    <label className="block space-y-1.5">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-ice-blue)]">
-                        Admin Password
-                      </span>
-                      <div className="relative">
-                        <input
-                          type={showAdminPassword ? 'text' : 'password'}
-                          value={adminPassword}
-                          onChange={(e) => setAdminPassword(e.target.value)}
-                          placeholder="Enter staff password"
-                          autoComplete="current-password"
-                          className="w-full px-3.5 py-2.5 pr-11 text-sm bg-white border border-white/25 rounded-arch text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowAdminPassword((prev) => !prev)}
-                          aria-label={showAdminPassword ? 'Hide admin password' : 'Show admin password'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--ink-muted)] hover:text-[var(--color-deep-blue)] cursor-pointer"
-                        >
-                          {showAdminPassword ? (
-                            <EyeOff className="w-4 h-4" />
-                          ) : (
-                            <Eye className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
-                    </label>
-
-                    <button
-                      type="submit"
-                      disabled={adminSubmitting}
-                      className="w-full py-3.5 px-5 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] disabled:opacity-60 text-white font-mono text-xs font-bold uppercase tracking-[0.16em] rounded-arch transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {adminSubmitting ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" /> Verifying Admin Role...
-                        </>
-                      ) : (
-                        <>
-                          Verify &amp; Enter Admin Dashboard <ArrowRight className="w-4 h-4" />
-                        </>
-                      )}
-                    </button>
-
-                    <div className="pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => switchMode('customer-login')}
-                        className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--color-ice-blue)] hover:text-white cursor-pointer"
-                      >
-                        ← Back to Customer Login
-                      </button>
-                      <a
-                        href={adminPortalUrl}
-                        className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-white hover:text-[var(--color-fuchsia)]"
-                      >
-                        Standalone Admin Login <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                  </form>
+                  <ForgotPasswordPanel
+                    onBackToLogin={() => navigate('/login', { replace: true, state: location.state })}
+                  />
                 )}
               </>
-            )}
-
-            {/* Development / Vercel-Preview-only demo trigger (omitted completely from production bundles) */}
-            {!isAdminMode && !isAuthenticated && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
-              <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[11px] text-[var(--ink-muted)] max-w-sm">
-                  <strong className="font-mono uppercase text-[var(--color-deep-blue)]">
-                    {import.meta.env.DEV ? 'DEV PREVIEW' : 'DEMO / MOCK PREVIEW'} (MOCK DATA):
-                  </strong>{' '}
-                  Preview Profile, My Orders &amp; Addresses UI with mock fixtures without claiming real auth.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    enterDevCustomerPreview();
-                    navigate('/account');
-                  }}
-                  className="px-3.5 py-2 border border-[var(--color-deep-blue)] bg-[var(--color-ice-blue)]/45 hover:bg-[var(--color-deep-blue)] hover:text-white text-[var(--color-deep-blue)] font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp transition-colors cursor-pointer"
-                >
-                  Preview Customer Account (Demo)
-                </button>
-              </div>
             )}
           </section>
         </div>

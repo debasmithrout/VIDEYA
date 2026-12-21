@@ -421,8 +421,8 @@ export const DEV_CUSTOMER_OVERVIEW_FIXTURE: CustomerAccountOverview = {
     (o) => !['delivered', 'cancelled', 'returned'].includes(o.orderStatus)
   ).length,
   pendingReturns: 0,
-  vipTier: 'Regular',
-  qualifyingOrdersCount: 1,
+  vipTier: 'Not Enrolled',
+  qualifyingOrdersCount: null,
   recentPurchases: DEV_CUSTOMER_ORDERS_FIXTURE.slice(0, 2).map((o) => ({
     productId: o.items[0].productId,
     slug: o.items[0].slug,

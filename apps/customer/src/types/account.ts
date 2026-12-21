@@ -60,6 +60,8 @@ export interface BackendCustomerOverviewResponse {
     deliveredOrders: number;
     cancelledOrReturnedOrders: number;
   };
+  vipTier?: 'Regular' | 'Loyal' | 'Elite' | 'VIP' | 'Not Enrolled' | null;
+  qualifyingOrdersCount?: number | null;
   recentOrders: OverviewRecentOrderSummary[];
   savedAddressesCount: number;
   defaultAddress: DefaultAddressPreview | null;
@@ -71,7 +73,7 @@ export interface CustomerAccountOverview {
   activeOrders: number;
   pendingReturns: number;
   vipTier: 'Regular' | 'Loyal' | 'Elite' | 'VIP' | 'Not Enrolled';
-  qualifyingOrdersCount: number;
+  qualifyingOrdersCount: number | null;
   recentPurchases: RecentPurchaseSummary[];
   recentOrders?: OverviewRecentOrderSummary[];
   savedAddressesCount?: number;
