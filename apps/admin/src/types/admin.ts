@@ -420,6 +420,14 @@ export interface AdminOrder {
   timeline: OrderTimelineEvent[];
 }
 
+export type LoyaltyTier = 'Not Enrolled' | 'Regular' | 'Loyal' | 'Elite' | 'VIP';
+
+export type LoyaltyMembershipStatus =
+  | 'active'
+  | 'expired'
+  | 'not_enrolled'
+  | 'pending_review';
+
 export interface AdminCustomer {
   id: string;
   fullName: string;
@@ -428,10 +436,27 @@ export interface AdminCustomer {
   city: string;
   accountStatus: 'active' | 'restricted' | 'vip';
   totalOrders: number;
-  totalSpentInr: number;
+  totalSpentInr: number | null;
   joinedAtIst: string;
   lastOrderAtIst: string;
   orderNumbers: string[];
+  emailVerified?: boolean | null;
+  phoneVerified?: boolean | null;
+  savedAddressesCount?: number | null;
+  eligibleCompletedOrders?: number | null;
+  deliveredOrdersCount?: number | null;
+  returnedOrdersCount?: number | null;
+  cancelledOrdersCount?: number | null;
+  grossSpentInr?: number | null;
+  refundedAmountInr?: number | null;
+  netSpentInr?: number | null;
+  loyaltyTier?: LoyaltyTier | null;
+  loyaltyStatus?: LoyaltyMembershipStatus | null;
+  loyaltyStartedAtIst?: string | null;
+  loyaltyExpiresAtIst?: string | null;
+  loyaltyBenefits?: string[];
+  lastEligiblePurchaseAtIst?: string | null;
+  hasIncompleteOrderHistory?: boolean;
 }
 
 export type DiscountType = 'percentage' | 'fixed_inr';

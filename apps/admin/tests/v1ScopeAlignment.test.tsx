@@ -60,6 +60,7 @@ test('v1.0 Admin Scope: all deferred v1.1 admin flags default to false cleanly',
   assert.equal(V1_ADMIN_SCOPE.enableStyleGalleryModeration, false);
   assert.equal(V1_ADMIN_SCOPE.enableRestockDemand, false);
   assert.equal(V1_ADMIN_SCOPE.enableCustomersCrm, false);
+  assert.equal(V1_ADMIN_SCOPE.enableVipLoyaltyCenter, false);
   assert.equal(V1_ADMIN_SCOPE.enableDiscountsCrud, false);
   assert.equal(V1_ADMIN_SCOPE.enableStaffRoleReassignment, false);
   assert.equal(V1_ADMIN_SCOPE.enableBrowserSettingsCrud, false);

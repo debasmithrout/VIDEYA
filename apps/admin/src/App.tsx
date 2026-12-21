@@ -1,4 +1,4 @@
-import { Component, ErrorInfo, ReactNode } from 'react';
+import { Component, ErrorInfo, ReactNode, Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AdminAuthProvider, useAdminAuth } from '@/context/AdminAuthContext';
@@ -7,7 +7,6 @@ import { ActivityLogsPage } from '@/pages/ActivityLogsPage';
 import { AdminLoginPage } from '@/pages/AdminLoginPage';
 import { AnalyticsPage } from '@/pages/AnalyticsPage';
 import { CollectionsDropsPage } from '@/pages/CollectionsDropsPage';
-import { CustomersPage } from '@/pages/CustomersPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { DiscountsPage } from '@/pages/DiscountsPage';
 import { HomepageEditorPage } from '@/pages/HomepageEditorPage';
@@ -21,6 +20,10 @@ import { SellingGstPage } from '@/pages/SellingGstPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { ShippingPage } from '@/pages/ShippingPage';
 import { StaffRolesPage } from '@/pages/StaffRolesPage';
+
+const LazyCustomersPage = lazy(() =>
+  import('@/pages/CustomersPage').then((m) => ({ default: m.CustomersPage }))
+);
 
 function AdminProtectedShell({ children }: { children: ReactNode }) {
   const { isAuthenticatedOrDevPreview, isCheckingSession } = useAdminAuth();
@@ -104,7 +107,34 @@ export function App() {
                     <Route path="/pre-orders" element={<PreOrdersPage />} />
                     <Route path="/collections" element={<CollectionsDropsPage />} />
                     <Route path="/homepage-editor" element={<HomepageEditorPage />} />
-                    <Route path="/customers" element={<CustomersPage />} />
+                    <Route
+                      path="/customers"
+                      element={
+                        <Suspense
+                          fallback={
+                            <div className="p-6 font-mono text-xs text-[#64748B]">
+                              Loading Customer Intelligence...
+                            </div>
+                          }
+                        >
+                          <LazyCustomersPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/loyalty"
+                      element={
+                        <Suspense
+                          fallback={
+                            <div className="p-6 font-mono text-xs text-[#64748B]">
+                              Loading VIP &amp; Loyalty Center...
+                            </div>
+                          }
+                        >
+                          <LazyCustomersPage initialTab="loyalty" />
+                        </Suspense>
+                      }
+                    />
                     <Route path="/discounts" element={<DiscountsPage />} />
                     <Route path="/shipping" element={<ShippingPage />} />
                     <Route path="/returns" element={<ReturnsPage />} />
