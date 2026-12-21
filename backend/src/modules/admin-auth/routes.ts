@@ -15,7 +15,9 @@ import {
   AdminLoginBodySchema,
   AdminPasswordResetBodySchema,
   AdminRecoveryRequestBodySchema,
+  AdminStaffAcceptInviteBodySchema,
   AdminStaffInviteBodySchema,
+  AdminStaffRoleUpdateBodySchema,
   AdminStaffStatusParamsSchema,
   AdminStaffStatusUpdateBodySchema,
 } from '../auth/validators.js';
@@ -354,6 +356,233 @@ export async function adminAuthRoutes(
           createdAt: updated.createdAt,
         })
       );
+    }
+  );
+
+  typedApp.post(
+    '/admin/auth/accept-invite',
+    {
+      config: {
+        rateLimit: {
+          max: Math.min(options.env.rateLimitMax, 8),
+          timeWindow: options.env.rateLimitWindowMs,
+        },
+      },
+      schema: {
+        tags: ['Admin Auth & RBAC'],
+        summary: 'Accept an OWNER-issued single-use staff invitation and set initial password',
+        body: AdminStaffAcceptInviteBodySchema,
+        response: {
+          200: createSuccessEnvelopeSchema(
+            z.object({
+              message: z.string(),
+              staffId: z.string(),
+              role: z.string(),
+            })
+          ),
+          400: ErrorEnvelopeSchema,
+          403: ErrorEnvelopeSchema,
+          404: ErrorEnvelopeSchema,
+          409: ErrorEnvelopeSchema,
+          422: ErrorEnvelopeSchema,
+          429: ErrorEnvelopeSchema,
+          503: ErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const data = await service.acceptStaffInvite(request.body);
+      return reply.code(200).send(buildSuccessEnvelope(data));
+    }
+  );
+
+  typedApp.post(
+    '/admin/staff/:staffId/invite/resend',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminRole('OWNER'),
+        options.guards.requireAdminPermission('staff:write'),
+      ],
+      schema: {
+        tags: ['Admin Auth & RBAC'],
+        summary: 'Resend a pending staff invitation with a fresh single-use token (OWNER only)',
+        params: AdminStaffStatusParamsSchema,
+        response: {
+          200: createSuccessEnvelopeSchema(AdminInviteDataSchema),
+          400: ErrorEnvelopeSchema,
+          401: ErrorEnvelopeSchema,
+          403: ErrorEnvelopeSchema,
+          404: ErrorEnvelopeSchema,
+          409: ErrorEnvelopeSchema,
+          503: ErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const data = await service.resendStaffInvite({
+        actor: request.adminAuth!.staff,
+        staffId: request.params.staffId,
+      });
+      return reply.code(200).send(buildSuccessEnvelope(data));
+    }
+  );
+
+  typedApp.post(
+    '/admin/staff/:staffId/invite/revoke',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminRole('OWNER'),
+        options.guards.requireAdminPermission('staff:write'),
+      ],
+      schema: {
+        tags: ['Admin Auth & RBAC'],
+        summary: 'Revoke any active invitation token for a pending staff account (OWNER only)',
+        params: AdminStaffStatusParamsSchema,
+        response: {
+          200: createSuccessEnvelopeSchema(
+            z.object({ staffId: z.string(), inviteRevoked: z.boolean() })
+          ),
+          401: ErrorEnvelopeSchema,
+          403: ErrorEnvelopeSchema,
+          404: ErrorEnvelopeSchema,
+          409: ErrorEnvelopeSchema,
+          503: ErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const data = await service.revokeStaffInvite({
+        actor: request.adminAuth!.staff,
+        staffId: request.params.staffId,
+      });
+      return reply.code(200).send(buildSuccessEnvelope(data));
+    }
+  );
+
+  typedApp.post(
+    '/admin/staff/:staffId/reset-password',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminRole('OWNER'),
+        options.guards.requireAdminPermission('staff:write'),
+      ],
+      schema: {
+        tags: ['Admin Auth & RBAC'],
+        summary: 'Initiate staff password recovery email and revoke active sessions (OWNER only)',
+        params: AdminStaffStatusParamsSchema,
+        response: {
+          200: createSuccessEnvelopeSchema(
+            z.object({
+              staffId: z.string(),
+              resetInitiated: z.boolean(),
+              sessionsRevoked: z.number().int(),
+            })
+          ),
+          400: ErrorEnvelopeSchema,
+          401: ErrorEnvelopeSchema,
+          403: ErrorEnvelopeSchema,
+          404: ErrorEnvelopeSchema,
+          503: ErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const data = await service.initiateStaffPasswordReset({
+        actor: request.adminAuth!.staff,
+        staffId: request.params.staffId,
+      });
+      return reply.code(200).send(buildSuccessEnvelope(data));
+    }
+  );
+
+  typedApp.patch(
+    '/admin/staff/:staffId/role',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminRole('OWNER'),
+        options.guards.requireAdminPermission('staff:write'),
+      ],
+      schema: {
+        tags: ['Admin Auth & RBAC'],
+        summary: 'Reassign an admin staff role and revoke sessions immediately (OWNER only)',
+        params: AdminStaffStatusParamsSchema,
+        body: AdminStaffRoleUpdateBodySchema,
+        response: {
+          200: createSuccessEnvelopeSchema(
+            z.object({
+              staff: AdminStaffSummarySchema,
+              sessionsRevoked: z.number().int(),
+            })
+          ),
+          400: ErrorEnvelopeSchema,
+          401: ErrorEnvelopeSchema,
+          403: ErrorEnvelopeSchema,
+          404: ErrorEnvelopeSchema,
+          409: ErrorEnvelopeSchema,
+          503: ErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.updateStaffRole({
+        actor: request.adminAuth!.staff,
+        staffId: request.params.staffId,
+        role: request.body.role,
+      });
+      return reply.code(200).send(
+        buildSuccessEnvelope({
+          staff: {
+            id: result.staff.id,
+            name: result.staff.name,
+            email: result.staff.email,
+            role: result.staff.role,
+            active: result.staff.active,
+            mfaEnabled: result.staff.mfaEnabled,
+            lastActiveAt: result.staff.lastActiveAt,
+            createdAt: result.staff.createdAt,
+          },
+          sessionsRevoked: result.sessionsRevoked,
+        })
+      );
+    }
+  );
+
+  typedApp.post(
+    '/admin/staff/:staffId/sessions/revoke',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminRole('OWNER'),
+        options.guards.requireAdminPermission('staff:write'),
+      ],
+      schema: {
+        tags: ['Admin Auth & RBAC'],
+        summary: 'Revoke all active sessions for a specific admin staff member (OWNER only)',
+        params: AdminStaffStatusParamsSchema,
+        response: {
+          200: createSuccessEnvelopeSchema(
+            z.object({
+              staffId: z.string(),
+              sessionsRevoked: z.number().int(),
+            })
+          ),
+          401: ErrorEnvelopeSchema,
+          403: ErrorEnvelopeSchema,
+          404: ErrorEnvelopeSchema,
+          503: ErrorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const data = await service.revokeStaffSessions({
+        actor: request.adminAuth!.staff,
+        staffId: request.params.staffId,
+      });
+      return reply.code(200).send(buildSuccessEnvelope(data));
     }
   );
 

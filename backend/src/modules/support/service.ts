@@ -10,6 +10,7 @@ import {
   buildAdminSupportTicketAlertEmail,
   buildSupportTicketAcknowledgementEmail,
 } from '../notifications/templates.js';
+import type { SupportTicketRepositoryPort } from './ports.js';
 import type { CreateSupportTicketInput } from './validators.js';
 
 export interface SupportTicketResult {
@@ -31,7 +32,8 @@ export class SupportService {
   constructor(
     private readonly env: AppEnv,
     private readonly notifications?: NotificationDispatcherPort,
-    private readonly logger?: FastifyBaseLogger
+    private readonly logger?: FastifyBaseLogger,
+    private readonly supportRepo?: SupportTicketRepositoryPort
   ) {}
 
   private async dispatchEmail(payload: {
@@ -127,13 +129,35 @@ export class SupportService {
       );
     }
 
+    let persisted = false;
+    if (this.supportRepo?.isConfigured()) {
+      try {
+        const stored = await this.supportRepo.createTicket({
+          ticketReference,
+          name: input.name,
+          email: input.email,
+          category: input.category,
+          subject: input.subject,
+          message: input.message,
+          orderNumber,
+          ackSentAt: acknowledgementSent ? new Date().toISOString() : null,
+          alertSentAt: internalAlertSent ? new Date().toISOString() : null,
+        });
+        persisted = stored.persisted;
+      } catch (err) {
+        this.logger?.warn(
+          { ticketReference, err },
+          'Customer support ticket persistence failed; reporting persisted=false'
+        );
+      }
+    }
+
     return {
       ticketReference,
       category: input.category,
       acknowledgementSent,
       internalAlertSent,
-      // Durable persistence awaits Sadar's `support_tickets` migration.
-      persisted: false,
+      persisted,
       message: `Support request ${ticketReference} received. Our concierge team will respond shortly.`,
     };
   }

@@ -189,3 +189,36 @@ export const AdminStaffStatusUpdateBodySchema = z.object({
 export const AdminStaffStatusParamsSchema = z.object({
   staffId: z.string().trim().min(2).max(120),
 });
+
+export const AdminStaffAcceptInviteBodySchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email('Please provide a valid staff email address.')
+    .transform((val) => normalizeEmail(val)),
+  inviteToken: z.string().trim().min(8, 'Invitation token is required.').max(128),
+  newPassword: z
+    .string()
+    .max(128)
+    .refine((val) => meetsPasswordComplexity(val, 10), {
+      message:
+        'Admin password must be at least 10 characters and include uppercase, lowercase, number, and special character.',
+    }),
+});
+
+export const ALL_ADMIN_ROLES = [
+  'OWNER',
+  'MANAGER',
+  'INVENTORY_STAFF',
+  'ORDER_STAFF',
+  'CONTENT_STAFF',
+] as const;
+
+export const AdminStaffRoleUpdateBodySchema = z.object({
+  role: z.enum(ALL_ADMIN_ROLES, {
+    errorMap: () => ({
+      message:
+        'Role must be OWNER, MANAGER, INVENTORY_STAFF, ORDER_STAFF, or CONTENT_STAFF.',
+    }),
+  }),
+});

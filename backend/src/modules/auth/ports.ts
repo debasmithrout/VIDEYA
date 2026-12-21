@@ -96,6 +96,7 @@ export interface AdminStaffRepositoryPort {
   listAllStaff(): Promise<AdminStaffRecord[]>;
   createStaff(input: CreateInvitedStaffInput): Promise<AdminStaffRecord>;
   setStaffActive(adminId: string, active: boolean): Promise<AdminStaffRecord | null>;
+  setStaffRole(adminId: string, role: AdminRole): Promise<AdminStaffRecord | null>;
   recordFailedLogin(
     adminId: string,
     maxAttempts: number,
@@ -373,6 +374,9 @@ export function createUnconfiguredAuthDependencies(): AuthModuleDependencies {
         throw unconfiguredAuthError();
       },
       setStaffActive: async () => {
+        throw unconfiguredAuthError();
+      },
+      setStaffRole: async () => {
         throw unconfiguredAuthError();
       },
       recordFailedLogin: async () => {

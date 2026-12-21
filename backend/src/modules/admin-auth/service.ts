@@ -398,6 +398,10 @@ export class AdminAuthService {
       throw new NotFoundError('Admin staff member was not found.');
     }
 
+    if (existing.role === 'OWNER' && existing.active && !params.active) {
+      await this.assertNotLastActiveOwner(existing.id);
+    }
+
     const updated = await this.deps.adminStaff.setStaffActive(params.staffId, params.active);
     if (!updated) {
       throw new NotFoundError('Admin staff member was not found.');
@@ -431,6 +435,290 @@ export class AdminAuthService {
     });
 
     return updated;
+  }
+
+  private async assertNotLastActiveOwner(targetStaffId: string): Promise<void> {
+    const allStaff = await this.deps.adminStaff.listAllStaff();
+    const otherActiveOwners = allStaff.filter(
+      (s) => s.id !== targetStaffId && s.role === 'OWNER' && s.active
+    );
+    if (otherActiveOwners.length === 0) {
+      throw new ConflictError(
+        'Cannot remove, demote, or deactivate the final active OWNER account.',
+        'LAST_OWNER_PROTECTED'
+      );
+    }
+  }
+
+  public async acceptStaffInvite(params: {
+    email: string;
+    inviteToken: string;
+    newPassword: string;
+  }): Promise<{ message: string; staffId: string; role: AdminRole }> {
+    this.assertIdentityConfigured();
+
+    const normalizedEmail = params.email.trim().toLowerCase();
+    const { principalId } = await verifyAndConsumeOtpChallenge(this.env, this.deps, {
+      purpose: 'staff_invite',
+      normalizedIdentifier: normalizedEmail,
+      submittedCode: params.inviteToken,
+    });
+
+    const staff = await this.deps.adminStaff.findById(principalId);
+    if (!staff) {
+      throw new NotFoundError('Invited admin staff record no longer exists.');
+    }
+    if (staff.email.toLowerCase() !== normalizedEmail) {
+      throw new ValidationError('Invitation token does not match the provided email address.');
+    }
+    if (staff.active) {
+      throw new ConflictError('Admin staff account is already activated.', 'STAFF_ALREADY_ACTIVE');
+    }
+
+    await this.deps.identityProvider.updatePassword(staff.authUserId, params.newPassword);
+    await this.deps.adminStaff.resetFailedLogin(staff.id);
+    await this.deps.adminStaff.setStaffActive(staff.id, true);
+    await this.deps.sessions.revokeAllForPrincipal('admin', staff.id);
+
+    await this.transactionalEmail
+      ?.notifyPasswordChanged({
+        portal: 'admin',
+        actorId: staff.id,
+        email: staff.email,
+        recipientName: staff.name,
+      })
+      .catch(() => undefined);
+
+    await this.deps.adminAuditLogs.appendLog({
+      adminId: staff.id,
+      adminName: staff.name,
+      adminRole: staff.role,
+      action: 'STAFF_INVITE_ACCEPTED',
+      resourceType: 'admin_staff',
+      resourceLabel: staff.id,
+      beforeValue: { active: false },
+      afterValue: { active: true, role: staff.role },
+    });
+
+    return {
+      message: 'Admin account activated. Please sign in with your new password.',
+      staffId: staff.id,
+      role: staff.role,
+    };
+  }
+
+  public async resendStaffInvite(params: {
+    actor: AdminStaffRecord;
+    staffId: string;
+  }): Promise<{ staffId: string; email: string; role: Exclude<AdminRole, 'OWNER'>; inviteSent: true }> {
+    this.assertIdentityConfigured();
+    if (!this.deps.notifications.isConfigured()) {
+      throw new ServiceUnavailableError(
+        'Notification provider integration (integrations/notifications) is not configured yet.',
+        'NOTIFICATIONS_NOT_CONFIGURED'
+      );
+    }
+
+    const staff = await this.deps.adminStaff.findById(params.staffId);
+    if (!staff) {
+      throw new NotFoundError('Admin staff member was not found.');
+    }
+    if (staff.role === 'OWNER') {
+      throw new ValidationError('OWNER accounts cannot receive staff invitations.');
+    }
+    if (staff.active) {
+      throw new ConflictError(
+        'Admin staff account is already active. Use password reset instead.',
+        'STAFF_ALREADY_ACTIVE'
+      );
+    }
+
+    const challenge = await createOtpChallenge(this.env, this.deps, {
+      purpose: 'staff_invite',
+      normalizedIdentifier: staff.email,
+      principalId: staff.id,
+      tokenFormat: 'token',
+    });
+
+    await this.deps.notifications.sendAdminStaffInvite({
+      staffId: staff.id,
+      name: staff.name,
+      email: staff.email,
+      role: staff.role,
+      inviteToken: challenge.rawCode,
+      expiresInMinutes: challenge.expiresInMinutes,
+    });
+
+    await this.deps.adminAuditLogs.appendLog({
+      adminId: params.actor.id,
+      adminName: params.actor.name,
+      adminRole: params.actor.role,
+      action: 'STAFF_INVITE_RESENT',
+      resourceType: 'admin_staff',
+      resourceLabel: staff.id,
+      afterValue: { email: staff.email, role: staff.role },
+    });
+
+    return {
+      staffId: staff.id,
+      email: staff.email,
+      role: staff.role,
+      inviteSent: true,
+    };
+  }
+
+  public async revokeStaffInvite(params: {
+    actor: AdminStaffRecord;
+    staffId: string;
+  }): Promise<{ staffId: string; inviteRevoked: true }> {
+    this.assertIdentityConfigured();
+
+    const staff = await this.deps.adminStaff.findById(params.staffId);
+    if (!staff) {
+      throw new NotFoundError('Admin staff member was not found.');
+    }
+    if (staff.active) {
+      throw new ConflictError(
+        'Cannot revoke invitation for an already active staff account.',
+        'STAFF_ALREADY_ACTIVE'
+      );
+    }
+
+    const { otpHashSecret } = requireAuthSecrets(this.env);
+    const identifierHash = hashWithSecret(
+      `staff_invite:${staff.email.trim().toLowerCase()}`,
+      otpHashSecret
+    );
+    await this.deps.otpChallenges.invalidateActiveChallenges('staff_invite', identifierHash);
+
+    await this.deps.adminAuditLogs.appendLog({
+      adminId: params.actor.id,
+      adminName: params.actor.name,
+      adminRole: params.actor.role,
+      action: 'STAFF_INVITE_REVOKED',
+      resourceType: 'admin_staff',
+      resourceLabel: staff.id,
+      afterValue: { email: staff.email, active: false },
+    });
+
+    return { staffId: staff.id, inviteRevoked: true };
+  }
+
+  public async initiateStaffPasswordReset(params: {
+    actor: AdminStaffRecord;
+    staffId: string;
+  }): Promise<{ staffId: string; resetInitiated: true; sessionsRevoked: number }> {
+    this.assertIdentityConfigured();
+    if (!this.deps.notifications.isConfigured()) {
+      throw new ServiceUnavailableError(
+        'Notification provider integration (integrations/notifications) is not configured yet.',
+        'NOTIFICATIONS_NOT_CONFIGURED'
+      );
+    }
+
+    const staff = await this.deps.adminStaff.findById(params.staffId);
+    if (!staff) {
+      throw new NotFoundError('Admin staff member was not found.');
+    }
+    if (staff.role === 'OWNER' && staff.id !== params.actor.id) {
+      throw new ValidationError('Only the OWNER can initiate a password reset for their own account.');
+    }
+
+    const challenge = await createOtpChallenge(this.env, this.deps, {
+      purpose: 'admin_recovery',
+      normalizedIdentifier: staff.email,
+      principalId: staff.id,
+      tokenFormat: 'token',
+    });
+
+    await this.deps.notifications.sendAdminRecoveryNotice({
+      adminId: staff.id,
+      email: staff.email,
+      recoveryToken: challenge.rawCode,
+      expiresInMinutes: challenge.expiresInMinutes,
+    });
+
+    const sessionsRevoked = await this.deps.sessions.revokeAllForPrincipal('admin', staff.id);
+
+    await this.deps.adminAuditLogs.appendLog({
+      adminId: params.actor.id,
+      adminName: params.actor.name,
+      adminRole: params.actor.role,
+      action: 'STAFF_PASSWORD_RESET_INITIATED',
+      resourceType: 'admin_staff',
+      resourceLabel: staff.id,
+      afterValue: { email: staff.email, sessionsRevoked },
+    });
+
+    return { staffId: staff.id, resetInitiated: true, sessionsRevoked };
+  }
+
+  public async updateStaffRole(params: {
+    actor: AdminStaffRecord;
+    staffId: string;
+    role: AdminRole;
+  }): Promise<{ staff: AdminStaffRecord; sessionsRevoked: number }> {
+    this.assertIdentityConfigured();
+
+    const existing = await this.deps.adminStaff.findById(params.staffId);
+    if (!existing) {
+      throw new NotFoundError('Admin staff member was not found.');
+    }
+
+    if (existing.role === params.role) {
+      return { staff: existing, sessionsRevoked: 0 };
+    }
+
+    if (existing.role === 'OWNER' && params.role !== 'OWNER' && existing.active) {
+      await this.assertNotLastActiveOwner(existing.id);
+    }
+
+    const updated = await this.deps.adminStaff.setStaffRole(params.staffId, params.role);
+    if (!updated) {
+      throw new NotFoundError('Admin staff member was not found.');
+    }
+
+    // Revoke all active sessions immediately so new RBAC permissions take effect on next auth.
+    const sessionsRevoked = await this.deps.sessions.revokeAllForPrincipal('admin', params.staffId);
+
+    await this.deps.adminAuditLogs.appendLog({
+      adminId: params.actor.id,
+      adminName: params.actor.name,
+      adminRole: params.actor.role,
+      action: 'STAFF_ROLE_UPDATED',
+      resourceType: 'admin_staff',
+      resourceLabel: updated.id,
+      beforeValue: { role: existing.role },
+      afterValue: { role: updated.role, sessionsRevoked },
+    });
+
+    return { staff: updated, sessionsRevoked };
+  }
+
+  public async revokeStaffSessions(params: {
+    actor: AdminStaffRecord;
+    staffId: string;
+  }): Promise<{ staffId: string; sessionsRevoked: number }> {
+    this.assertIdentityConfigured();
+
+    const existing = await this.deps.adminStaff.findById(params.staffId);
+    if (!existing) {
+      throw new NotFoundError('Admin staff member was not found.');
+    }
+
+    const sessionsRevoked = await this.deps.sessions.revokeAllForPrincipal('admin', params.staffId);
+
+    await this.deps.adminAuditLogs.appendLog({
+      adminId: params.actor.id,
+      adminName: params.actor.name,
+      adminRole: params.actor.role,
+      action: 'STAFF_SESSIONS_REVOKED',
+      resourceType: 'admin_staff',
+      resourceLabel: existing.id,
+      afterValue: { sessionsRevoked },
+    });
+
+    return { staffId: existing.id, sessionsRevoked };
   }
 
   public async listRecentAuditLogs(limit = 50): Promise<AdminAuditLogEntry[]> {

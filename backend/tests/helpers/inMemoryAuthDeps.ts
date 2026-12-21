@@ -242,6 +242,13 @@ export function createInMemoryAuthHarness(options: { notificationsConfigured?: b
       rec.updatedAt = new Date().toISOString();
       return rec;
     },
+    setStaffRole: async (adminId, role) => {
+      const rec = staffById.get(adminId);
+      if (!rec) return null;
+      rec.role = role;
+      rec.updatedAt = new Date().toISOString();
+      return rec;
+    },
     recordFailedLogin: async (adminId, maxAttempts, lockDurationSeconds) => {
       const rec = staffById.get(adminId);
       if (!rec) return { failedLoginAttempts: 0, lockedUntil: null };

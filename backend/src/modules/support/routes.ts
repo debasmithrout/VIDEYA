@@ -7,6 +7,7 @@ import {
   ErrorEnvelopeSchema,
 } from '../../utils/response.js';
 import type { NotificationDispatcherPort } from '../auth/ports.js';
+import type { SupportTicketRepositoryPort } from './ports.js';
 import { SupportService } from './service.js';
 import {
   CreateSupportTicketBodySchema,
@@ -16,6 +17,7 @@ import {
 export interface SupportRoutesOptions {
   env: AppEnv;
   notifications?: NotificationDispatcherPort;
+  supportRepo?: SupportTicketRepositoryPort;
 }
 
 /**
@@ -27,7 +29,12 @@ export async function supportRoutes(
   options: SupportRoutesOptions
 ): Promise<void> {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
-  const service = new SupportService(options.env, options.notifications, app.log);
+  const service = new SupportService(
+    options.env,
+    options.notifications,
+    app.log,
+    options.supportRepo
+  );
 
   typedApp.post(
     '/support/tickets',

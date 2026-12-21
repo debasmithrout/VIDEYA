@@ -521,6 +521,21 @@ export class SupabaseAdminStaffRepository implements AdminStaffRepositoryPort {
     return data ? mapAdminStaffRow(data) : null;
   }
 
+  public async setStaffRole(adminId: string, role: AdminRole): Promise<AdminStaffRecord | null> {
+    const { data, error } = await this.client
+      .from('admin_staff')
+      .update({
+        role,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', adminId)
+      .select('*')
+      .maybeSingle<DbAdminStaffRow>();
+
+    if (error) throw new InternalServerError('Failed to update admin staff role.');
+    return data ? mapAdminStaffRow(data) : null;
+  }
+
   public async recordFailedLogin(
     adminId: string,
     maxAttempts: number,
