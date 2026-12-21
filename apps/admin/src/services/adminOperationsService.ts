@@ -388,6 +388,17 @@ export async function saveAdminDrop(
   return unwrapDrop(res.data);
 }
 
+export async function evaluateAdminDropSchedule(
+  id: string,
+  atTimeIso?: string
+): Promise<DropScheduleItem> {
+  const res = await adminApiClient.post<{ drop?: DropScheduleItem } | DropScheduleItem>(
+    `/admin/drops/${encodeURIComponent(id)}/evaluate-schedule`,
+    atTimeIso ? { atTimeIso } : {}
+  );
+  return 'drop' in res.data && res.data.drop ? res.data.drop : (res.data as DropScheduleItem);
+}
+
 // ============================================================================
 // Pre-Orders (e8e67f65)
 // ============================================================================

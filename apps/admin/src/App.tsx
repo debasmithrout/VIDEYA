@@ -5,16 +5,25 @@ import { AdminAuthProvider, useAdminAuth } from '@/context/AdminAuthContext';
 import { AdminStoreProvider } from '@/context/AdminStoreContext';
 import { AdminLoginPage } from '@/pages/AdminLoginPage';
 import { AnalyticsPage } from '@/pages/AnalyticsPage';
-import { CollectionsDropsPage } from '@/pages/CollectionsDropsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
-import { DiscountsPage } from '@/pages/DiscountsPage';
-import { HomepageEditorPage } from '@/pages/HomepageEditorPage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { OrdersPage } from '@/pages/OrdersPage';
-import { PreOrdersPage } from '@/pages/PreOrdersPage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { SellingGstPage } from '@/pages/SellingGstPage';
 import { ModuleLoadingSkeleton } from '@/components/common/CommercePrimitives';
+
+const LazyCollectionsDropsPage = lazy(() =>
+  import('@/pages/CollectionsDropsPage').then((m) => ({ default: m.CollectionsDropsPage }))
+);
+const LazyPreOrdersPage = lazy(() =>
+  import('@/pages/PreOrdersPage').then((m) => ({ default: m.PreOrdersPage }))
+);
+const LazyDiscountsPage = lazy(() =>
+  import('@/pages/DiscountsPage').then((m) => ({ default: m.DiscountsPage }))
+);
+const LazyHomepageEditorPage = lazy(() =>
+  import('@/pages/HomepageEditorPage').then((m) => ({ default: m.HomepageEditorPage }))
+);
 
 const LazyCustomersPage = lazy(() =>
   import('@/pages/CustomersPage').then((m) => ({ default: m.CustomersPage }))
@@ -117,9 +126,30 @@ export function App() {
                     <Route path="/orders" element={<OrdersPage />} />
                     <Route path="/products" element={<ProductsPage />} />
                     <Route path="/inventory" element={<InventoryPage />} />
-                    <Route path="/pre-orders" element={<PreOrdersPage />} />
-                    <Route path="/collections" element={<CollectionsDropsPage />} />
-                    <Route path="/homepage-editor" element={<HomepageEditorPage />} />
+                    <Route
+                      path="/pre-orders"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyPreOrdersPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/collections"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyCollectionsDropsPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/homepage-editor"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyHomepageEditorPage />
+                        </Suspense>
+                      }
+                    />
                     <Route
                       path="/customers"
                       element={
@@ -148,7 +178,14 @@ export function App() {
                         </Suspense>
                       }
                     />
-                    <Route path="/discounts" element={<DiscountsPage />} />
+                    <Route
+                      path="/discounts"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyDiscountsPage />
+                        </Suspense>
+                      }
+                    />
                     <Route
                       path="/shipping"
                       element={

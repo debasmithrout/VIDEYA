@@ -32,11 +32,13 @@ import {
   cancelAdminOrder,
   createAdminProduct,
   duplicateAdminProduct,
+  evaluateAdminDropSchedule,
   fetchAdminActivityLogs,
   fetchAdminCollections,
   fetchAdminDrops,
   fetchAdminInventoryMovements,
   fetchAdminOrders,
+  fetchAdminPreOrderCustomers,
   fetchAdminPreOrders,
   fetchAdminProducts,
   fetchAdminShipments,
@@ -144,12 +146,14 @@ interface AdminStoreContextValue {
     payload?: { preferredCourier?: string; dispatchNow?: boolean }
   ) => Promise<void>;
   inviteStaff: (payload: { name: string; email: string; role: AdminRole }) => Promise<void>;
-  savePreOrder: (campaign: PreOrderCampaign, isNew: boolean) => void;
-  setPreOrderStatus: (id: string, status: PreOrderStatus) => void;
-  togglePreOrderEnabled: (id: string, enabled: boolean) => void;
-  saveCollection: (col: AdminCollection, isNew: boolean) => void;
-  toggleCollectionPublished: (id: string, published: boolean) => void;
-  saveDrop: (drop: DropScheduleItem, isNew: boolean) => void;
+  savePreOrder: (campaign: PreOrderCampaign, isNew: boolean) => Promise<void>;
+  setPreOrderStatus: (id: string, status: PreOrderStatus) => Promise<void>;
+  togglePreOrderEnabled: (id: string, enabled: boolean) => Promise<void>;
+  loadPreOrderCustomers: (preOrderId: string) => Promise<PreOrderCustomerRecord[]>;
+  saveCollection: (col: AdminCollection, isNew: boolean) => Promise<void>;
+  toggleCollectionPublished: (id: string, published: boolean) => Promise<void>;
+  saveDrop: (drop: DropScheduleItem, isNew: boolean) => Promise<void>;
+  evaluateDropSchedule: (dropId: string, atTimeIso?: string) => Promise<void>;
   saveLookbookOutfit: (look: AdminLookbookOutfit, isNew: boolean) => void;
   toggleLookbookPublished: (id: string, published: boolean) => void;
   saveHomepageDraft: (schema: HomepageContentSchema) => void;
@@ -713,138 +717,161 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const savePreOrder = useCallback(
-    (campaign: PreOrderCampaign, isNew: boolean) => {
+    async (campaign: PreOrderCampaign, isNew: boolean): Promise<void> => {
       requirePermission('preorders:write');
-      setPreOrders((prev) => (isNew ? [campaign, ...prev] : prev.map((c) => (c.id === campaign.id ? campaign : c))));
-      if (!usingDevFixtures) {
-        void saveAdminPreOrder(campaign, isNew)
-          .then((persisted) => {
-            setPreOrders((prev) =>
-              prev.map((c) => (c.id === campaign.id || c.id === persisted.id ? persisted : c))
-            );
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order save failed.');
-          });
+      if (usingDevFixtures) {
+        setPreOrders((prev) =>
+          isNew ? [campaign, ...prev] : prev.map((c) => (c.id === campaign.id ? campaign : c))
+        );
+        appendLog(
+          isNew ? 'Pre-order campaign created' : 'Pre-order campaign updated',
+          'preorder',
+          campaign.productName,
+          undefined,
+          `${campaign.status} · Limit ${campaign.maxQuantityLimit}`
+        );
+        return;
       }
-      appendLog(
-        isNew ? 'Pre-order campaign created' : 'Pre-order campaign updated',
-        'preorder',
-        campaign.productName,
-        undefined,
-        `${campaign.status} · Limit ${campaign.maxQuantityLimit}`
-      );
+      const persisted = await saveAdminPreOrder(campaign, isNew);
+      setPreOrders((prev) => {
+        const exists = prev.some((c) => c.id === persisted.id || c.id === campaign.id);
+        return exists
+          ? prev.map((c) => (c.id === persisted.id || c.id === campaign.id ? persisted : c))
+          : [persisted, ...prev];
+      });
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const setPreOrderStatus = useCallback(
-    (id: string, status: PreOrderStatus) => {
+    async (id: string, status: PreOrderStatus): Promise<void> => {
       requirePermission('preorders:write');
-      setPreOrders((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c;
-          appendLog('Pre-order status changed', 'preorder', c.productName, c.status, status);
-          return { ...c, status };
-        })
-      );
-      if (!usingDevFixtures) {
-        void updateAdminPreOrderStatus(id, status)
-          .then((persisted) => {
-            setPreOrders((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+      if (usingDevFixtures) {
+        setPreOrders((prev) =>
+          prev.map((c) => {
+            if (c.id !== id) return c;
+            appendLog('Pre-order status changed', 'preorder', c.productName, c.status, status);
+            return { ...c, status };
           })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order status failed.');
-          });
+        );
+        return;
       }
+      const persisted = await updateAdminPreOrderStatus(id, status);
+      setPreOrders((prev) => prev.map((c) => (c.id === id || c.id === persisted.id ? persisted : c)));
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const togglePreOrderEnabled = useCallback(
-    (id: string, enabled: boolean) => {
+    async (id: string, enabled: boolean): Promise<void> => {
       requirePermission('preorders:write');
-      setPreOrders((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c;
-          appendLog('Pre-order toggled', 'preorder', c.productName, String(c.enabled), String(enabled));
-          return { ...c, enabled };
-        })
-      );
-      if (!usingDevFixtures) {
-        void toggleAdminPreOrderEnabled(id, enabled)
-          .then((persisted) => {
-            setPreOrders((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+      if (usingDevFixtures) {
+        setPreOrders((prev) =>
+          prev.map((c) => {
+            if (c.id !== id) return c;
+            appendLog('Pre-order toggled', 'preorder', c.productName, String(c.enabled), String(enabled));
+            return { ...c, enabled };
           })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order toggle failed.');
-          });
+        );
+        return;
       }
+      const persisted = await toggleAdminPreOrderEnabled(id, enabled);
+      setPreOrders((prev) => prev.map((c) => (c.id === id || c.id === persisted.id ? persisted : c)));
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
+  );
+
+  const loadPreOrderCustomers = useCallback(
+    async (preOrderId: string): Promise<PreOrderCustomerRecord[]> => {
+      requirePermission('preorders:read');
+      if (usingDevFixtures) {
+        return preOrderCustomers.filter((r) => r.preOrderId === preOrderId);
+      }
+      return fetchAdminPreOrderCustomers(preOrderId);
+    },
+    [preOrderCustomers, requirePermission, usingDevFixtures]
   );
 
   const saveCollection = useCallback(
-    (col: AdminCollection, isNew: boolean) => {
+    async (col: AdminCollection, isNew: boolean): Promise<void> => {
       requirePermission('collections:write');
-      setCollections((prev) => (isNew ? [col, ...prev] : prev.map((c) => (c.id === col.id ? col : c))));
-      if (!usingDevFixtures) {
-        void saveAdminCollection(col, isNew)
-          .then((persisted) => {
-            setCollections((prev) =>
-              prev.map((c) => (c.id === col.id || c.id === persisted.id ? persisted : c))
-            );
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Collection save failed.');
-          });
+      if (usingDevFixtures) {
+        setCollections((prev) => (isNew ? [col, ...prev] : prev.map((c) => (c.id === col.id ? col : c))));
+        appendLog(isNew ? 'Collection created' : 'Collection updated', 'collection', col.title);
+        return;
       }
-      appendLog(isNew ? 'Collection created' : 'Collection updated', 'collection', col.title);
+      const persisted = await saveAdminCollection(col, isNew);
+      setCollections((prev) => {
+        const exists = prev.some((c) => c.id === persisted.id || c.id === col.id);
+        return exists
+          ? prev.map((c) => (c.id === persisted.id || c.id === col.id ? persisted : c))
+          : [persisted, ...prev];
+      });
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const toggleCollectionPublished = useCallback(
-    (id: string, published: boolean) => {
+    async (id: string, published: boolean): Promise<void> => {
       requirePermission('collections:write');
-      setCollections((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c;
-          appendLog('Collection visibility updated', 'collection', c.title, String(c.published), String(published));
-          return { ...c, published };
-        })
-      );
-      if (!usingDevFixtures) {
-        void toggleAdminCollectionPublished(id, published)
-          .then((persisted) => {
-            setCollections((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+      if (usingDevFixtures) {
+        setCollections((prev) =>
+          prev.map((c) => {
+            if (c.id !== id) return c;
+            appendLog('Collection visibility updated', 'collection', c.title, String(c.published), String(published));
+            return { ...c, published };
           })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Collection update failed.');
-          });
+        );
+        return;
       }
+      const persisted = await toggleAdminCollectionPublished(id, published);
+      setCollections((prev) => prev.map((c) => (c.id === id || c.id === persisted.id ? persisted : c)));
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const saveDrop = useCallback(
-    (drop: DropScheduleItem, isNew: boolean) => {
+    async (drop: DropScheduleItem, isNew: boolean): Promise<void> => {
       requirePermission('collections:write');
-      setDrops((prev) => (isNew ? [drop, ...prev] : prev.map((d) => (d.id === drop.id ? drop : d))));
-      if (!usingDevFixtures) {
-        void saveAdminDrop(drop, isNew)
-          .then((persisted) => {
-            setDrops((prev) =>
-              prev.map((d) => (d.id === drop.id || d.id === persisted.id ? persisted : d))
-            );
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Drop schedule save failed.');
-          });
+      if (usingDevFixtures) {
+        setDrops((prev) => (isNew ? [drop, ...prev] : prev.map((d) => (d.id === drop.id ? drop : d))));
+        appendLog(isNew ? 'Drop scheduled' : 'Drop updated', 'collection', `${drop.code}: ${drop.title}`);
+        return;
       }
-      appendLog(isNew ? 'Drop scheduled' : 'Drop updated', 'collection', `${drop.code}: ${drop.title}`);
+      const persisted = await saveAdminDrop(drop, isNew);
+      setDrops((prev) => {
+        const exists = prev.some((d) => d.id === persisted.id || d.id === drop.id);
+        return exists
+          ? prev.map((d) => (d.id === persisted.id || d.id === drop.id ? persisted : d))
+          : [persisted, ...prev];
+      });
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
+  );
+
+  const evaluateDropSchedule = useCallback(
+    async (dropId: string, atTimeIso?: string): Promise<void> => {
+      requirePermission('collections:write');
+      if (usingDevFixtures) {
+        const target = drops.find((d) => d.id === dropId);
+        appendLog(
+          'Drop schedule evaluation simulated (dev preview)',
+          'collection',
+          target ? `${target.code}: ${target.title}` : dropId
+        );
+        return;
+      }
+      const persisted = await evaluateAdminDropSchedule(dropId, atTimeIso);
+      setDrops((prev) => prev.map((d) => (d.id === dropId || d.id === persisted.id ? persisted : d)));
+      await refreshLiveModules();
+    },
+    [appendLog, drops, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const saveLookbookOutfit = useCallback(
@@ -1057,9 +1084,11 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       savePreOrder,
       setPreOrderStatus,
       togglePreOrderEnabled,
+      loadPreOrderCustomers,
       saveCollection,
       toggleCollectionPublished,
       saveDrop,
+      evaluateDropSchedule,
       saveLookbookOutfit,
       toggleLookbookPublished,
       saveHomepageDraft,
@@ -1081,6 +1110,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       discounts,
       drops,
       duplicateProduct,
+      evaluateDropSchedule,
       fulfillOrder,
       globalSearch,
       homepageSchema,
@@ -1088,6 +1118,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       issueDeliveryOtp,
       liveSyncError,
       loadingLiveModules,
+      loadPreOrderCustomers,
       lookbookOutfits,
       manifestShipment,
       orders,
