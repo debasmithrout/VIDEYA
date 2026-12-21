@@ -157,7 +157,7 @@ interface AdminStoreContextValue {
   saveDiscount: (offer: DiscountOffer, isNew: boolean) => void;
   toggleDiscountActive: (id: string, active: boolean) => void;
   updateReturnStatus: (id: string, status: ReturnExchangeRequest['status']) => void;
-  updateStaffRole: (staffId: string, role: AdminRole, active: boolean) => void;
+  updateStaffRole: (staffId: string, role: AdminRole, active: boolean) => Promise<void>;
   saveSettings: (next: StoreSettings) => void;
   recordReviewAuditLog: (
     action: string,
@@ -950,26 +950,31 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const updateStaffRole = useCallback(
-    (staffId: string, role: AdminRole, active: boolean) => {
+    async (staffId: string, role: AdminRole, active: boolean): Promise<void> => {
       requirePermission('staff:write');
-      setStaff((prev) =>
-        prev.map((s) => {
-          if (s.id !== staffId) return s;
-          appendLog('Staff role/status modified', 'staff', `${s.name} (${s.email})`, `${s.role}/${s.active}`, `${role}/${active}`);
-          return { ...s, role, active };
-        })
-      );
-      if (!usingDevFixtures) {
-        void updateAdminStaffStatus(staffId, active)
-          .then((persisted) => {
-            setStaff((prev) => prev.map((s) => (s.id === staffId ? persisted : s)));
+      if (usingDevFixtures) {
+        setStaff((prev) =>
+          prev.map((s) => {
+            if (s.id !== staffId) return s;
+            appendLog(
+              'Staff role/status modified',
+              'staff',
+              `${s.name} (${s.email})`,
+              `${s.role}/${s.active}`,
+              `${role}/${active}`
+            );
+            return { ...s, role, active };
           })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Staff status API failed.');
-          });
+        );
+        return;
       }
+
+      // Live mode: wait strictly for confirmed backend persistence before mutating UI state
+      const persisted = await updateAdminStaffStatus(staffId, active);
+      setStaff((prev) => prev.map((s) => (s.id === staffId ? persisted : s)));
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const inviteStaff = useCallback(

@@ -1,15 +1,37 @@
-import { FormEvent, useState } from 'react';
-import { ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { RefreshCcw, ShieldAlert, UserPlus } from 'lucide-react';
 import {
-  EmptyState,
   PageHeader,
   PermissionRequired,
-  StatusBadge,
 } from '@/components/common/AdminPrimitives';
+import {
+  ConfirmationDialog,
+  FilterChipBar,
+  InlineFeedback,
+  ModuleLoadingSkeleton,
+  ModuleUnavailableState,
+  SearchField,
+} from '@/components/common/CommercePrimitives';
+import { PermissionMatrix } from '@/components/staff/PermissionMatrix';
+import { RoleOverview } from '@/components/staff/RoleOverview';
+import { StaffDetailDrawer } from '@/components/staff/StaffDetailDrawer';
+import { StaffDirectoryTable } from '@/components/staff/StaffDirectoryTable';
+import { StaffFormDrawer } from '@/components/staff/StaffFormDrawer';
+import { StaffKpiCards } from '@/components/staff/StaffKpiCards';
+import {
+  computeRolePermissionDiff,
+  computeStaffOverviewMetrics,
+  filterAndSortStaff,
+  type StaffSortOption,
+} from '@/components/staff/staffDisplayHelpers';
 import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
-import { ROLE_LABELS, ROLE_PERMISSIONS, useAdminAuth } from '@/context/AdminAuthContext';
+import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
-import type { AdminRole } from '@/types/admin';
+import type { AdminRole, StaffMember } from '@/types/admin';
+
+type PendingStaffAction =
+  | { kind: 'status'; member: StaffMember; nextActive: boolean }
+  | { kind: 'role'; member: StaffMember; nextRole: AdminRole };
 
 export function StaffRolesPage() {
   return (
@@ -21,265 +43,356 @@ export function StaffRolesPage() {
 
 export function StaffRolesContent() {
   const { session, hasPermission } = useAdminAuth();
-  const { usingDevFixtures, staff, updateStaffRole, inviteStaff } = useAdminStore();
+  const {
+    usingDevFixtures,
+    loadingLiveModules,
+    liveSyncError,
+    refreshLiveModules,
+    staff,
+    activityLogs,
+    updateStaffRole,
+    inviteStaff,
+  } = useAdminStore();
+
   const canEdit = hasPermission('staff:write');
   const isOwner = session.role === 'OWNER';
-  const [roleNotice, setRoleNotice] = useState<string | null>(null);
-  const [invName, setInvName] = useState('');
-  const [invEmail, setInvEmail] = useState('');
-  const [invRole, setInvRole] = useState<AdminRole>('ORDER_STAFF');
+
+  const [query, setQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | AdminRole>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [sort, setSort] = useState<StaffSortOption>('role');
+
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
 
-  const activeOwnerCount = staff.filter((m) => m.role === 'OWNER' && m.active).length;
+  const [pendingAction, setPendingAction] = useState<PendingStaffAction | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    tone: 'success' | 'error' | 'warning' | 'info';
+    message: string;
+  } | null>(null);
 
-  const handleInviteSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!canEdit || !isOwner) return;
-    if (!invName.trim() || !invEmail.trim()) {
-      setRoleNotice('Enter staff full name and official email to send an invitation.');
+  const metrics = useMemo(() => computeStaffOverviewMetrics(staff), [staff]);
+
+  const filteredStaff = useMemo(
+    () =>
+      filterAndSortStaff(staff, {
+        query,
+        role: roleFilter,
+        status: statusFilter,
+        sort,
+      }),
+    [query, roleFilter, sort, staff, statusFilter]
+  );
+
+  const selectedMember = useMemo(
+    () => staff.find((m) => m.id === selectedMemberId) ?? null,
+    [selectedMemberId, staff]
+  );
+
+  const handleResetFilters = () => {
+    setQuery('');
+    setRoleFilter('all');
+    setStatusFilter('all');
+    setSort('role');
+  };
+
+  const handleConfirmPendingAction = async () => {
+    if (!pendingAction || !canEdit || !isOwner || actionBusy) return;
+    const { member } = pendingAction;
+
+    if (pendingAction.kind === 'role') {
+      if (!usingDevFixtures || !V1_ADMIN_SCOPE.enableStaffRoleReassignment) {
+        setActionError(
+          'Live role reassignment is disabled in v1.0 because backend routes expose staff invite and active status toggling only.'
+        );
+        return;
+      }
+      setActionBusy(true);
+      setActionError(null);
+      try {
+        await updateStaffRole(member.id, pendingAction.nextRole, member.active);
+        setFeedback({
+          tone: 'success',
+          message: `Updated dev preview role for ${member.name} to ${pendingAction.nextRole}.`,
+        });
+        setPendingAction(null);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Unable to update role.');
+      } finally {
+        setActionBusy(false);
+      }
       return;
     }
-    setInviting(true);
-    setRoleNotice(null);
+
+    setActionBusy(true);
+    setActionError(null);
     try {
-      await inviteStaff({ name: invName.trim(), email: invEmail.trim(), role: invRole });
-      setInvName('');
-      setInvEmail('');
-      setRoleNotice(`Invitation processed for ${invEmail.trim()} as ${invRole}.`);
+      await updateStaffRole(member.id, member.role, pendingAction.nextActive);
+      setFeedback({
+        tone: 'success',
+        message: `${pendingAction.nextActive ? 'Reactivated' : 'Suspended'} Admin account access for ${member.name}.`,
+      });
+      setPendingAction(null);
     } catch (err) {
-      setRoleNotice(err instanceof Error ? err.message : 'Unable to invite staff member.');
+      setActionError(err instanceof Error ? err.message : 'Staff status mutation failed.');
     } finally {
-      setInviting(false);
+      setActionBusy(false);
     }
   };
 
-  const handleSafeStaffUpdate = (
-    member: (typeof staff)[number],
-    nextRole: AdminRole,
-    nextActive: boolean
-  ) => {
-    setRoleNotice(null);
-    if (!usingDevFixtures && nextRole !== member.role) {
-      setRoleNotice(
-        'Backend e8e67f65 supports inviting staff (/admin/staff/invite) and toggling active status (/admin/staff/:staffId/status), but does not expose live role reassignment.'
-      );
-      return;
-    }
-    const isSelf =
-      Boolean(session.email) &&
-      member.email.toLowerCase() === session.email.toLowerCase();
-    if (isSelf && (!nextActive || nextRole !== member.role)) {
-      setRoleNotice('You cannot demote or suspend your own active Admin account.');
-      return;
-    }
-    if (
-      member.role === 'OWNER' &&
-      member.active &&
-      (nextRole !== 'OWNER' || !nextActive) &&
-      activeOwnerCount <= 1
-    ) {
-      setRoleNotice('Store must retain at least one active OWNER account.');
-      return;
-    }
-    if (member.active && !nextActive) {
-      const confirmed = window.confirm(
-        `Suspend Admin access for ${member.name} (${member.email})?`
-      );
-      if (!confirmed) return;
-    }
-    updateStaffRole(member.id, nextRole, nextActive);
-  };
+  const liveUnavailable =
+    !usingDevFixtures && !loadingLiveModules && Boolean(liveSyncError) && staff.length === 0;
+
+  const pendingDiff =
+    pendingAction?.kind === 'role'
+      ? computeRolePermissionDiff(pendingAction.member.role, pendingAction.nextRole)
+      : null;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="ROLE-BASED ACCESS CONTROL"
+        eyebrow="ADMIN CONTROL · RBAC & STAFF SECURITY"
         title="Staff & Access Roles"
-        description="Inspect and adjust admin team assignments across explicit operational roles (`OWNER`, `MANAGER`, `INVENTORY_STAFF`, `ORDER_STAFF`, `CONTENT_STAFF`)."
+        description="Inspect authorized Admin accounts, enforce strict OWNER-gated provisioning, monitor active status, and audit the authoritative 5-role permission matrix."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteError(null);
+                  setInviteOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#0A84FF] hover:bg-[#006FE0] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                Invite Staff
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void refreshLiveModules()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#101820] hover:bg-[#1E293B] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <RefreshCcw className="w-3.5 h-3.5" />
+              Refresh
+            </button>
+          </div>
+        }
       />
 
-      <div className="p-3.5 bg-white border border-[#DB0D75]/40 rounded-arch flex items-start gap-2.5 text-xs">
-        <ShieldAlert className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
+      {usingDevFixtures && (
+        <InlineFeedback
+          tone="info"
+          message="DEVELOPMENT PREVIEW DATA: Showing isolated Dev/Preview staff fixtures. Live staff mutations require authenticated OWNER session."
+        />
+      )}
+
+      <div className="px-4 py-3 bg-white border border-[#E2E8F0] rounded-[12px] flex items-start gap-2.5 text-xs text-[#64748B]">
+        <ShieldAlert className="w-4 h-4 text-[#0A84FF] shrink-0 mt-0.5" />
         <span>
-          Security Notice: Frontend role checks only control UI visibility. Real authorization, JWT validation, and Supabase Row Level Security enforcement must run on backend APIs.
+          <strong className="text-[#111827]">Security Notice:</strong> Frontend role checks govern UI visibility only. Real JWT validation, <code>OWNER</code> enforcement, and Supabase Row-Level Security run strictly on backend APIs. Public Admin registration is disabled.
         </span>
       </div>
 
-      {roleNotice && (
-        <div
-          role="alert"
-          className="bg-white border-l-4 border-[#DB0D75] border border-[var(--border-strong)] px-4 py-3 text-xs font-medium text-[#134371] flex items-center justify-between"
-        >
-          <span>{roleNotice}</span>
+      {liveSyncError && !liveUnavailable && (
+        <InlineFeedback tone="warning" message={liveSyncError} />
+      )}
+
+      {feedback && (
+        <InlineFeedback
+          tone={feedback.tone}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
+      )}
+
+      <StaffKpiCards
+        metrics={metrics}
+        loading={loadingLiveModules}
+        errorMessage={liveUnavailable ? liveSyncError : null}
+        scopeLabel={usingDevFixtures ? 'Loaded Preview Roster' : 'Loaded Staff Roster'}
+      />
+
+      <RoleOverview
+        staff={staff}
+        selectedRoleFilter={roleFilter}
+        onSelectRoleFilter={setRoleFilter}
+      />
+
+      {/* Staff Filters */}
+      <div className="admin-card p-4 space-y-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FilterChipBar<'all' | 'active' | 'inactive'>
+            ariaLabel="Filter staff by account status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { id: 'all', label: 'All Accounts', count: metrics.totalStaff },
+              { id: 'active', label: 'Active', count: metrics.activeStaff, tone: 'success' },
+              {
+                id: 'inactive',
+                label: 'Suspended / Inactive',
+                count: metrics.inactiveStaff,
+                tone: 'warning',
+              },
+            ]}
+          />
           <button
             type="button"
-            onClick={() => setRoleNotice(null)}
-            className="font-mono text-[10px] uppercase text-[#DB0D75] cursor-pointer"
+            onClick={handleResetFilters}
+            className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-medium text-[#64748B] cursor-pointer"
           >
-            Dismiss
+            Reset Filters
           </button>
         </div>
-      )}
 
-      {canEdit && isOwner && (
-        <form
-          onSubmit={(e) => void handleInviteSubmit(e)}
-          className="bg-white border border-[var(--border-subtle)] rounded-arch p-4 flex flex-wrap items-center gap-2.5 text-xs card-elevation"
-        >
-          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-[#134371]">
-            <UserPlus className="w-3.5 h-3.5 text-[#DB0D75]" /> Invite Staff:
-          </span>
-          <input
-            type="text"
-            value={invName}
-            onChange={(e) => setInvName(e.target.value)}
-            placeholder="Full Name"
-            className="px-3 py-1.5 border border-[var(--border-strong)] rounded-sharp text-xs min-w-[150px]"
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Search staff name, email, or ID..."
+            ariaLabel="Search staff"
+            className="sm:col-span-2"
           />
-          <input
-            type="email"
-            value={invEmail}
-            onChange={(e) => setInvEmail(e.target.value)}
-            placeholder="official@videya.in"
-            className="px-3 py-1.5 border border-[var(--border-strong)] rounded-sharp text-xs min-w-[180px]"
-          />
+
           <select
-            aria-label="Invited staff role"
-            value={invRole}
-            onChange={(e) => setInvRole(e.target.value as AdminRole)}
-            className="px-2.5 py-1.5 border border-[var(--border-strong)] rounded-sharp bg-white font-mono text-[11px]"
+            aria-label="Filter by staff role"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value as 'all' | AdminRole)}
+            className="px-3 py-2 border border-[#E2E8F0] bg-white rounded-[8px] text-xs font-medium text-[#111827]"
           >
-            {(Object.keys(ROLE_LABELS) as AdminRole[]).map((rk) => (
-              <option key={rk} value={rk}>
-                {rk}
-              </option>
-            ))}
+            <option value="all">All Roles</option>
+            <option value="OWNER">OWNER</option>
+            <option value="MANAGER">MANAGER</option>
+            <option value="ORDER_STAFF">ORDER_STAFF</option>
+            <option value="CONTENT_STAFF">CONTENT_STAFF</option>
+            <option value="INVENTORY_STAFF">INVENTORY_STAFF</option>
           </select>
-          <button
-            type="submit"
-            disabled={inviting}
-            className="px-3.5 py-1.5 bg-[#134371] hover:bg-[#DB0D75] disabled:opacity-60 text-white font-mono text-[10px] font-semibold uppercase rounded-sharp cursor-pointer"
+
+          <select
+            aria-label="Sort staff directory"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as StaffSortOption)}
+            className="px-3 py-2 border border-[#E2E8F0] bg-white rounded-[8px] text-xs font-medium text-[#111827]"
           >
-            {inviting ? 'Sending...' : 'Send Invite'}
-          </button>
-        </form>
+            <option value="role">Sort: Role Priority</option>
+            <option value="name">Sort: Name A-Z</option>
+            <option value="lastActive">Sort: Latest Activity</option>
+            <option value="status">Sort: Active First</option>
+          </select>
+        </div>
+      </div>
+
+      {loadingLiveModules && staff.length === 0 ? (
+        <ModuleLoadingSkeleton rows={5} />
+      ) : liveUnavailable ? (
+        <ModuleUnavailableState
+          title="Staff & RBAC API Unavailable"
+          message={liveSyncError ?? 'Unable to load /api/v1/admin/staff.'}
+          onRetry={() => void refreshLiveModules()}
+          retrying={loadingLiveModules}
+        />
+      ) : (
+        <StaffDirectoryTable
+          staff={filteredStaff}
+          currentSessionEmail={session.email}
+          canEdit={canEdit}
+          isOwner={isOwner}
+          activeOwnerCount={metrics.activeOwnerCount}
+          onSelectMember={(m) => setSelectedMemberId(m.id)}
+          onRequestStatusToggle={(member, nextActive) => {
+            setActionError(null);
+            setPendingAction({ kind: 'status', member, nextActive });
+          }}
+          onRequestRoleChange={(member, nextRole) => {
+            if (nextRole === member.role) return;
+            setActionError(null);
+            setPendingAction({ kind: 'role', member, nextRole });
+          }}
+          onResetFilters={handleResetFilters}
+        />
       )}
 
-      {/* Staff Accounts */}
-      <div className="bg-white border border-[var(--border-subtle)] rounded-arch overflow-hidden card-elevation">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#134371] text-white font-mono text-[10px] uppercase tracking-[0.12em]">
-              <tr>
-                <th className="py-3 px-4">Staff Member</th>
-                <th className="py-3 px-3">Role</th>
-                <th className="py-3 px-3">MFA</th>
-                <th className="py-3 px-3">Last Active (IST)</th>
-                <th className="py-3 px-4 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
-              {staff.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-4">
-                    <EmptyState
-                      title="No Staff Profiles Loaded"
-                      message="Connect /api/v1/admin/staff or enable Dev Fixtures in local development."
-                    />
-                  </td>
-                </tr>
-              ) : (
-                staff.map((member) => (
-                <tr key={member.id} className="hover:bg-[#D8E2EB]/25">
-                  <td className="py-3 px-4">
-                    <p className="font-semibold text-[#134371]">{member.name}</p>
-                    <p className="font-mono text-[10px] text-[var(--ink-muted)]">{member.email}</p>
-                  </td>
-                  <td className="py-3 px-3">
-                    {canEdit && V1_ADMIN_SCOPE.enableStaffRoleReassignment ? (
-                      <select
-                        aria-label={`Assign role for ${member.name}`}
-                        value={member.role}
-                        onChange={(e) =>
-                          handleSafeStaffUpdate(member, e.target.value as AdminRole, member.active)
-                        }
-                        className="px-2.5 py-1 border border-[var(--border-strong)] bg-white font-mono text-[11px] rounded-sharp"
-                      >
-                        {(Object.keys(ROLE_LABELS) as AdminRole[]).map((rk) => (
-                          <option key={rk} value={rk}>
-                            {rk}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <StatusBadge label={member.role} tone="navy" />
-                    )}
-                  </td>
-                  <td className="py-3 px-3">
-                    <StatusBadge
-                      label={member.mfaEnabled ? 'MFA ON' : 'DISABLED'}
-                      tone={member.mfaEnabled ? 'ice' : 'fuchsia'}
-                    />
-                  </td>
-                  <td className="py-3 px-3 font-mono text-[10px]">{member.lastActiveIst}</td>
-                  <td className="py-3 px-4 text-right">
-                    {canEdit ? (
-                      <button
-                        type="button"
-                        onClick={() => handleSafeStaffUpdate(member, member.role, !member.active)}
-                        className={`px-2.5 py-1 font-mono text-[10px] uppercase rounded-sharp border cursor-pointer ${
-                          member.active
-                            ? 'bg-[#134371] text-white border-[#134371]'
-                            : 'bg-white text-[#DB0D75] border-[#DB0D75]'
-                        }`}
-                      >
-                        {member.active ? 'Active' : 'Suspended'}
-                      </button>
-                    ) : (
-                      <StatusBadge label={member.active ? 'ACTIVE' : 'SUSPENDED'} tone="ice" />
-                    )}
-                  </td>
-                </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <PermissionMatrix />
 
-      {/* Explicit Permission Matrix */}
-      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-4 card-elevation">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#DB0D75]" />
-          <h2 className="text-base font-bold text-[#134371] uppercase">Explicit Role Permissions</h2>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-          {(Object.keys(ROLE_PERMISSIONS) as AdminRole[]).map((role) => (
-            <div key={role} className="p-3.5 border border-[var(--border-subtle)] rounded-sharp space-y-2">
-              <div className="flex items-center justify-between">
-                <strong className="font-mono text-[#134371]">{role}</strong>
-                <StatusBadge label={`${ROLE_PERMISSIONS[role].length} PERMS`} tone="ice" />
-              </div>
-              <p className="text-[11px] text-[var(--ink-muted)]">{ROLE_LABELS[role]}</p>
-              <div className="flex flex-wrap gap-1 pt-1">
-                {ROLE_PERMISSIONS[role].slice(0, 10).map((perm) => (
-                  <span
-                    key={perm}
-                    className="px-1.5 py-0.5 bg-[#D8E2EB]/45 font-mono text-[9px] rounded-sharp"
-                  >
-                    {perm}
-                  </span>
-                ))}
-                {ROLE_PERMISSIONS[role].length > 10 && (
-                  <span className="px-1.5 py-0.5 bg-[#134371] text-white font-mono text-[9px] rounded-sharp">
-                    +{ROLE_PERMISSIONS[role].length - 10} more
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      {selectedMember && (
+        <StaffDetailDrawer
+          member={selectedMember}
+          activityLogs={activityLogs}
+          currentSessionEmail={session.email}
+          canEdit={canEdit}
+          isOwner={isOwner}
+          activeOwnerCount={metrics.activeOwnerCount}
+          onClose={() => setSelectedMemberId(null)}
+          onRequestStatusToggle={(member, nextActive) => {
+            setActionError(null);
+            setPendingAction({ kind: 'status', member, nextActive });
+          }}
+        />
+      )}
+
+      <StaffFormDrawer
+        open={inviteOpen}
+        submitting={inviting}
+        existingEmails={staff.map((m) => m.email)}
+        errorMessage={inviteError}
+        onClose={() => setInviteOpen(false)}
+        onInvite={async (payload) => {
+          setInviting(true);
+          setInviteError(null);
+          try {
+            await inviteStaff(payload);
+            setInviteOpen(false);
+            setFeedback({
+              tone: 'success',
+              message: `Invitation processed for ${payload.email} (${payload.role}).`,
+            });
+          } catch (err) {
+            setInviteError(
+              err instanceof Error ? err.message : 'Unable to invite staff member.'
+            );
+          } finally {
+            setInviting(false);
+          }
+        }}
+      />
+
+      <ConfirmationDialog
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction?.kind === 'status'
+            ? pendingAction.nextActive
+              ? `Reactivate ${pendingAction.member.name}?`
+              : `Suspend ${pendingAction.member.name}?`
+            : `Change role for ${pendingAction?.member.name ?? ''}?`
+        }
+        description={
+          pendingAction?.kind === 'status'
+            ? pendingAction.nextActive
+              ? `Restores Admin access for ${pendingAction.member.email} as ${pendingAction.member.role}.`
+              : `Immediately disables Admin access for ${pendingAction.member.email} via PATCH /api/v1/admin/staff/${pendingAction.member.id}/status and revokes active backend sessions.`
+            : pendingDiff
+              ? `Role transition: ${pendingAction?.member.role} -> ${pendingAction?.nextRole}. Grants ${pendingDiff.gained.length} permissions, removes ${pendingDiff.lost.length} permissions.`
+              : 'Confirm role update.'
+        }
+        tone={pendingAction?.kind === 'status' && !pendingAction.nextActive ? 'danger' : 'primary'}
+        confirmLabel={
+          pendingAction?.kind === 'status'
+            ? pendingAction.nextActive
+              ? 'Confirm Reactivation'
+              : 'Confirm Suspension'
+            : 'Confirm Role Change'
+        }
+        busy={actionBusy}
+        errorMessage={actionError}
+        onCancel={() => !actionBusy && setPendingAction(null)}
+        onConfirm={handleConfirmPendingAction}
+      />
     </div>
   );
 }

@@ -532,8 +532,24 @@ export interface StaffMember {
   role: AdminRole;
   active: boolean;
   lastActiveIst: string;
+  lastActiveAt?: string | null;
+  createdAt?: string | null;
   mfaEnabled: boolean;
 }
+
+export type KnownActivityResourceType =
+  | 'product'
+  | 'inventory'
+  | 'order'
+  | 'preorder'
+  | 'collection'
+  | 'homepage'
+  | 'discount'
+  | 'shipping'
+  | 'return'
+  | 'review'
+  | 'staff'
+  | 'settings';
 
 export interface ActivityLogEntry {
   id: string;
@@ -541,22 +557,12 @@ export interface ActivityLogEntry {
   adminName: string;
   adminRole: AdminRole;
   action: string;
-  resourceType:
-    | 'product'
-    | 'inventory'
-    | 'order'
-    | 'preorder'
-    | 'collection'
-    | 'homepage'
-    | 'discount'
-    | 'shipping'
-    | 'return'
-    | 'review'
-    | 'staff'
-    | 'settings';
+  resourceType: KnownActivityResourceType | (string & {});
   resourceLabel: string;
   beforeValue?: string;
   afterValue?: string;
+  metadataJson?: Record<string, unknown>;
+  createdAt?: string;
   timestampIst: string;
 }
 

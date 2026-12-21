@@ -1,218 +1,136 @@
-import { FormEvent, useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
-import { PageHeader, PermissionRequired } from '@/components/common/AdminPrimitives';
+import { useState } from 'react';
+import { Lock, Settings as SettingsIcon } from 'lucide-react';
+import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import { AccountSettingsSection } from '@/components/settings/AccountSettingsSection';
+import { GeneralSettingsSection } from '@/components/settings/GeneralSettingsSection';
+import { IntegrationStatusSection } from '@/components/settings/IntegrationStatusSection';
+import {
+  SettingsNavigation,
+  type SettingsSectionId,
+} from '@/components/settings/SettingsNavigation';
+import { SecuritySettingsSection } from '@/components/settings/SecuritySettingsSection';
 import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
-import { useAdminAuth } from '@/context/AdminAuthContext';
+import { ROLE_LABELS, useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
-import type { StoreSettings } from '@/types/admin';
 
-export function SettingsReadOnlyPolicyView() {
+interface SettingsWorkspaceProps {
+  readOnlyV1Mode: boolean;
+}
+
+function SettingsWorkspace({ readOnlyV1Mode }: SettingsWorkspaceProps) {
+  const { settings, saveSettings } = useAdminStore();
+  const { session, hasPermission } = useAdminAuth();
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>('general');
+  const canWriteSettings = hasPermission('settings:write') && !readOnlyV1Mode;
+
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-[1440px] space-y-6">
       <PageHeader
-        eyebrow="ENVIRONMENT & SEED CONTROLLED POLICIES"
-        title="Operational Policies (Read-Only in v1.0)"
-        description="Browser-based Settings CRUD is disabled for VIDEYA v1.0. Tax slabs, Cashfree PG secrets, Shiprocket configuration, and return policy rules are enforced strictly through backend environment configuration and seeded database tables."
-      />
-      <div className="bg-white border border-[var(--border-strong)] rounded-arch p-5 space-y-3 text-xs text-[#134371]">
-        <div className="flex items-start gap-2.5">
-          <ShieldAlert className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p className="font-semibold">Security &amp; Single-Source-of-Truth Guard</p>
-            <p className="text-[var(--ink-secondary)]">
-              GST computation (apparel slabs 5%/12%/18%, CGST/SGST vs IGST), delivery fees, and refund/return windows are calculated server-side via <code>/api/v1/checkout/quote</code>, <code>/api/v1/admin/finance/*</code>, and <code>/api/v1/admin/returns/*</code>.
-            </p>
+        eyebrow="Admin Control & Policy"
+        title="Admin Settings & Security"
+        description={
+          readOnlyV1Mode
+            ? 'Read-Only in v1.0 — canonical store policy, operator profile, authentication posture, and backend-owned infrastructure overview.'
+            : 'Store policies, active operator identity, security controls, and backend infrastructure status.'
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              label={readOnlyV1Mode ? 'Read-Only in v1.0' : 'Session Edit Mode (v1.1)'}
+              tone={readOnlyV1Mode ? 'warning' : 'accent'}
+            />
+            <StatusBadge label={`Role: ${session.role}`} tone="neutral" />
           </div>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#64748B]">
+            <span>Policy State</span>
+            <Lock className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+          </div>
+          <p className="mt-1.5 text-base font-bold text-[#111827]">
+            {readOnlyV1Mode ? 'Read-Only in v1.0' : 'Session Mode'}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#64748B]">
+            {readOnlyV1Mode ? 'Backend CRUD not enabled' : 'Pending /admin/settings API'}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#64748B]">
+            <span>Operator Access</span>
+            <SettingsIcon className="h-3.5 w-3.5 text-[#0A84FF]" aria-hidden="true" />
+          </div>
+          <p className="mt-1.5 truncate text-base font-bold text-[#111827]">{session.name}</p>
+          <p className="mt-0.5 text-[11px] text-[#64748B]">{ROLE_LABELS[session.role]}</p>
+        </div>
+
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+          <p className="text-xs font-medium text-[#64748B]">GST Reference Engine</p>
+          <p className="mt-1.5 text-base font-bold tabular-nums text-[#111827]">
+            5% / 12% India Apparel
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#64748B]">
+            Complimentary shipping at Rs.{' '}
+            {settings.complimentaryShippingThresholdInr.toLocaleString('en-IN')}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+          <p className="text-xs font-medium text-[#64748B]">Auth &amp; Session Guard</p>
+          <p className="mt-1.5 text-base font-bold text-[#111827]">HttpOnly Cookie Isolated</p>
+          <p className="mt-0.5 text-[11px] text-[#64748B]">
+            Appearance: Light (Default v1.0)
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <SettingsNavigation
+          activeSection={activeSection}
+          onSelect={setActiveSection}
+          readOnlyV1Mode={readOnlyV1Mode}
+        />
+
+        <div className="min-w-0 flex-1">
+          {activeSection === 'general' ? (
+            <GeneralSettingsSection
+              settings={settings}
+              readOnlyV1Mode={readOnlyV1Mode}
+              canWriteSettings={canWriteSettings}
+              onSave={saveSettings}
+            />
+          ) : null}
+          {activeSection === 'account' ? <AccountSettingsSection /> : null}
+          {activeSection === 'security' ? <SecuritySettingsSection /> : null}
+          {activeSection === 'integrations' ? <IntegrationStatusSection /> : null}
         </div>
       </div>
     </div>
   );
 }
 
-export function SettingsPage() {
-  if (!V1_ADMIN_SCOPE.enableBrowserSettingsCrud) {
-    return (
-      <PermissionRequired permission="settings:read">
-        <SettingsReadOnlyPolicyView />
-      </PermissionRequired>
-    );
-  }
+/**
+ * Preserved export for V1 scope alignment tests and v1.0 Read-Only policy gating.
+ * Must always render "Read-Only in v1.0" and ZERO type="submit" elements.
+ */
+export function SettingsReadOnlyPolicyView() {
+  return <SettingsWorkspace readOnlyV1Mode={true} />;
+}
 
+export function SettingsContent() {
+  if (!V1_ADMIN_SCOPE.enableBrowserSettingsCrud) {
+    return <SettingsReadOnlyPolicyView />;
+  }
+  return <SettingsWorkspace readOnlyV1Mode={false} />;
+}
+
+export function SettingsPage() {
   return (
     <PermissionRequired permission="settings:read">
       <SettingsContent />
     </PermissionRequired>
-  );
-}
-
-function SettingsContent() {
-  const { hasPermission } = useAdminAuth();
-  const { usingDevFixtures, settings, saveSettings } = useAdminStore();
-  const canWrite = hasPermission('settings:write');
-
-  const [form, setForm] = useState<StoreSettings>({ ...settings });
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!canWrite) return;
-    saveSettings(form);
-    setSavedMsg('Store operational settings saved and logged cleanly.');
-  };
-
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        eyebrow="STOREFRONT & OPERATIONS CONFIG"
-        title="Settings & Preferences"
-        description="Configure VIDEYA store metadata, support contact details, INR shipping thresholds, GST tax rules, and alert preferences without storing API keys or credentials in client code."
-      />
-
-      <div className="p-3.5 bg-white border border-[var(--border-subtle)] rounded-arch flex items-start gap-2.5 text-xs">
-        <ShieldAlert className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
-        <span>
-          Secret Safety Policy: Cashfree, Shiprocket, Cloudinary, and Supabase credentials belong strictly inside backend environment vaults (`docs/SECURITY.md`), never frontend settings.
-        </span>
-      </div>
-
-      {!usingDevFixtures && (
-        <div
-          role="status"
-          className="p-3.5 bg-[#D8E2EB]/45 border-l-4 border-[#134371] text-xs text-[#134371]"
-        >
-          <strong>Backend Endpoint Pending:</strong> Store settings API (<code>/api/v1/admin/settings</code>) is not implemented in backend release <code>e8e67f65</code>; updates stay local until Dev delivers persistent settings endpoints.
-        </div>
-      )}
-
-      {savedMsg && (
-        <div className="bg-white border-l-4 border-[#DB0D75] px-4 py-3 text-xs font-medium flex justify-between">
-          <span>{savedMsg}</span>
-          <button type="button" onClick={() => setSavedMsg(null)} className="font-mono text-[10px] text-[#DB0D75]">
-            DISMISS
-          </button>
-        </div>
-      )}
-
-      <form
-        onSubmit={handleSubmit}
-        className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 space-y-5 card-elevation text-xs"
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label className="space-y-1">
-            <span className="font-mono text-[10px] uppercase">Store Name</span>
-            <input
-              disabled={!canWrite}
-              value={form.storeName}
-              onChange={(e) => setForm({ ...form, storeName: e.target.value })}
-              className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="font-mono text-[10px] uppercase">Legal Entity</span>
-            <input
-              disabled={!canWrite}
-              value={form.legalEntity}
-              onChange={(e) => setForm({ ...form, legalEntity: e.target.value })}
-              className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="font-mono text-[10px] uppercase">Client Concierge Email</span>
-            <input
-              type="email"
-              disabled={!canWrite}
-              value={form.supportEmail}
-              onChange={(e) => setForm({ ...form, supportEmail: e.target.value })}
-              className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="font-mono text-[10px] uppercase">Support Phone</span>
-            <input
-              disabled={!canWrite}
-              value={form.supportPhone}
-              onChange={(e) => setForm({ ...form, supportPhone: e.target.value })}
-              className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="font-mono text-[10px] uppercase">
-              Free Express Shipping Threshold (INR)
-            </span>
-            <input
-              type="number"
-              min={0}
-              disabled={!canWrite}
-              value={form.complimentaryShippingThresholdInr}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  complimentaryShippingThresholdInr: Number(e.target.value) || 0,
-                })
-              }
-              className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="font-mono text-[10px] uppercase">Default GST Tax Rate (%)</span>
-            <input
-              type="number"
-              min={0}
-              max={28}
-              disabled={!canWrite}
-              value={form.defaultGstPercent}
-              onChange={(e) =>
-                setForm({ ...form, defaultGstPercent: Number(e.target.value) || 0 })
-              }
-              className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-            />
-          </label>
-        </div>
-
-        <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
-          <span className="font-mono text-[10px] uppercase font-bold block text-[#134371]">
-            Operational Notification Preferences
-          </span>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              disabled={!canWrite}
-              checked={form.notifyLowStockEmail}
-              onChange={(e) => setForm({ ...form, notifyLowStockEmail: e.target.checked })}
-            />
-            <span>Notify Inventory Staff when variant stock drops below threshold</span>
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              disabled={!canWrite}
-              checked={form.notifyNewPreOrderEmail}
-              onChange={(e) => setForm({ ...form, notifyNewPreOrderEmail: e.target.checked })}
-            />
-            <span>Notify Merchandising when Pre-Order batch reaches 90% allocation</span>
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              disabled={!canWrite}
-              checked={form.notifyReturnRequestEmail}
-              onChange={(e) => setForm({ ...form, notifyReturnRequestEmail: e.target.checked })}
-            />
-            <span>Notify Order Operations on new Return/Exchange requests</span>
-          </label>
-        </div>
-
-        {canWrite && (
-          <div className="pt-3 border-t border-[var(--border-subtle)] flex justify-end">
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-[#DB0D75] hover:bg-[#134371] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-sharp transition-colors cursor-pointer"
-            >
-              Save Settings
-            </button>
-          </div>
-        )}
-      </form>
-    </div>
   );
 }

@@ -593,9 +593,113 @@ export async function manifestAdminOrderShipment(
 // Staff & Activity Logs (e8e67f65)
 // ============================================================================
 
+function formatOpsTimestampIst(raw?: string | null, fallback = 'Never'): string {
+  const clean = (raw ?? '').trim();
+  if (!clean) return fallback;
+  if (/ist$/i.test(clean)) return clean;
+  const parsed = Date.parse(clean);
+  if (Number.isNaN(parsed)) return clean;
+  return (
+    new Date(parsed).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }) + ' IST'
+  );
+}
+
+const SENSITIVE_AUDIT_KEY_RE =
+  /(password|passphrase|secret|token|hash|otp|cookie|authorization|apikey|api_key|private|session_key|recovery_code)/i;
+
+function redactAuditValue(input: unknown, depth = 0): unknown {
+  if (input === null || input === undefined) return undefined;
+  if (depth > 4) return '[TRUNCATED]';
+  if (typeof input === 'string') {
+    if (/Bearer\s+[A-Za-z0-9._-]+/i.test(input)) return '[REDACTED_BEARER]';
+    if (/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(input)) return '[REDACTED_JWT]';
+    return input;
+  }
+  if (Array.isArray(input)) {
+    return input.map((v) => redactAuditValue(v, depth + 1));
+  }
+  if (typeof input === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      if (SENSITIVE_AUDIT_KEY_RE.test(k)) {
+        out[k] = '[REDACTED]';
+      } else {
+        out[k] = redactAuditValue(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return input;
+}
+
+function serializeAuditSnapshot(raw: unknown): string | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const safe = redactAuditValue(raw);
+  if (typeof safe === 'string') return safe.trim() || undefined;
+  try {
+    return JSON.stringify(safe);
+  } catch {
+    return '[UNSERIALIZABLE_SNAPSHOT]';
+  }
+}
+
+export function normalizeStaffMemberDto(raw: StaffMember & { lastActiveAt?: string | null; createdAt?: string | null }): StaffMember {
+  return {
+    id: raw.id,
+    name: raw.name || 'Unnamed Staff',
+    email: raw.email,
+    role: raw.role,
+    active: Boolean(raw.active),
+    mfaEnabled: Boolean(raw.mfaEnabled),
+    lastActiveAt: raw.lastActiveAt ?? null,
+    createdAt: raw.createdAt ?? null,
+    lastActiveIst:
+      raw.lastActiveIst && raw.lastActiveIst.trim()
+        ? raw.lastActiveIst
+        : formatOpsTimestampIst(raw.lastActiveAt, 'Never'),
+  };
+}
+
+export function normalizeActivityLogDto(
+  raw: ActivityLogEntry & { beforeValue?: unknown; afterValue?: unknown; metadataJson?: unknown; createdAt?: string }
+): ActivityLogEntry {
+  const createdAt = raw.createdAt ?? undefined;
+  const safeMeta =
+    raw.metadataJson && typeof raw.metadataJson === 'object' && !Array.isArray(raw.metadataJson)
+      ? (redactAuditValue(raw.metadataJson) as Record<string, unknown>)
+      : undefined;
+
+  return {
+    id: raw.id,
+    adminId: raw.adminId || 'system',
+    adminName: raw.adminName || 'System / Unspecified',
+    adminRole: raw.adminRole,
+    action: raw.action || 'UNSPECIFIED_ACTION',
+    resourceType: raw.resourceType || 'system',
+    resourceLabel: raw.resourceLabel || '—',
+    beforeValue: serializeAuditSnapshot(raw.beforeValue),
+    afterValue: serializeAuditSnapshot(raw.afterValue),
+    metadataJson: safeMeta,
+    createdAt,
+    timestampIst:
+      raw.timestampIst && raw.timestampIst.trim()
+        ? raw.timestampIst
+        : formatOpsTimestampIst(createdAt, 'Unknown Time'),
+  };
+}
+
 export async function fetchAdminStaffMembers(): Promise<StaffMember[]> {
   const res = await adminApiClient.get<StaffMember[] | { items: StaffMember[] }>('/admin/staff');
-  return Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  const rows = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  return rows.map(normalizeStaffMemberDto);
 }
 
 export async function inviteAdminStaffMember(payload: {
@@ -607,7 +711,10 @@ export async function inviteAdminStaffMember(payload: {
     '/admin/staff/invite',
     payload
   );
-  return res.data;
+  return {
+    ...res.data,
+    staff: res.data?.staff ? normalizeStaffMemberDto(res.data.staff) : undefined,
+  };
 }
 
 export async function updateAdminStaffStatus(
@@ -618,12 +725,14 @@ export async function updateAdminStaffStatus(
     `/admin/staff/${encodeURIComponent(staffId)}/status`,
     { active }
   );
-  return 'staff' in res.data && res.data.staff ? res.data.staff : (res.data as StaffMember);
+  const member = 'staff' in res.data && res.data.staff ? res.data.staff : (res.data as StaffMember);
+  return normalizeStaffMemberDto(member);
 }
 
 export async function fetchAdminActivityLogs(): Promise<ActivityLogEntry[]> {
   const res = await adminApiClient.get<ActivityLogEntry[] | { items: ActivityLogEntry[] }>(
     '/admin/logs'
   );
-  return Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  const rows = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  return rows.map(normalizeActivityLogDto);
 }

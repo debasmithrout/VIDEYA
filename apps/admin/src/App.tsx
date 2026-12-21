@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AdminAuthProvider, useAdminAuth } from '@/context/AdminAuthContext';
 import { AdminStoreProvider } from '@/context/AdminStoreContext';
-import { ActivityLogsPage } from '@/pages/ActivityLogsPage';
 import { AdminLoginPage } from '@/pages/AdminLoginPage';
 import { AnalyticsPage } from '@/pages/AnalyticsPage';
 import { CollectionsDropsPage } from '@/pages/CollectionsDropsPage';
@@ -15,8 +14,6 @@ import { OrdersPage } from '@/pages/OrdersPage';
 import { PreOrdersPage } from '@/pages/PreOrdersPage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { SellingGstPage } from '@/pages/SellingGstPage';
-import { SettingsPage } from '@/pages/SettingsPage';
-import { StaffRolesPage } from '@/pages/StaffRolesPage';
 import { ModuleLoadingSkeleton } from '@/components/common/CommercePrimitives';
 
 const LazyCustomersPage = lazy(() =>
@@ -30,6 +27,15 @@ const LazyReturnsPage = lazy(() =>
 );
 const LazyReviewsPage = lazy(() =>
   import('@/pages/ReviewsPage').then((m) => ({ default: m.ReviewsPage }))
+);
+const LazyStaffRolesPage = lazy(() =>
+  import('@/pages/StaffRolesPage').then((m) => ({ default: m.StaffRolesPage }))
+);
+const LazyActivityLogsPage = lazy(() =>
+  import('@/pages/ActivityLogsPage').then((m) => ({ default: m.ActivityLogsPage }))
+);
+const LazySettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
 
 function AdminProtectedShell({ children }: { children: ReactNode }) {
@@ -169,9 +175,30 @@ export function App() {
                     />
                     <Route path="/selling-gst" element={<SellingGstPage />} />
                     <Route path="/analytics" element={<AnalyticsPage />} />
-                    <Route path="/staff" element={<StaffRolesPage />} />
-                    <Route path="/activity-logs" element={<ActivityLogsPage />} />
-                    <Route path="/settings" element={<SettingsPage />} />
+                    <Route
+                      path="/staff"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyStaffRolesPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/activity-logs"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazyActivityLogsPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/settings"
+                      element={
+                        <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
+                          <LazySettingsPage />
+                        </Suspense>
+                      }
+                    />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
                 </AdminProtectedShell>

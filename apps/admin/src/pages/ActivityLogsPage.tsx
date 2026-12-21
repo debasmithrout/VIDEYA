@@ -1,12 +1,25 @@
 import { useMemo, useState } from 'react';
+import { RefreshCcw, ShieldCheck } from 'lucide-react';
+import { PageHeader, PermissionRequired } from '@/components/common/AdminPrimitives';
 import {
-  EmptyState,
-  PageHeader,
-  PermissionRequired,
-  StatusBadge,
-} from '@/components/common/AdminPrimitives';
+  FilterChipBar,
+  InlineFeedback,
+  ModuleLoadingSkeleton,
+  ModuleUnavailableState,
+  SearchField,
+} from '@/components/common/CommercePrimitives';
+import { ActivityDetailDrawer } from '@/components/activity/ActivityDetailDrawer';
+import { ActivityKpiCards } from '@/components/activity/ActivityKpiCards';
+import { ActivityLogTable } from '@/components/activity/ActivityLogTable';
+import { ActivityTrendChart } from '@/components/activity/ActivityTrendChart';
+import {
+  type ActivityCategory,
+  type ActivitySortOption,
+  computeActivityAnalytics,
+  filterAndSortActivityLogs,
+} from '@/components/activity/activityDisplayHelpers';
 import { useAdminStore } from '@/context/AdminStoreContext';
-import type { ActivityLogEntry } from '@/types/admin';
+import type { ActivityLogEntry, AdminRole } from '@/types/admin';
 
 export function ActivityLogsPage() {
   return (
@@ -16,109 +29,254 @@ export function ActivityLogsPage() {
   );
 }
 
-function ActivityLogsContent() {
-  const { activityLogs } = useAdminStore();
-  const [resourceFilter, setResourceFilter] = useState<'all' | ActivityLogEntry['resourceType']>('all');
+export function ActivityLogsContent() {
+  const {
+    activityLogs,
+    usingDevFixtures,
+    loadingLiveModules,
+    liveSyncError,
+    refreshLiveModules,
+  } = useAdminStore();
 
-  const filtered = useMemo(
-    () =>
-      activityLogs.filter((l) =>
-        resourceFilter === 'all' ? true : l.resourceType === resourceFilter
-      ),
-    [activityLogs, resourceFilter]
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<'all' | ActivityCategory>('all');
+  const [resourceType, setResourceType] = useState('all');
+  const [role, setRole] = useState<'all' | AdminRole>('all');
+  const [failedOnly, setFailedOnly] = useState(false);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [sort, setSort] = useState<ActivitySortOption>('newest');
+  const [selectedLog, setSelectedLog] = useState<ActivityLogEntry | null>(null);
+
+  const availableResourceTypes = useMemo(() => {
+    const set = new Set<string>(activityLogs.map((l) => l.resourceType).filter(Boolean));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [activityLogs]);
+
+  const analytics = useMemo(
+    () => computeActivityAnalytics(activityLogs),
+    [activityLogs]
   );
 
+  const filteredLogs = useMemo(
+    () =>
+      filterAndSortActivityLogs(activityLogs, {
+        query,
+        category,
+        resourceType,
+        role,
+        failedOnly,
+        dateFrom,
+        dateTo,
+        sort,
+      }),
+    [activityLogs, category, dateFrom, dateTo, failedOnly, query, resourceType, role, sort]
+  );
+
+  const handleResetFilters = () => {
+    setQuery('');
+    setCategory('all');
+    setResourceType('all');
+    setRole('all');
+    setFailedOnly(false);
+    setDateFrom('');
+    setDateTo('');
+    setSort('newest');
+  };
+
+  const liveUnavailable =
+    !usingDevFixtures && !loadingLiveModules && Boolean(liveSyncError) && activityLogs.length === 0;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
-        eyebrow="AUDIT & COMPLIANCE TRAIL"
+        eyebrow="ADMIN CONTROL · IMMUTABLE AUDIT TRAIL"
         title="Admin Activity Logs"
-        description="Trace attributable admin mutations across pricing, stock quantities, pre-orders, orders, homepage content, and staff permissions. Backend implementation enforces append-only immutability."
+        description="Inspect authoritative administrative mutations, sign-in events, staff updates, and redacted state snapshots stored in append-only database audit tables."
+        actions={
+          <button
+            type="button"
+            onClick={() => void refreshLiveModules()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#101820] hover:bg-[#0A84FF] text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <RefreshCcw className="w-3.5 h-3.5" />
+            Refresh
+          </button>
+        }
       />
 
-      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-3 flex flex-wrap gap-1.5">
-        {(
-          [
-            'all',
-            'product',
-            'inventory',
-            'order',
-            'preorder',
-            'collection',
-            'homepage',
-            'discount',
-            'shipping',
-            'return',
-            'review',
-            'staff',
-            'settings',
-          ] as const
-        ).map((type) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => setResourceFilter(type)}
-            className={`px-2.5 py-1.5 font-mono text-[10px] uppercase border rounded-sharp cursor-pointer ${
-              resourceFilter === type
-                ? 'bg-[#134371] border-[#134371] text-white font-bold'
-                : 'bg-white border-[var(--border-subtle)] text-[#134371]'
-            }`}
-          >
-            {type}
-          </button>
-        ))}
-      </div>
+      {usingDevFixtures && (
+        <InlineFeedback
+          tone="info"
+          message="DEVELOPMENT PREVIEW DATA: Showing isolated preview audit logs. Production reads /api/v1/admin/logs (redacted server-side, append-only PostgreSQL trigger enforced)."
+        />
+      )}
 
-      <div className="bg-white border border-[var(--border-subtle)] rounded-arch overflow-hidden card-elevation">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#134371] text-white font-mono text-[10px] uppercase tracking-[0.12em]">
-              <tr>
-                <th className="py-3 px-4">Timestamp (IST)</th>
-                <th className="py-3 px-3">Admin</th>
-                <th className="py-3 px-3">Action</th>
-                <th className="py-3 px-3">Resource</th>
-                <th className="py-3 px-4">Before / After Diff</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-4">
-                    <EmptyState
-                      title="No Matching Activity Logs"
-                      message="No audit log entries match the selected filter or global search."
-                    />
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((log) => (
-                <tr key={log.id} className="hover:bg-[#D8E2EB]/25">
-                  <td className="py-3 px-4 font-mono text-[10px] whitespace-nowrap">
-                    {log.timestampIst}
-                  </td>
-                  <td className="py-3 px-3">
-                    <p className="font-semibold text-[#134371]">{log.adminName}</p>
-                    <StatusBadge label={log.adminRole} tone="ice" />
-                  </td>
-                  <td className="py-3 px-3 font-semibold">{log.action}</td>
-                  <td className="py-3 px-3 font-mono text-[11px]">{log.resourceLabel}</td>
-                  <td className="py-3 px-4 text-[11px] text-[var(--ink-secondary)]">
-                    {log.beforeValue || log.afterValue ? (
-                      <span>
-                        {log.beforeValue ?? '—'} → <strong>{log.afterValue ?? '—'}</strong>
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      {liveSyncError && !liveUnavailable && (
+        <InlineFeedback tone="warning" message={liveSyncError} />
+      )}
+
+      <ActivityKpiCards
+        metrics={analytics.metrics}
+        loading={loadingLiveModules}
+        errorMessage={liveUnavailable ? liveSyncError : null}
+        scopeLabel={usingDevFixtures ? 'Loaded Preview Logs' : 'Loaded Server Logs (Latest 200)'}
+      />
+
+      {!loadingLiveModules && !liveUnavailable && (
+        <ActivityTrendChart
+          trendPoints={analytics.trendPoints}
+          roleSlices={analytics.roleSlices}
+          activeRoleFilter={role}
+          onSelectRole={setRole}
+          scopeLabel="Chronological event counts in IST across loaded audit entries."
+        />
+      )}
+
+      {/* Filter Bar */}
+      <div className="admin-card p-4 space-y-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FilterChipBar<'all' | ActivityCategory>
+            ariaLabel="Filter audit logs by domain category"
+            value={category}
+            onChange={setCategory}
+            options={[
+              { id: 'all', label: 'All Events', count: analytics.metrics.totalEvents },
+              {
+                id: 'staff_auth',
+                label: 'Staff & Auth',
+                count: analytics.metrics.staffAuthEvents,
+                tone: 'accent',
+              },
+              {
+                id: 'commerce',
+                label: 'Commerce Ops',
+                count: analytics.metrics.commerceEvents,
+                tone: 'success',
+              },
+              {
+                id: 'config',
+                label: 'Config & Content',
+                count: analytics.metrics.configEvents,
+                tone: 'default',
+              },
+            ]}
+          />
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={failedOnly}
+              onClick={() => setFailedOnly((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border text-xs font-medium cursor-pointer transition-colors ${
+                failedOnly
+                  ? 'bg-[#D97706] text-white border-[#D97706]'
+                  : 'bg-white text-[#475569] border-[#E2E8F0] hover:text-[#111827]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Failed / Denied ({analytics.metrics.failedEvents})
+            </button>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-medium text-[#64748B] cursor-pointer"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Search actor, action, resource, or event ID..."
+            ariaLabel="Search activity logs"
+            className="sm:col-span-2"
+          />
+
+          <select
+            aria-label="Filter by resource module"
+            value={resourceType}
+            onChange={(e) => setResourceType(e.target.value)}
+            className="min-w-0 px-3 py-2 border border-[#E2E8F0] bg-white rounded-[8px] text-xs font-medium text-[#111827]"
+          >
+            <option value="all">All Modules</option>
+            {availableResourceTypes.map((rt) => (
+              <option key={rt} value={rt}>
+                {rt}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by actor role"
+            value={role}
+            onChange={(e) => setRole(e.target.value as 'all' | AdminRole)}
+            className="min-w-0 px-3 py-2 border border-[#E2E8F0] bg-white rounded-[8px] text-xs font-medium text-[#111827]"
+          >
+            <option value="all">All Roles</option>
+            <option value="OWNER">OWNER</option>
+            <option value="MANAGER">MANAGER</option>
+            <option value="ORDER_STAFF">ORDER_STAFF</option>
+            <option value="CONTENT_STAFF">CONTENT_STAFF</option>
+            <option value="INVENTORY_STAFF">INVENTORY_STAFF</option>
+          </select>
+
+          <input
+            type="date"
+            aria-label="Filter from date (IST)"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            className="min-w-0 px-3 py-2 border border-[#E2E8F0] bg-white rounded-[8px] text-xs font-mono text-[#111827]"
+          />
+
+          <div className="flex items-center gap-2 min-w-0">
+            <input
+              type="date"
+              aria-label="Filter to date (IST)"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="min-w-0 flex-1 px-2.5 py-2 border border-[#E2E8F0] bg-white rounded-[8px] text-xs font-mono text-[#111827]"
+            />
+            <select
+              aria-label="Sort activity logs"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as ActivitySortOption)}
+              className="min-w-0 px-2.5 py-2 border border-[#E2E8F0] bg-white rounded-[8px] text-xs font-medium text-[#111827]"
+            >
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="actor">Actor</option>
+            </select>
+          </div>
         </div>
       </div>
+
+      {loadingLiveModules && activityLogs.length === 0 ? (
+        <ModuleLoadingSkeleton rows={5} />
+      ) : liveUnavailable ? (
+        <ModuleUnavailableState
+          title="Activity Logs API Unavailable"
+          message={liveSyncError ?? 'Unable to load /api/v1/admin/logs.'}
+          onRetry={() => void refreshLiveModules()}
+          retrying={loadingLiveModules}
+        />
+      ) : (
+        <ActivityLogTable
+          logs={filteredLogs}
+          onInspectLog={(log) => setSelectedLog(log)}
+          onResetFilters={handleResetFilters}
+        />
+      )}
+
+      {selectedLog && (
+        <ActivityDetailDrawer
+          log={selectedLog}
+          onClose={() => setSelectedLog(null)}
+        />
+      )}
     </div>
   );
 }
