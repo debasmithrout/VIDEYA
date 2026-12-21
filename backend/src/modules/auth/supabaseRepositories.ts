@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SupabaseClients } from '../../config/supabase.js';
-import { ConflictError, InternalServerError } from '../../utils/errors.js';
+import {
+  ConflictError,
+  InternalServerError,
+  UnprocessableEntityError,
+} from '../../utils/errors.js';
 import type {
   AdminAuditLogRepositoryPort,
   AdminStaffRepositoryPort,
@@ -722,13 +726,23 @@ export class SupabaseOtpChallengeRepository implements OtpChallengeRepositoryPor
   }
 
   public async consumeChallenge(challengeId: string): Promise<void> {
-    const { error } = await this.client
+    const nowIso = new Date().toISOString();
+    const { data, error } = await this.client
       .from('otp_challenges')
-      .update({ consumed_at: new Date().toISOString() })
+      .update({ consumed_at: nowIso })
       .eq('id', challengeId)
-      .is('consumed_at', null);
+      .is('consumed_at', null)
+      .gt('expires_at', nowIso)
+      .select('id')
+      .maybeSingle<{ id: string }>();
 
     if (error) throw new InternalServerError('Failed to consume OTP challenge.');
+    if (!data) {
+      throw new UnprocessableEntityError(
+        'Verification code is invalid or has expired.',
+        'INVALID_OR_EXPIRED_OTP'
+      );
+    }
   }
 
   public async invalidateActiveChallenges(

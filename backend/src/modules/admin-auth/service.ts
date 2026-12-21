@@ -626,7 +626,7 @@ export class AdminAuthService {
 
     const challenge = await createOtpChallenge(this.env, this.deps, {
       purpose: 'admin_recovery',
-      normalizedIdentifier: staff.email,
+      normalizedIdentifier: staff.id,
       principalId: staff.id,
       tokenFormat: 'token',
     });
