@@ -15,7 +15,7 @@ import {
   type TransactionalEmailPayload,
   type TransactionalEmailResult,
 } from '../modules/auth/ports.js';
-import { sendResendTransactionalEmail } from '../modules/notifications/resendTransport.js';
+import { sendTransactionalEmailViaConfiguredProvider } from '../modules/notifications/emailTransportRouter.js';
 import {
   createUnconfiguredShippingProvider,
   type ShippingProviderPort,
@@ -312,7 +312,7 @@ function bridgeNotificationAdapter(
       if (adapter.sendTransactionalEmail) {
         return wrapIntegrationAsync(() => adapter.sendTransactionalEmail!(enrichedPayload));
       }
-      return sendResendTransactionalEmail(env, enrichedPayload, { logger });
+      return sendTransactionalEmailViaConfiguredProvider(env, enrichedPayload, { logger });
     },
   };
 }
@@ -370,6 +370,22 @@ export async function loadNotificationDispatcher(
     options
   );
   if (!mod || typeof mod.createNotificationsAdapterFromEnv !== 'function') {
+    if (
+      (env.notifications.emailProvider === 'smtp' && env.notifications.smtp.configured) ||
+      env.notifications.emailProvider === 'mock'
+    ) {
+      const base = createUnconfiguredNotificationDispatcher();
+      return {
+        ...base,
+        isConfigured: () => true,
+        sendTransactionalEmail: async (payload: TransactionalEmailPayload) =>
+          sendTransactionalEmailViaConfiguredProvider(
+            env,
+            { ...payload, replyTo: payload.replyTo ?? env.notifications.supportEmail },
+            { logger: options.logger }
+          ),
+      };
+    }
     return createUnconfiguredNotificationDispatcher();
   }
 

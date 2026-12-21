@@ -89,6 +89,18 @@ const rawEnvSchema = z
     RESEND_API_KEY: optionalNonEmptyString,
     RESEND_FROM_EMAIL: optionalNonEmptyString,
     RESEND_BASE_URL: optionalNonEmptyString,
+    EMAIL_PROVIDER: z.enum(['resend', 'smtp', 'mock', 'disabled']).optional(),
+    SMTP_HOST: optionalNonEmptyString,
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+    SMTP_SECURE: z.enum(['true', 'false']).optional(),
+    SMTP_REQUIRE_TLS: z.enum(['true', 'false']).optional(),
+    SMTP_USER: optionalNonEmptyString,
+    SMTP_PASSWORD: optionalNonEmptyString,
+    SMTP_FROM_EMAIL: optionalNonEmptyString,
+    SMTP_FROM_NAME: optionalNonEmptyString,
+    EMAIL_LIVE_SEND_ENABLED: booleanFlagSchema,
+    EMAIL_ALLOWED_RECIPIENTS: optionalNonEmptyString,
+    EMAIL_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).optional(),
     MSG91_AUTH_KEY: optionalNonEmptyString,
     MSG91_SENDER_ID: optionalNonEmptyString,
     MSG91_BASE_URL: optionalNonEmptyString,
@@ -391,6 +403,21 @@ export interface AppEnv {
     resendApiKey?: string;
     resendFromEmail?: string;
     resendBaseUrl?: string;
+    emailProvider: 'resend' | 'smtp' | 'mock' | 'disabled';
+    smtp: {
+      host?: string;
+      port: number;
+      secure: boolean;
+      requireTls: boolean;
+      user?: string;
+      password?: string;
+      fromEmail?: string;
+      fromName: string;
+      configured: boolean;
+    };
+    emailLiveSendEnabled: boolean;
+    emailAllowedRecipients: string[];
+    emailTimeoutMs: number;
     msg91AuthKey?: string;
     msg91SenderId?: string;
     msg91BaseUrl?: string;
@@ -506,6 +533,28 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
 
   const resendApiKey = isConfiguredValue(v.RESEND_API_KEY) ? v.RESEND_API_KEY : undefined;
   const resendFromEmail = isConfiguredValue(v.RESEND_FROM_EMAIL) ? v.RESEND_FROM_EMAIL : undefined;
+  const smtpHost = isConfiguredValue(v.SMTP_HOST) ? v.SMTP_HOST : undefined;
+  const smtpPort = v.SMTP_PORT ?? 587;
+  const smtpSecure = v.SMTP_SECURE !== undefined ? v.SMTP_SECURE === 'true' : smtpPort === 465;
+  const smtpRequireTls = v.SMTP_REQUIRE_TLS !== undefined ? v.SMTP_REQUIRE_TLS === 'true' : !smtpSecure;
+  const smtpUser = isConfiguredValue(v.SMTP_USER) ? v.SMTP_USER : undefined;
+  const smtpPassword = isConfiguredValue(v.SMTP_PASSWORD) ? v.SMTP_PASSWORD : undefined;
+  const smtpFromEmail = isConfiguredValue(v.SMTP_FROM_EMAIL) ? v.SMTP_FROM_EMAIL : smtpUser;
+  const smtpFromName = isConfiguredValue(v.SMTP_FROM_NAME) ? (v.SMTP_FROM_NAME as string) : 'VIDEYA';
+  const smtpConfigured = Boolean(smtpHost && smtpUser && smtpPassword && smtpFromEmail);
+  const emailAllowedRecipients = v.EMAIL_ALLOWED_RECIPIENTS
+    ? Array.from(
+        new Set(
+          v.EMAIL_ALLOWED_RECIPIENTS.split(',')
+            .map((entry) => entry.trim().toLowerCase())
+            .filter((entry) => entry.length > 0)
+        )
+      )
+    : [];
+  const emailProvider: 'resend' | 'smtp' | 'mock' | 'disabled' =
+    v.EMAIL_PROVIDER ??
+    (resendApiKey && resendFromEmail ? 'resend' : smtpConfigured ? 'smtp' : 'disabled');
+  const emailTimeoutMs = v.EMAIL_TIMEOUT_MS ?? v.NOTIFICATION_TIMEOUT_MS ?? 15_000;
   const msg91AuthKey = isConfiguredValue(v.MSG91_AUTH_KEY) ? v.MSG91_AUTH_KEY : undefined;
   const msg91SenderId = isConfiguredValue(v.MSG91_SENDER_ID) ? v.MSG91_SENDER_ID : undefined;
   const msg91RecoveryOtpTemplateId = isConfiguredValue(v.MSG91_RECOVERY_OTP_TEMPLATE_ID)
@@ -518,7 +567,10 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
     ? v.MSG91_DELIVERY_OTP_TEMPLATE_ID
     : undefined;
   const notificationsConfigured = Boolean(
-    (resendApiKey && resendFromEmail) || (msg91AuthKey && msg91SenderId)
+    (emailProvider === 'resend' && resendApiKey && resendFromEmail) ||
+      (emailProvider === 'smtp' && smtpConfigured) ||
+      emailProvider === 'mock' ||
+      (msg91AuthKey && msg91SenderId)
   );
   const cookieDomain = isConfiguredValue(v.AUTH_COOKIE_DOMAIN) ? v.AUTH_COOKIE_DOMAIN : undefined;
 
@@ -606,6 +658,21 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
       resendApiKey,
       resendFromEmail,
       resendBaseUrl: isConfiguredValue(v.RESEND_BASE_URL) ? v.RESEND_BASE_URL : undefined,
+      emailProvider,
+      smtp: {
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpSecure,
+        requireTls: smtpRequireTls,
+        user: smtpUser,
+        password: smtpPassword,
+        fromEmail: smtpFromEmail,
+        fromName: smtpFromName,
+        configured: smtpConfigured,
+      },
+      emailLiveSendEnabled: v.EMAIL_LIVE_SEND_ENABLED,
+      emailAllowedRecipients,
+      emailTimeoutMs,
       msg91AuthKey,
       msg91SenderId,
       msg91BaseUrl: isConfiguredValue(v.MSG91_BASE_URL) ? v.MSG91_BASE_URL : undefined,
