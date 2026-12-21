@@ -15,7 +15,7 @@
 | 1. Atomic OTP consumption & `staff.id` recovery hash regression | **PASS** | Automated tests in `phase5SecurityCloseout.test.ts` (`[200, 422]` concurrent `accept-invite` & `reset-password`, expired/consumed token rejection, exact `admin_recovery:<staff.id>` hash verified) |
 | 2. Partial failure recovery audit | **PASS** | Verified failed `updatePassword` returns `500` (never `200`), keeps staff `active: false`, keeps consumed token non-reusable, and supports clean `OWNER` recovery via `invite/resend` |
 | 3. Final-`OWNER` protection audit | **APP-LEVEL ONLY (DB RPC Handoff)** | Current check (`assertNotLastActiveOwner`) is read-then-write (`listAllStaff()` → `UPDATE`), **not** DB-level atomic under simultaneous `OWNER-A` ↔ `OWNER-B` demotion/deactivation; exact atomic RPC handoff documented for Sadar |
-| 4. Remaining internal support alert email | **MOCK PASS · LIVE PENDING APPROVAL** | Verified routing (`opsAlertEmail`), `replyTo` (`customerEmail`), HTML escaping, and graceful failure isolation via mock transport; **1-email live plan** presented below for approval |
+| 4. Remaining internal support alert email | **SMTP ACCEPTED · PENDING INBOX CHECK** | Sent **1** isolated email (`VDY-SUP-2026-911F12E5`) to `vi***@gmail.com` via `smtp` (`<5ec5dff4-b714-d5d5-d930-6d50425a35a5@gmail.com>`); `customerAckSent: false`, `htmlEscapedVerified: true`, `persisted: false` |
 | 5. Database handoff (Sadar) | **CONSOLIDATED** | `support_tickets` + RLS, outbox `0011` RPCs/constraints, and atomic final-`OWNER` RPC |
 | 6. Frontend handoff (Vishal) | **CONSOLIDATED** | Complete API contract matrix for Admin staff lifecycle & Customer support |
 | 7. Regression suite | **PASS** | `36/36` test files, **160/160** tests passed |
@@ -41,13 +41,23 @@
 
 ---
 
-## 3. Controlled Plan for Remaining Unsent Live Email (Awaiting Explicit Approval)
+## 3. Isolated Live Internal Support Alert Verification Result
 
-Because Phase 5 hit its strict `8 / 8` email cap, the internal support alert email was not sent live. No live email was sent in Phase 5.1.
+Executed **1** approved live email strictly to `vi***@gmail.com` (in-memory `EMAIL_LIVE_SEND_ENABLED=true`; `backend/.env` remains `false` on disk). No customer acknowledgement email was sent, no accounts were created/modified, and no database writes occurred (`persisted: false` — distinct from durable ticket persistence, which awaits Sadar's `support_tickets` migration).
 
-- **Proposed scope:** **1 single live email** (strictly to `vi***@gmail.com` via `OPS_ALERT_EMAIL` override in memory only; `backend/.env` remains `EMAIL_LIVE_SEND_ENABLED=false`).
-- **Endpoint / trigger:** `POST /api/v1/support/tickets` with `[TEST EMAIL]` subject, synthetic message, and HTML-escape probe (`<script>alert(1)</script>`), checking ONLY `internalAlertSent: true` (`acknowledgementSent` suppressed in test budget or confirmed via unit test).
-- **Accounts created:** **0** | **Database writes:** **0** (`support_tickets` absent, `persisted: false`).
+| Field | Verified Value |
+| --- | --- |
+| `ticketReference` | `VDY-SUP-2026-911F12E5` |
+| `subject` | `[VIDEYA Support] VDY-SUP-2026-911F12E5 — general: [TEST EMAIL] Internal Support Alert Verification` |
+| `to` | `vi***@gmail.com` |
+| `replyTo` | `synthetic.customer@example.com` |
+| `customerAckSent` | `false` |
+| `htmlEscapedVerified` | `true` (`<script>` escaped to `&lt;script&gt;`) |
+| `provider` / `delivered` | `smtp` / `true` |
+| `messageId` | `<5ec5dff4-b714-d5d5-d930-6d50425a35a5@gmail.com>` |
+| `timestamp` (UTC) | `2026-12-21T08:47:46.701Z` |
+| `persisted` | `false` (`support_tickets` absent) |
+| Manual Gmail inbox confirmation | **PENDING DEV REVIEW** |
 
 ---
 
@@ -86,8 +96,8 @@ Because Phase 5 hit its strict `8 / 8` email cap, the internal support alert ema
 
 ## 6. Pending Manual / External Items
 
-- **Cumulative manual Gmail inbox verification:** **COMPLETE — 22/22** sent emails visibly received (`1` initial welcome + `13` Phase 2 + `8` Phase 5).
-- **Unverified live email:** Internal support ticket alert (not sent during Phase 5 due to `8/8` cap; mock-verified only). Requires explicit approval to send **1** live email.
+- **Cumulative manual Gmail inbox verification (before this test):** **COMPLETE — 22/22** sent emails visibly received (`1` initial welcome + `13` Phase 2 + `8` Phase 5).
+- **Pending manual Gmail confirmation (this test):** **1** isolated internal support alert email (`VDY-SUP-2026-911F12E5`, `<5ec5dff4-b714-d5d5-d930-6d50425a35a5@gmail.com>`).
 - **Pending manual file review:** **Phase 2 Email #4 GST PDF invoice attachment contents** (`INV-TEST-P2-001.pdf`).
 - Sadar: `support_tickets`, outbox `0011`, and atomic final-`OWNER` RPCs.
 - Production email switch (`EMAIL_PROVIDER=resend` + DNS + `RESEND_API_KEY`).
