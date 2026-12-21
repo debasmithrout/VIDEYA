@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { UnprocessableEntityError } from '../../src/utils/errors.js';
 import type {
   AdminAuditLogRepositoryPort,
   AdminStaffRepositoryPort,
@@ -371,9 +372,14 @@ export function createInMemoryAuthHarness(options: { notificationsConfigured?: b
     },
     consumeChallenge: async (challengeId) => {
       const found = otpChallengeRows.find((c) => c.id === challengeId);
-      if (found && found.consumedAt === null) {
-        found.consumedAt = new Date().toISOString();
+      const nowMs = Date.now();
+      if (!found || found.consumedAt !== null || Date.parse(found.expiresAt) <= nowMs) {
+        throw new UnprocessableEntityError(
+          'Verification code or token is invalid or has expired.',
+          'INVALID_OR_EXPIRED_OTP'
+        );
       }
+      found.consumedAt = new Date(nowMs).toISOString();
     },
     invalidateActiveChallenges: async (purpose, identifierHash) => {
       const now = new Date().toISOString();
