@@ -92,7 +92,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
         onClick={onClose}
       />
 
-      <div className="vd-quick-panel vd-glass-modal relative z-10 w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto bg-white text-[var(--color-deep-blue)] rounded-t-2xl sm:rounded-2xl border border-[var(--border-strong)] deck-elevation animate-sheet-up">
+      <div className="vd-quick-panel vd-glass-modal relative z-10 w-full sm:max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] bg-white text-[var(--color-deep-blue)] rounded-t-2xl sm:rounded-2xl border border-[var(--border-strong)] deck-elevation animate-sheet-up">
         <div className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-fuchsia)] block">
@@ -117,6 +117,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
           <div className="sm:col-span-5 space-y-2.5">
             <div className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/35 rounded-xl overflow-hidden border border-[var(--border-subtle)]">
               <CloudinaryImage
+                loading="eager"
                 publicId={activeImg?.public_id ?? ''}
                 alt={activeImg?.alt ?? product.title}
                 sizes="(max-width: 639px) 90vw, 260px"
@@ -206,7 +207,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
                           onClick={() => setSelectedColor(c.name)}
                           aria-label={c.name}
                           aria-pressed={active}
-                          className={`min-h-[36px] px-3 py-1 rounded-full border inline-flex items-center gap-2 text-xs font-mono cursor-pointer transition-all ${
+                          className={`min-h-[44px] px-3 py-1 rounded-full border inline-flex items-center gap-2 text-xs font-mono cursor-pointer transition-all ${
                             active
                               ? 'border-[var(--color-fuchsia)] bg-[var(--color-ice-blue)]/35 font-semibold'
                               : 'border-[var(--border-subtle)] bg-white hover:border-[var(--color-deep-blue)]'
@@ -242,7 +243,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
                           type="button"
                           data-available={!isOos} onClick={() => setSelectedSize(sz)}
                           aria-pressed={active}
-                          className={`min-w-[44px] min-h-[40px] px-3 font-mono text-xs rounded-full border transition-all cursor-pointer ${
+                          className={`min-w-[44px] min-h-[44px] px-3 font-mono text-xs rounded-full border transition-all cursor-pointer ${
                             isOos
                               ? active
                                 ? 'bg-[var(--color-deep-blue)] border-[var(--color-fuchsia)] text-white'

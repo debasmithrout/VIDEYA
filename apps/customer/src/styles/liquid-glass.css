@@ -205,7 +205,7 @@ html[data-glass=true] :is(.vd-glass-nav nav a,.vd-glass-nav button,.vd-glass-doc
 }
 @media(prefers-reduced-motion:no-preference){
   html[data-glass-tier=enhanced-css] [data-lens=press]:not(.vd-glass-search,.vd-glass-popover) {scale:.955;transition-duration:90ms}
-  html[data-glass-tier=enhanced-css] :is(.vd-glass-toast,.vd-glass-popover,.vd-glass-modal,.vd-glass-drawer) {
+  html[data-glass-tier=enhanced-css] :is(.vd-glass-popover,.vd-glass-modal,.vd-glass-drawer) {
     animation:vd-material-in .27s cubic-bezier(.21,1.12,.37,1);
   }
   html[data-glass-tier=enhanced-css] .vd-spec[open] > div {animation:vd-material-in .21s ease-out}
@@ -236,3 +236,25 @@ html[data-glass=true] .vd-glass-control:focus-visible {
   outline:2px solid currentColor;
   outline-offset:3px;
 }
+
+/* Keep the toast's horizontal anchor independent of sheet motion. */
+.store-note { overflow-wrap:anywhere; }
+.store-note svg { flex-shrink:0; }
+.vd-glass-popover { max-height:calc(100dvh - 8rem); overflow-y:auto; overscroll-behavior:contain; }
+.vd-glass-popover :is(a,button):focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
+.vd-quick-panel { scroll-padding-block:6rem 1rem; }
+.vd-glass-modal input[type=search], .vd-glass-nav input[type=search] { min-width:0; }
+@media (prefers-reduced-motion:reduce) {
+  .vd-spec[open] > div, .vd-glass-toast, .vd-glass-modal, .vd-glass-drawer, .vd-glass-popover { animation:none!important; }
+}
+
+/* The original campaign highlights are intended for graphite surfaces. */
+html[data-theme=light] .vd-buy-panel .vd-spec[open] summary,
+html[data-theme=light] .vd-quick-panel > div:first-child span,
+html[data-theme=light] .vd-quick-panel h3::before,
+html[data-theme=light] .vd-detail .vd-purchase h1::before,
+html[data-theme=light] .vd-quick-panel a[href^="/products/"] {
+  color:#134371 !important;
+}
+.vd-spec summary { scroll-margin-top:6rem; }
+.vd-quick-panel a[href^="/products/"] { min-height:44px; }

@@ -11,7 +11,7 @@ export function useDialogFocus(open: boolean) {
     const controls = () => Array.from(dialog.querySelectorAll<HTMLElement>(
       'a[href],button:enabled,input:enabled,select:enabled,textarea:enabled,[tabindex="0"]'
     )).filter(el => el.getClientRects().length && el.tabIndex >= 0);
-    if (!dialog.contains(document.activeElement)) controls()[0]?.focus({ preventScroll:true });
+    if (!dialog.contains(document.activeElement)) (dialog.querySelector<HTMLElement>('[data-dialog-focus]') ?? controls()[0])?.focus({ preventScroll:true });
     const trap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
       const items = controls();

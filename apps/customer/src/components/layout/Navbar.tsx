@@ -51,7 +51,25 @@ export function Navbar() {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const isHeaderLight = resolvedTheme === 'light' && !(overCover && !mobileSearchOpen);
   const [desktopSearchFocused, setDesktopSearchFocused] = useState(false);
-  const [searchActiveIndex, setSearchActiveIndex] = useState(-1);
+  const mobileTrigger = useRef<HTMLButtonElement>(null);
+  const mobilePanel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    const wide = window.matchMedia('(min-width: 64rem)');
+    const close = () => setMobileSearchOpen(false);
+    const outside = (e: PointerEvent) => {
+      if (e.target instanceof Node && !mobilePanel.current?.contains(e.target) &&
+          !mobileTrigger.current?.contains(e.target)) close();
+    };
+    mobilePanel.current?.querySelector('input')?.focus({ preventScroll: true });
+    wide.addEventListener('change', close);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      wide.removeEventListener('change', close);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [mobileSearchOpen]);
   const [bagPulse, setBagPulse] = useState(false);
   const prevCartCountRef = useRef(cartCount);
   const desktopSearchContainerRef = useRef<HTMLDivElement | null>(null);
@@ -95,17 +113,31 @@ export function Navbar() {
     }
   };
 
-  const handleDesktopSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const handleSearchKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const input = e.currentTarget.querySelector('input');
     if (e.key === 'Escape') {
-      setDesktopSearchFocused(false);
-      setSearchActiveIndex(-1);
-    } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSearchActiveIndex((prev) => Math.min(prev + 1, 4));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSearchActiveIndex((prev) => Math.max(prev - 1, -1));
+      if (e.currentTarget === mobilePanel.current) {
+        setMobileSearchOpen(false);
+        mobileTrigger.current?.focus();
+      } else {
+        input?.focus();
+        setDesktopSearchFocused(false);
+      }
+      return;
     }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
+      '[role="region"] a[href], [role="region"] button:enabled'
+    ));
+    if (!items.length) {
+      if (e.currentTarget === desktopSearchContainerRef.current) setDesktopSearchFocused(true);
+      return;
+    }
+    e.preventDefault();
+    const next = items.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1);
+    (items[next] ?? input)?.focus();
   };
 
   return (
@@ -161,7 +193,11 @@ export function Navbar() {
 
         {/* Right: Desktop Predictive Search + Account, Wishlist, and Tactile Bag Pill CTA */}
         <div className="flex items-center gap-1 sm:gap-3 shrink-0">
-          <div ref={desktopSearchContainerRef} className="hidden lg:block relative">
+          <div ref={desktopSearchContainerRef}
+            onKeyDown={handleSearchKeys}
+            onBlur={e => {
+              if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setDesktopSearchFocused(false);
+            }} className="hidden lg:block relative">
             <form
               onSubmit={handleSearchSubmit}
               className="vd-glass-search flex items-center border border-[var(--border-subtle)] bg-[var(--color-ice-blue)]/40 rounded-full px-1 focus-within:border-[var(--color-fuchsia)] focus-within:bg-white focus-within:shadow-xs transition-all"
@@ -172,11 +208,10 @@ export function Navbar() {
                 type="search"
                 value={searchQuery}
                 onFocus={() => setDesktopSearchFocused(true)}
-                onKeyDown={handleDesktopSearchKeyDown}
+                onClick={() => setDesktopSearchFocused(true)}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setDesktopSearchFocused(true);
-                  setSearchActiveIndex(-1);
                 }}
                 placeholder="Search silhouettes, wool..."
                 aria-label="Search VIDEYA catalog"
@@ -188,7 +223,7 @@ export function Navbar() {
                   type="button"
                   onClick={() => {
                     setSearchQuery('');
-                    setSearchActiveIndex(-1);
+                    desktopSearchContainerRef.current?.querySelector('input')?.focus();
                   }}
                   aria-label="Clear search query"
                   className="p-1 mr-1 text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
@@ -201,15 +236,15 @@ export function Navbar() {
             <PredictiveSearchDropdown
               query={searchQuery}
               open={desktopSearchFocused}
-              activeIndex={searchActiveIndex}
+              activeIndex={-1}
               onPickQueryText={(picked) => {
                 setSearchQuery(picked);
                 saveRecentSearch(picked);
+                desktopSearchContainerRef.current?.querySelector('input')?.focus();
               }}
               onSelectDestination={(executed) => {
                 if (executed) saveRecentSearch(executed);
                 setDesktopSearchFocused(false);
-                setSearchActiveIndex(-1);
               }}
               className="vd-glass-popover absolute right-0 top-full mt-2 w-[380px] z-50"
             />
@@ -219,7 +254,7 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileSearchOpen((prev) => !prev)}
             className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[var(--color-deep-blue)] hover:bg-[var(--color-ice-blue)]/50 hover:text-[var(--color-fuchsia)] active:scale-95 transition-all cursor-pointer"
-            aria-label="Toggle search"
+            ref={mobileTrigger} aria-label="Toggle search"
             aria-expanded={mobileSearchOpen}
           >
             <Search className="w-[18px] h-[18px]" />
@@ -270,9 +305,9 @@ export function Navbar() {
 
       {/* Smooth Mobile Search Expand + Live Suggestions */}
       {mobileSearchOpen && (
-        <div className="lg:hidden border-t border-[var(--border-subtle)] bg-[var(--color-ice-blue)]/80 backdrop-blur-md px-3.5 py-3 space-y-2.5 animate-sheet-up">
+        <div ref={mobilePanel} onKeyDown={handleSearchKeys} className="lg:hidden max-h-[calc(100dvh-9rem)] overflow-y-auto border-t border-[var(--border-subtle)] bg-[var(--color-ice-blue)]/80 backdrop-blur-md px-3.5 py-3 space-y-2.5 animate-sheet-up">
           <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-            <div className="flex-1 flex items-center bg-white border border-[var(--border-strong)] rounded-full px-3 focus-within:border-[var(--color-fuchsia)]">
+            <div className="vd-glass-search flex-1 min-w-0 flex items-center bg-white border border-[var(--border-strong)] rounded-full px-3 focus-within:border-[var(--color-fuchsia)]">
               <Search className="w-4 h-4 text-[var(--color-deep-blue)] shrink-0" />
               <input
                 type="search"
@@ -285,7 +320,7 @@ export function Navbar() {
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => { setSearchQuery(''); mobilePanel.current?.querySelector('input')?.focus(); }}
                   aria-label="Clear mobile search"
                   className="p-1 text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
                 >
@@ -305,6 +340,7 @@ export function Navbar() {
             <PredictiveSearchDropdown
               query={searchQuery}
               open={true}
+              className="vd-glass-popover"
               activeIndex={-1}
               onPickQueryText={(picked) => setSearchQuery(picked)}
               onSelectDestination={(executed) => {

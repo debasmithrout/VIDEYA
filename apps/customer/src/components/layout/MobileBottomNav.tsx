@@ -38,11 +38,17 @@ export function MobileBottomNav() {
 
   useEffect(() => {
     if (!searchOpen) return;
+    const wide = window.matchMedia('(min-width: 64rem)');
+    const closeWide = () => { if (wide.matches) setSearchOpen(false); };
+    wide.addEventListener('change', closeWide);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSearchOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      wide.removeEventListener('change', closeWide);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [searchOpen]);
 
   // Close search overlay automatically after route changes
@@ -136,7 +142,7 @@ export function MobileBottomNav() {
             onClick={() => setSearchOpen(false)}
           />
 
-          <div className="relative z-10 bg-white border-t-2 border-[var(--color-fuchsia)] rounded-t-2xl p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-4 deck-elevation animate-sheet-up">
+          <div className="vd-glass-modal max-h-[100dvh] overflow-y-auto overscroll-contain relative z-10 bg-white border-t-2 border-[var(--color-fuchsia)] rounded-t-2xl p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-4 deck-elevation animate-sheet-up">
             <div className="flex items-center justify-between">
               <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
                 SEARCH VIDEYA ARCHIVE
@@ -152,11 +158,11 @@ export function MobileBottomNav() {
             </div>
 
             <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-              <div className="flex-1 flex items-center border border-[var(--border-strong)] bg-[var(--color-ice-blue)]/30 rounded-full px-3.5 focus-within:border-[var(--color-fuchsia)] focus-within:bg-white">
+              <div className="vd-glass-search min-w-0 flex-1 flex items-center border border-[var(--border-strong)] bg-[var(--color-ice-blue)]/30 rounded-full px-3.5 focus-within:border-[var(--color-fuchsia)] focus-within:bg-white">
                 <Search className="w-4 h-4 text-[var(--color-deep-blue)] shrink-0" />
                 <input
                   type="search"
-                  autoFocus
+                  data-dialog-focus=""
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Search blazers, wool, trousers, derbies..."
@@ -166,7 +172,7 @@ export function MobileBottomNav() {
                 {searchInput && (
                   <button
                     type="button"
-                    onClick={() => setSearchInput('')}
+                    onClick={() => { setSearchInput(''); searchDialog.current?.querySelector('input')?.focus(); }}
                     aria-label="Clear mobile sheet search"
                     className="p-1 text-[var(--ink-muted)] hover:text-[var(--color-fuchsia)] cursor-pointer"
                   >
@@ -285,7 +291,7 @@ export function MobileBottomNav() {
           {/* 3. Search */}
           <button
             type="button"
-            onClick={handleSearchClick}
+            onClick={e => { e.currentTarget.focus({ preventScroll: true }); handleSearchClick(); }}
             aria-expanded={searchOpen}
             className={`relative flex flex-col items-center justify-center gap-1 px-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-fuchsia)] ${
               searchOpen

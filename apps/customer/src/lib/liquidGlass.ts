@@ -142,7 +142,7 @@ export function subscribeReducedMotionChange(onChange: () => void): () => void {
 export const glassTargets = [
   '.vd-glass-control', '.vd-glass-search', '.vd-glass-dock a', '.vd-glass-dock button',
   '.vd-glass-nav button', '.vd-glass-nav nav a', '.vd-glass-drawer nav a',
-  '.vd-glass-modal button[aria-label^="Close"]', '.vd-spec summary',
+  '.vd-glass-modal button', '.vd-glass-drawer button', '.vd-glass-popover :is(button,a)', '.vd-spec summary',
   '[data-glass-switch]', '[data-glass-menu] a', '[data-glass-menu] button',
   '[data-glass-filter] button', '[role="tab"]', '[data-glass-sort]', '.vd-glass-popover',
 ].join(',');

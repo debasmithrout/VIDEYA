@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useDialogFocus } from '@/lib/useDialogFocus';
 import { useEffect } from 'react';
 import { Link, NavLink } from 'react-router-dom';
@@ -84,7 +85,7 @@ export function SecondaryNavigationMenu({
     onClose();
   };
 
-  return (
+  const panel = (
     <div
       className="lg:hidden fixed inset-0 z-50 flex justify-start"
       role="dialog"
@@ -97,7 +98,7 @@ export function SecondaryNavigationMenu({
         onClick={onClose}
       />
 
-      <aside className="relative z-10 w-[88vw] max-w-sm bg-white text-[var(--color-deep-blue)] h-full flex flex-col border-r border-[var(--border-strong)] deck-elevation animate-drawer-left">
+      <aside className="vd-glass-drawer relative z-10 w-[88vw] max-w-sm bg-white text-[var(--color-deep-blue)] h-full flex flex-col border-r border-[var(--border-strong)] deck-elevation animate-drawer-left">
         {/* Header */}
         <div className="px-5 py-4 bg-[var(--color-deep-blue)] text-white flex items-center justify-between border-b border-white/15">
           <div className="flex items-center gap-2.5">
@@ -127,7 +128,7 @@ export function SecondaryNavigationMenu({
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-deep-blue)] font-semibold">
                 {isAuthenticated && user ? 'SIGNED IN CLIENT' : 'GUEST SESSION'}
               </p>
-              <p className="text-xs font-semibold truncate text-[var(--color-deep-blue)]">
+              <p className="text-xs font-semibold [overflow-wrap:anywhere] text-[var(--color-deep-blue)]">
                 {isAuthenticated && user ? user.fullName : 'Sign in for order tracking & saves'}
               </p>
             </div>
@@ -139,7 +140,7 @@ export function SecondaryNavigationMenu({
                   isAuthenticated ? '/account' : '/login'
                 )
               }
-              className="min-h-[40px] inline-flex items-center px-4 py-2 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold uppercase tracking-[0.12em] rounded-full shrink-0 active:scale-95 transition-all"
+              className="min-h-[44px] inline-flex items-center px-4 py-2 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold uppercase tracking-[0.12em] rounded-full shrink-0 active:scale-95 transition-all"
             >
               {isAuthenticated ? 'Account' : 'Sign In'}
             </Link>
@@ -223,4 +224,5 @@ export function SecondaryNavigationMenu({
       </aside>
     </div>
   );
+  return typeof document === 'undefined' ? panel : createPortal(panel, document.body);
 }
