@@ -135,7 +135,9 @@ export function subscribeReducedMotionChange(onChange: () => void): () => void {
 
 /**
  * Updates CSS pointer coordinates (--lg-mx / --lg-my) strictly on approved
- * .vd-glass-interactive elements. Zero animation loop; pauses when tab hidden.
+ * glass chrome elements. Caches active element bounds (invalidated on
+ * scroll/resize/target change) and coalesces writes into a single-shot rAF
+ * triggered ONLY while the pointer moves — never runs a permanent loop.
  */
 export function attachGlassPointerHighlight(): () => void {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
@@ -143,7 +145,37 @@ export function attachGlassPointerHighlight(): () => void {
   }
 
   let activeEl: HTMLElement | null = null;
+  let activeRect: DOMRect | null = null;
   let paused = document.visibilityState === 'hidden';
+  let pendingRaf = 0;
+  let lastClientX = 0;
+  let lastClientY = 0;
+
+  const clearActive = () => {
+    if (activeEl) {
+      activeEl.style.removeProperty('--lg-mx');
+      activeEl.style.removeProperty('--lg-my');
+      activeEl = null;
+      activeRect = null;
+    }
+  };
+
+  const invalidateRect = () => {
+    activeRect = null;
+  };
+
+  const flush = () => {
+    pendingRaf = 0;
+    if (paused || !activeEl) return;
+    if (!activeRect) {
+      activeRect = activeEl.getBoundingClientRect();
+    }
+    if (activeRect.width <= 0 || activeRect.height <= 0) return;
+    const xPct = Math.max(0, Math.min(100, ((lastClientX - activeRect.left) / activeRect.width) * 100));
+    const yPct = Math.max(0, Math.min(100, ((lastClientY - activeRect.top) / activeRect.height) * 100));
+    activeEl.style.setProperty('--lg-mx', `${xPct.toFixed(1)}%`);
+    activeEl.style.setProperty('--lg-my', `${yPct.toFixed(1)}%`);
+  };
 
   const onMove = (event: PointerEvent) => {
     if (paused || event.pointerType === 'touch') return;
@@ -151,45 +183,46 @@ export function attachGlassPointerHighlight(): () => void {
       '.vd-glass-nav, .vd-glass-drawer, .vd-glass-modal, .vd-glass-control'
     ) as HTMLElement | null;
     if (!target) {
-      if (activeEl) {
-        activeEl.style.removeProperty('--lg-mx');
-        activeEl.style.removeProperty('--lg-my');
-        activeEl = null;
-      }
+      clearActive();
       return;
     }
-    const rect = target.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const xPct = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
-    const yPct = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
-    if (activeEl && activeEl !== target) {
-      activeEl.style.removeProperty('--lg-mx');
-      activeEl.style.removeProperty('--lg-my');
+    if (activeEl !== target) {
+      clearActive();
+      activeEl = target;
+      activeRect = null;
     }
-    activeEl = target;
-    target.style.setProperty('--lg-mx', `${xPct.toFixed(1)}%`);
-    target.style.setProperty('--lg-my', `${yPct.toFixed(1)}%`);
+    lastClientX = event.clientX;
+    lastClientY = event.clientY;
+    if (!pendingRaf) {
+      pendingRaf = window.requestAnimationFrame(flush);
+    }
   };
 
   const onVisibility = () => {
     paused = document.visibilityState === 'hidden';
-    if (paused && activeEl) {
-      activeEl.style.removeProperty('--lg-mx');
-      activeEl.style.removeProperty('--lg-my');
-      activeEl = null;
+    if (paused) {
+      if (pendingRaf) {
+        window.cancelAnimationFrame(pendingRaf);
+        pendingRaf = 0;
+      }
+      clearActive();
     }
   };
 
   window.addEventListener('pointermove', onMove, { passive: true });
+  window.addEventListener('scroll', invalidateRect, { passive: true });
+  window.addEventListener('resize', invalidateRect, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
 
   return () => {
-    window.removeEventListener('pointermove', onMove);
-    document.removeEventListener('visibilitychange', onVisibility);
-    if (activeEl) {
-      activeEl.style.removeProperty('--lg-mx');
-      activeEl.style.removeProperty('--lg-my');
-      activeEl = null;
+    if (pendingRaf) {
+      window.cancelAnimationFrame(pendingRaf);
+      pendingRaf = 0;
     }
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('scroll', invalidateRect);
+    window.removeEventListener('resize', invalidateRect);
+    document.removeEventListener('visibilitychange', onVisibility);
+    clearActive();
   };
 }

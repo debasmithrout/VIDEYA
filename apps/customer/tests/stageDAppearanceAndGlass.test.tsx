@@ -106,7 +106,8 @@ test('Stage D Customer 4: Boot script prevents FOUC, defaults Light, keeps Liqui
   assert.equal(themeCtx.includes('removeEventListener'), true);
 
   const glassLib = readSrc('src/lib/liquidGlass.ts').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  assert.equal(glassLib.includes('requestAnimationFrame'), false);
+  assert.equal(glassLib.includes('cancelAnimationFrame'), true);
+  assert.equal(glassLib.includes('invalidateRect'), true);
   assert.equal(glassLib.includes('webglcontextlost'), true);
   assert.equal(glassLib.includes('WEBGL_lose_context'), true);
   assert.equal(glassLib.includes('prefers-reduced-motion: reduce'), true);

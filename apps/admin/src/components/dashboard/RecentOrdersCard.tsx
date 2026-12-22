@@ -35,10 +35,12 @@ function orderStatusTone(status: OrderStatus): BadgeTone {
 export function RecentOrdersCard({
   orders,
   loading = false,
+  showAmounts = false,
   errorMessage = null,
 }: {
   orders: AdminOrder[];
   loading?: boolean;
+  showAmounts?: boolean;
   errorMessage?: string | null;
 }) {
   const recent = orders.slice(0, 6);
@@ -91,9 +93,9 @@ export function RecentOrdersCard({
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-medium text-[#111827] truncate">{ord.customerName}</span>
-                  <span className="font-mono font-bold text-[#111827] tabular-nums shrink-0">
+                  {showAmounts && (<span className="font-mono font-bold text-[#111827] tabular-nums shrink-0">
                     {formatInr(ord.totalAmountInr)}
-                  </span>
+                  </span>)}
                 </div>
                 <p className="font-mono text-[10px] text-[#64748B]">
                   {formatIstShort(ord.orderDateIst)}
@@ -111,7 +113,7 @@ export function RecentOrdersCard({
                   <th className="py-2 pr-3 font-semibold">Customer</th>
                   <th className="py-2 pr-3 font-semibold">Order Date</th>
                   <th className="py-2 pr-3 font-semibold">Status</th>
-                  <th className="py-2 text-right font-semibold">Amount</th>
+                  {showAmounts && (<th className="py-2 text-right font-semibold">Amount</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
@@ -132,9 +134,9 @@ export function RecentOrdersCard({
                         tone={orderStatusTone(ord.orderStatus)}
                       />
                     </td>
-                    <td className="py-3 text-right font-mono font-semibold text-[#111827] tabular-nums whitespace-nowrap">
+                    {showAmounts && (<td className="py-3 text-right font-mono font-semibold text-[#111827] tabular-nums whitespace-nowrap">
                       {formatInr(ord.totalAmountInr)}
-                    </td>
+                    </td>)}
                   </tr>
                 ))}
               </tbody>

@@ -1,3 +1,4 @@
+import { getV1VisibleAdminNavItems } from '@/components/layout/AdminLayout';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -13,6 +14,12 @@ import {
 } from 'lucide-react';
 import { PageHeader, SectionCard, StatCard, StatusBadge } from '@/components/common/AdminPrimitives';
 import { InventoryStatusCard } from '@/components/dashboard/InventoryStatusCard';
+import {
+  ContentStaffWorkspace,
+  InventoryStaffWorkspace,
+  ManagerWorkspace,
+  OrderStaffWorkspace,
+} from '@/components/dashboard/RoleWorkspaces';
 import { RecentOrdersCard } from '@/components/dashboard/RecentOrdersCard';
 import { SalesOverviewChart } from '@/components/dashboard/SalesOverviewChart';
 import {
@@ -89,7 +96,7 @@ export function DashboardPage() {
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
   const loadSummary = useCallback(async () => {
-    if (usingDevFixtures) {
+    if (usingDevFixtures || !hasPermission('dashboard:view')) {
       setSummaryLoading(false);
       setSummaryError(null);
       return;
@@ -109,7 +116,7 @@ export function DashboardPage() {
     } finally {
       setSummaryLoading(false);
     }
-  }, [usingDevFixtures]);
+  }, [usingDevFixtures, hasPermission]);
 
   useEffect(() => {
     void loadSummary();
@@ -199,6 +206,49 @@ export function DashboardPage() {
       : activityLogs;
 
   const isLoading = !usingDevFixtures && (summaryLoading || loadingLiveModules);
+
+  if (!hasPermission('dashboard:view')) return <p role="alert">Dashboard access unavailable.</p>;
+
+  // Stage R — One shared Admin app, role-tailored operational landing views ("Jaisa naam, waisa kaam")
+  if (session.role !== 'OWNER') {
+    const sharedWorkspaceProps = {
+      loading: isLoading,
+      usingDevFixtures,
+      hasBackendError: Boolean(summaryError || liveSyncError),
+      errorMessage: summaryError || liveSyncError,
+      onRefresh: () => {
+        void Promise.all([loadSummary(), refreshLiveModules()]);
+      },
+      orders,
+      products,
+      collections,
+      drops,
+      shipments,
+      returns,
+      activityLogs: activeLogs,
+      pendingOrdersCount: kpis.pendingOrders,
+      lowStockCount: kpis.lowStockVariants,
+      outOfStockCount: kpis.outOfStockVariants,
+      allowedPaths: new Set(getV1VisibleAdminNavItems(hasPermission).map(item => item.to)),
+      canManageInventory: hasPermission('inventory:write'),
+      pendingReturnsCount: usingDevFixtures ? kpis.returnsCount : remoteSummary?.kpis?.pendingReturnsCount,
+      canReadFinance,
+    };
+
+    if (session.role === 'MANAGER') {
+      return <ManagerWorkspace {...sharedWorkspaceProps} />;
+    }
+    if (session.role === 'ORDER_STAFF') {
+      return <OrderStaffWorkspace {...sharedWorkspaceProps} />;
+    }
+    if (session.role === 'CONTENT_STAFF') {
+      return <ContentStaffWorkspace {...sharedWorkspaceProps} />;
+    }
+    if (session.role === 'INVENTORY_STAFF') {
+      return <InventoryStaffWorkspace {...sharedWorkspaceProps} />;
+    }
+    return <p role="alert">Workspace unavailable.</p>;
+  }
 
   return (
     <div className="space-y-6">
@@ -547,7 +597,7 @@ export function DashboardPage() {
         >
           {canReadOrders && (
             <div className={canReadShipping ? 'lg:col-span-8' : 'lg:col-span-12'}>
-              <RecentOrdersCard orders={orders} loading={isLoading} />
+              <RecentOrdersCard showAmounts={canReadFinance} orders={orders} loading={isLoading} />
             </div>
           )}
 

@@ -433,7 +433,9 @@ export function CustomerSettingsPage() {
                     data-testid="liquid-glass-status"
                     className="font-mono text-[10px] text-[#0A84FF] pt-0.5"
                   >
-                    Active mode: {glassCapability.tier} — {glassCapability.reason}
+                    {glassCapability.tier === 'off'
+                      ? 'Checking browser rendering capability…'
+                      : `Active mode: ${glassCapability.tier} — ${glassCapability.reason}`}
                   </p>
                 )}
               </div>
