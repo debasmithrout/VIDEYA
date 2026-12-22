@@ -253,6 +253,20 @@ export function DealsPedestalStrip({
   onRetry,
 }: DealsPedestalStripProps) {
   const { ref, isVisible } = useRevealOnScroll<HTMLElement>();
+  const hasVerifiedSaleOffer =
+    !loading &&
+    !errorMessage &&
+    deals.length > 0 &&
+    deals.some(
+      (d) =>
+        /\d+%/.test(d.discount_label || '') ||
+        (typeof d.mrp_inr === 'number' && d.mrp_inr > d.starting_price_inr)
+    );
+  const eyebrowCopy = errorMessage
+    ? 'WINTERWEAR & DROPS // UNAVAILABLE'
+    : hasVerifiedSaleOffer
+      ? 'WINTERWEAR & DEALS // SALE NOW LIVE'
+      : 'WINTERWEAR & LIVE DROPS';
 
   return (
     <section
@@ -269,7 +283,7 @@ export function DealsPedestalStrip({
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-[var(--color-deep-blue)] text-white rounded-full mb-3">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
               <span className="eyebrow-label text-white">
-                WINTERWEAR &amp; DEALS // SALE NOW LIVE
+                {eyebrowCopy}
               </span>
             </div>
             <h2

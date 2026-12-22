@@ -126,6 +126,15 @@
 }
 .vd-home :is([aria-labelledby=deals-pedestal-heading],[aria-labelledby=categories-band-heading])>div>div:first-child :is(a,p,span) {color:var(--vd-muted);background:none;border-color:var(--vd-line)}
 .vd-home :is([aria-labelledby=deals-pedestal-heading],[aria-labelledby=categories-band-heading])>div>div:first-child a:hover {color:white;background:var(--vd-deep)}
+.vd-home [aria-labelledby=deals-pedestal-heading] [role=alert],
+.vd-home [aria-labelledby=deals-pedestal-heading] .p-8 {
+  background:var(--vd-surface);border-color:var(--vd-line);color:var(--vd-text)
+}
+.vd-home [aria-labelledby=deals-pedestal-heading] [role=alert] p:not(.eyebrow-label),
+.vd-home [aria-labelledby=deals-pedestal-heading] .p-8 p:not(.eyebrow-label) {color:#e5e7eb}
+.vd-home [aria-labelledby=deals-pedestal-heading] [role=alert] button {background:var(--vd-blue);color:#fff}
+.vd-home [aria-labelledby=deals-pedestal-heading] [role=alert] button:hover {background:var(--vd-deep)}
+.vd-home [aria-labelledby=deals-pedestal-heading] .p-8 a {border-color:var(--vd-line);color:var(--vd-text)}
 .vd-home [aria-labelledby=flip-window-heading] {background:var(--vd-surface);border-block:1px solid var(--vd-line)}
 [aria-label="Window steps"] button {min-width:44px;min-height:44px;border-radius:0}
 [aria-label="Window steps"] button[aria-selected=true]{border-bottom:3px solid var(--vd-blue)}

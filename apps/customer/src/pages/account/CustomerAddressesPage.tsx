@@ -16,6 +16,7 @@ import {
   createCustomerAddress,
   deleteCustomerAddress,
   fetchCustomerAddresses,
+  setDefaultCustomerAddress,
   updateCustomerAddress,
 } from '@/services/customerAddressService';
 import { formatAccountServiceError } from '@/services/customerProfileService';
@@ -31,7 +32,10 @@ export function CustomerAddressesPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'manual' | 'maps'>('manual');
   const [editingAddress, setEditingAddress] = useState<CustomerAddress | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
 
   const loadAddresses = useCallback(async () => {
     setLoading(true);
@@ -81,30 +85,43 @@ export function CustomerAddressesPage() {
   };
 
   const handleDeleteAddress = async (addressId: string) => {
+    if (mutatingId) return;
     setFeedback(null);
+    setErrorMsg(null);
+    setMutatingId(addressId);
     try {
       await deleteCustomerAddress(addressId, { isDevPreview });
       setAddresses((prev) => prev.filter((a) => a.id !== addressId));
       if (selectedDeliveryId === addressId) {
         setSelectedDeliveryId(null);
       }
+      setPendingDeleteId(null);
       setFeedback('Delivery address removed.');
     } catch (err) {
       setErrorMsg(formatAccountServiceError(err, `DELETE /api/v1/customer/addresses/${addressId}`));
+    } finally {
+      setMutatingId(null);
     }
   };
 
   const handleSetDefault = async (addressId: string) => {
+    if (mutatingId) return;
     setFeedback(null);
+    setErrorMsg(null);
+    setMutatingId(addressId);
     try {
-      await updateCustomerAddress(addressId, { isDefault: true }, { isDevPreview });
+      await setDefaultCustomerAddress(addressId, { isDevPreview });
       setAddresses((prev) =>
         prev.map((a) => ({ ...a, isDefault: a.id === addressId }))
       );
       setSelectedDeliveryId(addressId);
       setFeedback('Default delivery address updated.');
     } catch (err) {
-      setErrorMsg(formatAccountServiceError(err, `PATCH /api/v1/customer/addresses/${addressId}`));
+      setErrorMsg(
+        formatAccountServiceError(err, `PATCH /api/v1/customer/addresses/${addressId}/default`)
+      );
+    } finally {
+      setMutatingId(null);
     }
   };
 
@@ -116,18 +133,32 @@ export function CustomerAddressesPage() {
     >
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[var(--border-subtle)] rounded-arch p-4">
         <p className="text-xs text-[var(--ink-secondary)]">
-          Saved destinations sync with checkout once backend `/api/v1/customer/addresses` is active.
+          Saved destinations reuse your verified Indian postal PIN and optional coordinates during checkout.
         </p>
-        <button
-          type="button"
-          onClick={() => {
-            setEditingAddress(null);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch cursor-pointer transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Add New Address
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingAddress(null);
+              setModalMode('maps');
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
+          >
+            <MapPin className="w-4 h-4 text-[var(--color-fuchsia)]" /> Select from Google Maps
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingAddress(null);
+              setModalMode('manual');
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch cursor-pointer transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Add New Address
+          </button>
+        </div>
       </div>
 
       {feedback && (
@@ -195,6 +226,7 @@ export function CustomerAddressesPage() {
             type="button"
             onClick={() => {
               setEditingAddress(null);
+              setModalMode('manual');
               setModalOpen(true);
             }}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-arch cursor-pointer transition-colors"
@@ -277,30 +309,53 @@ export function CustomerAddressesPage() {
                   {!addr.isDefault && (
                     <button
                       type="button"
+                      disabled={mutatingId === addr.id}
                       onClick={() => void handleSetDefault(addr.id)}
-                      className="px-3 py-1.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp cursor-pointer"
+                      className="px-3 py-1.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] disabled:opacity-50 text-[var(--color-deep-blue)] font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp cursor-pointer"
                     >
-                      Set Default
+                      {mutatingId === addr.id ? 'Updating...' : 'Set Default'}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => {
                       setEditingAddress(addr);
+                      setModalMode('manual');
                       setModalOpen(true);
                     }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] text-[var(--color-deep-blue)] font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
                   >
                     <Edit3 className="w-3 h-3" /> Edit
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteAddress(addr.id)}
-                    aria-label={`Delete address for ${addr.fullName}`}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-[var(--border-strong)] hover:border-[var(--color-fuchsia)] hover:text-[var(--color-fuchsia)] text-[var(--ink-muted)] font-mono text-[10px] uppercase rounded-sharp cursor-pointer ml-auto"
-                  >
-                    <Trash2 className="w-3 h-3" /> Delete
-                  </button>
+                  {pendingDeleteId === addr.id ? (
+                    <div className="inline-flex items-center gap-1.5 ml-auto">
+                      <button
+                        type="button"
+                        disabled={mutatingId === addr.id}
+                        onClick={() => void handleDeleteAddress(addr.id)}
+                        className="px-2.5 py-1.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-mono text-[10px] font-semibold uppercase rounded-sharp cursor-pointer"
+                      >
+                        {mutatingId === addr.id ? 'Deleting...' : 'Confirm Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteId(null)}
+                        className="px-2.5 py-1.5 border border-[var(--border-strong)] text-[var(--color-deep-blue)] font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={Boolean(mutatingId)}
+                      onClick={() => setPendingDeleteId(addr.id)}
+                      aria-label={`Delete address for ${addr.fullName}`}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 border border-[var(--border-strong)] hover:border-red-600 hover:text-red-600 disabled:opacity-50 text-[var(--ink-muted)] font-mono text-[10px] uppercase rounded-sharp cursor-pointer ml-auto"
+                    >
+                      <Trash2 className="w-3 h-3" /> Delete
+                    </button>
+                  )}
                 </div>
               </article>
             );
@@ -311,6 +366,7 @@ export function CustomerAddressesPage() {
       {modalOpen && (
         <AddressFormModal
           initialAddress={editingAddress}
+          initialMode={modalMode}
           onSave={handleSaveAddress}
           onClose={() => {
             setModalOpen(false);

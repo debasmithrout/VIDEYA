@@ -9,8 +9,16 @@ import type {
 export function getCustomerLoginUrl(): string | null {
   const configured = import.meta.env.VITE_CUSTOMER_APP_URL?.trim();
   if (configured && configured.length > 0) {
-    const clean = configured.replace(/\/+$/, '');
-    return clean.endsWith('/login') ? clean : `${clean}/login`;
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return null;
+      }
+      const clean = parsed.toString().replace(/\/+$/, '');
+      return clean.endsWith('/login') ? clean : `${clean}/login`;
+    } catch {
+      return null;
+    }
   }
   return import.meta.env.DEV ? 'http://localhost:5173/login' : null;
 }

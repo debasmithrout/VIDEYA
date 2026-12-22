@@ -636,6 +636,21 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
                       {review.comment}
                     </p>
 
+                    {review.officialResponse && !review.officialResponse.deletedAt && (
+                      <div
+                        data-testid={`pdp-official-response-${review.id}`}
+                        className="p-3 bg-[#F8FAFC] border-l-2 border-[var(--color-deep-blue)] rounded-sharp space-y-1 text-xs"
+                      >
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--color-deep-blue)]">
+                          VIDEYA Response · {review.officialResponse.authorName} ·{' '}
+                          {formatReviewDateIST(review.officialResponse.createdAt)}
+                        </p>
+                        <p className="text-[var(--text-secondary)] leading-relaxed">
+                          {review.officialResponse.message}
+                        </p>
+                      </div>
+                    )}
+
                     {(review.fabricRating || review.qualityRating) && (
                       <div className="flex flex-wrap gap-2 text-[11px] font-mono text-[var(--text-secondary)]">
                         {review.fabricRating && (

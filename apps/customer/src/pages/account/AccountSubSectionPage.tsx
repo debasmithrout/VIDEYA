@@ -13,8 +13,11 @@ import {
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { fetchCustomerReviews } from '@/services/customerOrdersService';
-import { formatAccountServiceError } from '@/services/customerProfileService';
-import type { ProductReviewRecord } from '@/types/account';
+import {
+  fetchCustomerAccountOverview,
+  formatAccountServiceError,
+} from '@/services/customerProfileService';
+import type { CustomerAccountOverview, ProductReviewRecord } from '@/types/account';
 
 export function CustomerReviewsPlaceholderPage() {
   const { isDevPreview, simulateEmpty } = useCustomerAuth();
@@ -152,48 +155,124 @@ export function CustomerReturnsPlaceholderPage() {
 }
 
 export function CustomerVipPlaceholderPage() {
+  const { isDevPreview, simulateEmpty } = useCustomerAuth();
+  const [overview, setOverview] = useState<CustomerAccountOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadVipStatus = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetchCustomerAccountOverview({ isDevPreview, simulateEmpty });
+      setOverview(res.data);
+    } catch (err) {
+      setErrorMsg(formatAccountServiceError(err, 'GET /api/v1/customer/overview'));
+    } finally {
+      setLoading(false);
+    }
+  }, [isDevPreview, simulateEmpty]);
+
+  useEffect(() => {
+    void loadVipStatus();
+  }, [loadVipStatus]);
+
+  const activeTier =
+    overview?.vipTier && overview.vipTier !== 'Not Enrolled' ? overview.vipTier : null;
+  const qualifyingCount =
+    typeof overview?.qualifyingOrdersCount === 'number'
+      ? overview.qualifyingOrdersCount
+      : null;
+
   return (
     <AccountShellLayout
       eyebrow="MEMBERSHIP PROGRAM · STAGE C"
       title="VIDEYA VIP Pass"
       description="Membership eligibility is evaluated exclusively by the VIDEYA backend using verified delivered, non-refunded orders."
     >
-      <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 sm:p-8 space-y-5">
-        <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[var(--color-deep-blue)] text-white font-mono text-[10px] font-bold uppercase tracking-[0.14em] rounded-sharp">
-          <Award className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" /> Standard Member Experience
+      {!loading && errorMsg && (
+        <div
+          role="alert"
+          className="bg-white border border-[var(--border-strong)] border-l-4 border-l-[var(--color-fuchsia)] rounded-arch p-6 space-y-3"
+        >
+          <div className="flex items-start gap-2 text-xs text-[var(--color-deep-blue)]">
+            <AlertCircle className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadVipStatus()}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--color-deep-blue)] text-white font-mono text-xs uppercase rounded-arch cursor-pointer"
+          >
+            <RefreshCcw className="w-3.5 h-3.5" /> Retry
+          </button>
         </div>
-        <div className="space-y-2">
-          <h2 className="font-editorial text-xl font-bold text-[var(--color-deep-blue)] uppercase">
-            VIP Membership Verification Pending
-          </h2>
-          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
-            No membership tier has been assigned yet because backend VIP tier evaluation is not active in v1.0. Zero-order accounts never receive a fabricated tier, and no paid subscription or unapproved inactivity expiration rule is active.
+      )}
+
+      {(loading || !errorMsg) && (
+        <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[var(--color-deep-blue)] text-white font-mono text-[10px] font-bold uppercase tracking-[0.14em] rounded-sharp">
+              <Award className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
+              {activeTier ? `${activeTier} Member (Backend Verified)` : 'Standard Member Experience'}
+            </div>
+            {loading && (
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                Checking backend status...
+              </span>
+            )}
+            {qualifyingCount !== null && (
+              <span className="font-mono text-xs font-semibold text-[var(--color-deep-blue)]">
+                Qualifying Delivered Orders: {qualifyingCount}
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="font-editorial text-xl font-bold text-[var(--color-deep-blue)] uppercase">
+              {activeTier ? `VIDEYA ${activeTier} Tier Active` : 'VIP Membership Verification Pending'}
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
+              {activeTier
+                ? 'Your membership status above was returned directly by the VIDEYA backend. Cancelled and refunded orders are excluded from tier qualification.'
+                : 'No membership tier has been assigned yet because backend VIP tier evaluation is not active in v1.0. Zero-order accounts never receive a fabricated tier, and no paid subscription or unapproved inactivity expiration rule is active.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            {[
+              { tier: 'Regular', rule: '1–4 delivered non-refunded orders' },
+              { tier: 'Loyal', rule: '5–9 delivered non-refunded orders' },
+              { tier: 'Elite', rule: '10–19 delivered non-refunded orders' },
+              { tier: 'VIP', rule: '20+ delivered non-refunded orders' },
+            ].map((entry) => {
+              const isCurrent = activeTier === entry.tier;
+              return (
+                <div
+                  key={entry.tier}
+                  className={`p-4 rounded-arch space-y-1 border ${
+                    isCurrent
+                      ? 'bg-[var(--color-deep-blue)] border-[var(--color-fuchsia)] text-white'
+                      : 'bg-[var(--color-ice-blue)]/40 border-[var(--border-subtle)] text-[var(--color-deep-blue)]'
+                  }`}
+                >
+                  <p className="font-editorial text-base font-bold">
+                    {entry.tier}
+                    {isCurrent ? ' · Active' : ''}
+                  </p>
+                  <p className={`text-[11px] ${isCurrent ? 'text-[var(--color-ice-blue)]' : 'text-[var(--ink-secondary)]'}`}>
+                    {entry.rule}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="text-[11px] text-[var(--ink-muted)]">
+            Cancelled and refunded orders are excluded from planned qualification counts. Final entitlements await backend confirmation.
           </p>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-          {[
-            { tier: 'Regular', rule: '1–4 delivered non-refunded orders' },
-            { tier: 'Loyal', rule: '5–9 delivered non-refunded orders' },
-            { tier: 'Elite', rule: '10–19 delivered non-refunded orders' },
-            { tier: 'VIP', rule: '20+ delivered non-refunded orders' },
-          ].map((entry) => (
-            <div
-              key={entry.tier}
-              className="p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-subtle)] rounded-arch space-y-1"
-            >
-              <p className="font-editorial text-base font-bold text-[var(--color-deep-blue)]">
-                {entry.tier}
-              </p>
-              <p className="text-[11px] text-[var(--ink-secondary)]">{entry.rule}</p>
-            </div>
-          ))}
-        </div>
-
-        <p className="text-[11px] text-[var(--ink-muted)]">
-          Cancelled and refunded orders are excluded from planned qualification counts. Final entitlements await backend confirmation.
-        </p>
-      </div>
+      )}
     </AccountShellLayout>
   );
 }

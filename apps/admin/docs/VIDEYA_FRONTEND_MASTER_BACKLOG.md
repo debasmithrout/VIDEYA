@@ -3,9 +3,10 @@
 **Maintained by:** Vishal (Frontend UI/UX & Integration)
 **Repository:** `https://github.com/debasmithrout/VIDEYA.git`
 **Branch:** `feature/fe-stylish-3d-winterwear`
-**Last Updated:** **Stage B Owner-Approved Finalization** *(Corrective catalog fixture isolation + Homepage CMS backlog expansion)*
-**Owner Approval:** Vishal explicitly reviewed and approved Stage B frontend changes (`410c5da1e303da1b1538f2a976d7be5bd94ae4f8`) and authorized corrective catalog fixture cleanup, Preview demo-flag removal, GitHub push to `feature/fe-stylish-3d-winterwear`, Preview-only deployment updates, and Dev notification. No merge into `testing`/`main` or Production deployment is authorized.
-**Detailed File-Level Demo Tracker:** [`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md) (`DR-001`–`DR-037`)
+**Last Updated:** **Stage C — Connected Customer Features, Hosted Preview Corrections & Customization/AI Roadmap**
+**Previous Verified Commit:** `435bcdc519be011106f733a17ae097c18e13c16a` (Stage B Owner-Approved Finalization)
+**Detailed File-Level Demo Tracker:** [`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md) (`DR-001`–`DR-042`)
+**Stage C Contract Matrix:** [`apps/customer/docs/STAGE_C_CONNECTED_FEATURES_CONTRACT_MATRIX.md`](../../customer/docs/STAGE_C_CONNECTED_FEATURES_CONTRACT_MATRIX.md)
 
 > **Roadmap & Authorization Notice:** **Phase 9.6.1 — Merchandising & Campaign Control Center** (Stage A) is completed, and **Stage B — Customer Experience Refinement & Production Demo Cleanup** is the active milestone (NOT Phase 9.7). **No `testing` branch merge, `main` merge, Vercel/Render deployment, or production DB change is authorized by this backlog.**
 
@@ -21,16 +22,17 @@
 | Stage | Milestone | Scope & Primary Focus | Status / Authorization |
 |---|---|---|---|
 | **A** | **Phase 9.6.1** | Admin Merchandising & Campaign Control Center (`Collections & Drops`, `Pre-Orders`, `Discounts`, `Homepage Editor`, Backlog Correction) | **Completed** (`7c746ec5`) — Frontend-only (`apps/admin/**`) |
-| **B** | **Customer Experience Refinement** *(Owner-Approved Finalization)* | Both-app demo cleanup, **full catalog/merchandising fixture isolation**, Vercel Preview demo-flag removal, right-side Member Access drawer, Customer-only Auth UI (zero Admin gateways), permanent real Account dashboard, collapsible left account sidebar + mobile drawer, red Logout, file-level Demo Tracker (`DR-001`–`DR-037`), corrected Master Backlog (**`97` IDs incl. Homepage CMS**) | **Owner Approved (Vishal)** — corrective finalization + Preview-only update; Dev/Sadar chat replies still pending |
-| **C** | **Connected Customer Features** | Google Maps Saved Address picker, Customer ↔ Admin Review moderation sync, full 13-state Returns & Refunds timeline, backend-authoritative VIP Pass tiers | `BLOCKED_BACKEND` / `BLOCKED_PROVIDER` / `BLOCKED_SCHEMA` — awaiting Dev & Sadar chat replies |
-| **D** | **Appearance & Customization** | Customer (`Account Settings -> General -> Appearance`) & Admin (Header toggle + Settings) `Light / Dark / System` theme (default `Light`), plus independent optional **Liquid Glass** experience (`OFF` by default) with isolated compatibility prototype | `DEFERRED_TO_APPROVED_STAGE` (Admin Liquid Glass scope needs Vishal confirmation) |
-| **E** | **Payment & Invoice Motion** | Backend-confirmed payment success animation (`POST /api/v1/checkout/payments/verify`) & invoice-generation motion sequence | `AWAITING_DEV_CHAT_REPLY` (Dev reel/animation reference required first) |
+| **B** | **Customer Experience Refinement** | Both-app demo cleanup, full catalog/merchandising fixture isolation, Vercel Preview demo-flag removal, Member Access drawer, Customer-only Auth UI, real Account dashboard, collapsible sidebar + mobile drawer, red Logout | **Owner Approved & Delivered** (`410c5da` + `435bcdc`) |
+| **C** | **Connected Customer Features** *(Current)* | Hosted Preview bug fixes (`HOSTED-001..002`), Saved Addresses (`Select from Google Maps` + delete confirm + `/default` route), lazy Google Maps safety helper (`BLOCKED_PROVIDER`), Customer/Admin review `officialResponse` & filter, Returns search/13-state filter/empty timeline/refund labels, live-ready VIP Pass, Customization & Gemini AI Studio backlog expansion (`CUSTOM-001..003`, `AI-001..009`) | **UI Refined / Live E2E Pending** — `MAPS-001`, `VIP-001`, `AUTH-006`, `ACCOUNT-004` remain honestly blocked on Dev/Sadar |
+| **D** | **Appearance & Customization** | Customer (`Account Settings -> General -> Appearance`) & Admin (Header toggle + Settings) `Light / Dark / System` theme (default `Light`), plus independent optional **Liquid Glass** (`OFF` by default) with isolated compatibility prototype | `DEFERRED_TO_APPROVED_STAGE` (Admin Liquid Glass scope needs Vishal confirmation) |
+| **E** | **Payment & Invoice Motion** | Backend-confirmed payment success animation (`POST /api/v1/checkout/payments/verify`) & invoice-generation motion sequence | `AWAITING_DEV_CHAT_REPLY` (Dev animation reference required first) |
+| **CM** | **Admin Customization Center & Gemini AI Studio** | Dedicated `Customization` Admin section reusing `HomepageEditorPage` (`/homepage-editor`), Hero/Banners, Deals, Campaigns, Collections & Drops, Lookbook, Editorial Content, **Gemini AI Studio** (backend-mediated draft generation + human publish approval), Preview & Publishing History | `DEFERRED_TO_APPROVED_STAGE` (after Stage E, before Phase 9.7) |
 | **F** | **Phase 9.7** | Complete multi-device optimization (`320px`–`3840px`, Android/iPhone/tablet/laptop/desktop/ultrawide/TV/4K, portrait/landscape, touch/pointer/keyboard, performance, accessibility, full regression, physical devices where available) | `DEFERRED_TO_APPROVED_STAGE` |
 | **G** | **Live Integration Readiness** | Controlled live end-to-end backend, Supabase RLS/migrations, & external provider connectivity verification + separately approved branch integration | **NOT authorized yet** |
 
 ---
 
-## 2. Individually Tracked Master Requirements Registry (`97` IDs — All `65` Existing IDs Preserved Un-renumbered + `32` Homepage CMS Additions)
+## 2. Individually Tracked Master Requirements Registry (`111` IDs — All `97` Prior IDs Preserved Un-renumbered + `14` Stage C Additions)
 
 ### 2A. Demo Cleanup & Fixture Isolation (`DEMO-001` – `DEMO-005`)
 
@@ -66,15 +68,15 @@
 | `ACCOUNT-003` | Surface real contact verification flags (`emailVerified`, `mobileVerified`) without inferring verification from field presence | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal & Dev | `CustomerProfileDtoSchema` + `POST /auth/verify-contact` | Dev parity | B | Exact boolean badges (`Verified` vs `Verification Pending`) | `CustomerAccountPage.tsx` | Live OTP provider verification (Sadar) |
 | `ACCOUNT-004` | Cloud Wishlist persistence (`localStorage` retained cleanly in v1.0) | Both | `BLOCKED_SCHEMA` | Sadar & Dev | No `wishlist` module in `backend/src/modules/` or `public.wishlists` in v1.0 DB | Sadar schema decision | C / v1.1 | Honest `localStorage` disclosure on `/account/wishlist` | `CustomerWishlistPage.tsx`, backend route scan | Await Sadar chat reply |
 | `ACCOUNT-005` | *(Stage B Discovery)* Safe double-submit-guarded Logout with honest error reporting (both Customer & Admin) | Both | `IMPLEMENTED` | Vishal | `POST /api/v1/auth/logout`, `POST /api/v1/admin/auth/logout` | Complete | B | Never displays logout success on network/5xx error; clears cleanly on `200`/`401` | `CustomerAuthContext.tsx`, `AdminAuthContext.tsx`, Stage B unit tests | Live cookie logout E2E (Stage G) |
-| `MAPS-001` | Customer Saved Addresses: `"Select from Google Maps"` + pin/geolocation + reverse geocode + editable auto-fill + manual fallback | Customer | `BLOCKED_PROVIDER` | Vishal, Sadar & Dev | Google Maps JS/Geocoding key policy (manual entry + optional `mapCoordinates`/`selectedLocationLabel` DTO already exist) | Dev & Sadar chat reply | C | Manual entry always works; zero fake map pins | `AddressFormModal.tsx`, `customer-addresses/routes.ts` | Await Dev & Sadar chat reply |
-| `MAPS-002` | Separate tracking of Customer address picker vs Admin shipment/courier maps & Shiprocket live GPS telemetry | Both | `AWAITING_DEV_CHAT_REPLY` | Vishal, Dev & Sadar | Distinct Google Maps JS vs Shiprocket tracking webhook contracts | Dev & Sadar reply | C | Never conflate address picker with courier GPS | `PHASE_9_5_COMMERCE_OPERATIONS_REPORT.md` | Await Dev & Sadar reply |
-| `MAPS-003` | Saved address creation/edit persistence flowing cleanly into Checkout quote address selection | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal & Dev | `/api/v1/customer/addresses`, `/checkout/quote` | Backend E2E | C / G | Saved PIN/coords flow into server quote | `CustomerAddressesPage.tsx`, `CheckoutPage.tsx` | Live E2E (Stage G) |
-| `REVIEWS-001` | Full Customer ↔ Backend ↔ Admin Review Moderation sync (submit → persist → moderate → update → publish) | Both | `AWAITING_DEV_CHAT_REPLY` | Dev & Vishal | `/api/v1/reviews/*`, `/api/v1/customer/reviews`, `/api/v1/admin/reviews/*` | None | C | Matching record IDs & moderation state across both apps | Phase 5/6/9.5 tests | Combined live E2E (Stage G) |
+| `MAPS-001` | Customer Saved Addresses: `"Select from Google Maps"` + pin/geolocation + reverse geocode + editable auto-fill + manual fallback | Customer | `BLOCKED_PROVIDER` | Vishal, Sadar & Dev | Lazy `googleMapsProvider.ts` implemented; no approved `VITE_GOOGLE_MAPS_API_KEY` or Places/Geocoding billing policy | Dev & Sadar chat reply | C | Manual entry + delete confirm + `PATCH /:id/default` working; zero fake map pins | `CustomerAddressesPage.tsx`, `AddressFormModal.tsx`, `googleMapsProvider.ts` | Await Sadar browser-key/quota policy & Dev reply |
+| `MAPS-002` | Separate tracking of Customer address picker vs Admin shipment/courier maps & Shiprocket live GPS telemetry | Both | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal, Dev & Sadar | Verified `GET /api/v1/admin/shipments` omits GPS; `ShipmentDetailDrawer.tsx` displays honest unavailable notice | Dev & Sadar reply | C | Never conflate address picker with courier GPS | `ShipmentDetailDrawer.tsx` (`data-testid="shipping-map-unavailable"`) | Await courier telemetry spec |
+| `MAPS-003` | Saved address creation/edit/default persistence flowing cleanly into Checkout quote address selection | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal & Dev | `/api/v1/customer/addresses`, `PATCH /:id/default`, `/checkout/quote` | Backend E2E | C / G | Saved PIN/coords flow into server quote | `CustomerAddressesPage.tsx`, `customerAddressService.ts`, `CheckoutPage.tsx` | Live E2E (Stage G) |
+| `REVIEWS-001` | Full Customer ↔ Backend ↔ Admin Review Moderation sync (submit → persist → moderate → official reply → publish) | Both | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Dev & Vishal | Shared `id` + `officialResponse` now rendered on Customer `My Reviews` & PDP; live cross-app DB E2E pending | None | C | Matching record IDs, moderation status, and official responses across both apps | `AccountReviewsPage.tsx`, `ProductReviewsSection.tsx`, `stageCConnectedFeatures.test.tsx` | Live backend DB sync (Stage G) |
 | `REVIEWS-002` | Signed Cloudinary media upload for customer review photos & Admin moderation visibility | Both | `BLOCKED_PROVIDER` | Sadar & Dev | Staging Cloudinary env vars (`reviews/media/sign` + `confirm`) | Sadar provider check | C | Real signed upload URL; honest error if unconfigured | `reviewsService.ts` | Await Sadar staging readiness |
-| `REVIEWS-003` | Customer `My Reviews` moderation status display (`Pending`, `Approved`, `Rejected`, `Hidden`, official response) | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | `GET /api/v1/customer/reviews` | Dev route confirmation | C | Zero fabricated ratings or statuses | `AccountReviewsPage.tsx` | Live E2E (Stage G) |
-| `RETURNS-001` | Customer full 13-state authoritative return & refund timeline matching backend state machine | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal & Dev | `/api/v1/customer/returns/*`, Admin `/admin/returns/*` | Backend sync | C | Zero fabricated timeline steps; distinguishes Approved vs Refund Completed | `CustomerReturnsPage.tsx`, `phase6ReturnsAndOtp.test.tsx` | Live E2E (Stage G) |
-| `RETURNS-002` | Honest Failed / Rejected / Pending / Unavailable courier & Cashfree refund states | Both | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | Cashfree refund & Shiprocket reverse pickup routes | None | C | `503`/`409`/`422` errors surfaced cleanly | Phase 9.5 Admin verified | Live provider E2E (Stage G) |
-| `VIP-001` | Backend-authoritative VIP membership badge in Member Access drawer, Account overview, & VIP Pass (zero-order customers get standard experience) | Customer | `BLOCKED_BACKEND` | Dev & Vishal | `CustomerOverviewDtoSchema` lacks `vipTier` — client calculation removed in Stage B | Dev confirmation | C | Zero client-side VIP calculation | `customerProfileService.ts`, `stageBCustomerRefinement.test.tsx` | Await Dev chat reply |
+| `REVIEWS-003` | Customer `My Reviews` moderation status display (`Published`, `Pending Moderation`, `Submitted`, `Rejected`, `Hidden`, official response, filter chips) | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | `GET /api/v1/customer/reviews` | Dev route confirmation | C | Zero fabricated ratings or statuses | `AccountReviewsPage.tsx`, `stageCConnectedFeatures.test.tsx` | Live E2E (Stage G) |
+| `RETURNS-001` | Customer full 13-state authoritative return & refund timeline matching backend state machine + search/status filter + honest empty-timeline notice | Customer | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal & Dev | Verified all 13 Title-Case states match `backend/src/modules/returns/types.ts` | Backend sync | C | Zero fabricated timeline steps; distinguishes Refund Pending vs Completed vs Failed | `CustomerReturnsPage.tsx`, `stageCConnectedFeatures.test.tsx` | Live E2E (Stage G) |
+| `RETURNS-002` | Honest Failed / Rejected / Pending / Unavailable courier & Cashfree refund states | Both | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | Cashfree refund & Shiprocket reverse pickup routes | None | C | `503`/`409`/`422` errors surfaced cleanly | `CustomerReturnsPage.tsx`, Phase 9.5 Admin verified | Live provider E2E (Stage G) |
+| `VIP-001` | Backend-authoritative VIP membership badge in Member Access drawer, Account overview, & live-ready VIP Pass page (zero-order accounts get standard experience) | Customer | `BLOCKED_BACKEND` | Dev & Vishal | Re-verified `CustomerOverviewDtoSchema` still lacks `vipTier`; `CustomerVipPlaceholderPage` now reads live overview without fabricating tiers | Dev confirmation | C | Zero client-side VIP calculation | `AccountSubSectionPage.tsx`, `customerProfileService.ts`, `stageCConnectedFeatures.test.tsx` | Await Dev chat reply |
 | `VIP-002` | Planned tier spec preserved strictly server-side (`Regular 1–4`, `Loyal 5–9`, `Elite 10–19`, `VIP 20+` delivered non-refunded orders; cancelled/refunded excluded) | Both | `AWAITING_DEV_CHAT_REPLY` | Dev | Server aggregation SQL / service | Dev + Business approval | C | No client progression, no paid subscription | `AccountSubSectionPage.tsx` | Await Dev reply |
 | `VIP-003` | Unapproved 60-day inactivity expiration rule remains DISABLED unless explicitly approved | Both | `DEFERRED_TO_APPROVED_STAGE` | Dev & Owner | Policy confirmation | Owner + Dev approval | C | Not active | `AccountSubSectionPage.tsx` | On hold |
 | `VIP-004` | Preserve `V1_ADMIN_SCOPE.enableVipLoyaltyCenter = false` until Admin CRM & VIP backend launch | Admin | `IMPLEMENTED` | Vishal | `/api/v1/admin/customers` & VIP APIs | v1.1 gate | Ongoing | Production hides `/customers` & `/loyalty` | `v1Scope.ts`, `stageBDemoIsolation.test.tsx` | None |
@@ -224,9 +226,46 @@
 
 ---
 
-## 3. Demo Removal Tracker Summary (Linked to Full 37-Row File-Level Registry)
+### 2H. Hosted Preview Corrections (`HOSTED-001` – `HOSTED-002`), Admin Customization Center (`CUSTOM-001` – `CUSTOM-003`) & Gemini AI Studio (`AI-001` – `AI-009`)
+
+#### Hosted Preview Corrections (`HOSTED-001` – `HOSTED-002`)
+
+| ID | Requirement | Scope | Status | Owner | Backend / Config Dependency | Target Stage | Evidence | Remaining Action |
+|---|---|---|---|---|---|---|---|---|
+| `HOSTED-001` | Resolve stale Admin `Back to Customer Login` link (`erzyfaio6` → current authorized Customer Preview via `VITE_CUSTOMER_APP_URL`; reject non-HTTP(S) URLs) | Admin | `IMPLEMENTED` | Vishal | Update `VITE_CUSTOMER_APP_URL` on `videya-admin` Preview scope (prefer stable alias once approved) | C | `adminAuthService.ts`, `stageCNavigationAndSync.test.tsx` | Update Preview env after Stage C Customer deploy |
+| `HOSTED-002` | Suppress `"SALE NOW LIVE"` and `View All Products (0)` during unavailable/empty catalog states | Customer | `IMPLEMENTED` | Vishal | Live `/api/v1/deals` and `/api/v1/products` | C | `DealsPedestalStrip.tsx`, `ProductListingBand.tsx`, `stageCConnectedFeatures.test.tsx` | Live API check in Stage G |
+
+#### Admin Customization Center (`CUSTOM-001` – `CUSTOM-003`) — *Deferred Future Milestone (After Stage E, Before Phase 9.7)*
+
+> **Owner Clarification:** The Admin Panel must include a separate navigation section named **`Customization`** covering Homepage Editor, Hero & Banners, Deals & Offers, Campaigns, Collections & Drops, Lookbook, Editorial Content, Gemini AI Studio, and Preview & Publishing History. **Reuse** the existing Phase 9.6.1 `HomepageEditorPage.tsx` (`/homepage-editor`) without duplicating editors or enabling unimplemented publishing actions.
+
+| ID | Requirement | Scope | Status | Owner | Dependency | Target Stage | Remaining Action |
+|---|---|---|---|---|---|---|---|
+| `CUSTOM-001` | Add dedicated **`Customization`** navigation section in Admin sidebar respecting RBAC & `V1_ADMIN_SCOPE` locks | Admin | `DEFERRED_TO_APPROVED_STAGE` | Vishal | CMS APIs & explicit owner start authorization | Customization Center (Post-Stage E) | Do not activate unimplemented publishing items |
+| `CUSTOM-002` | Reuse existing `HomepageEditorPage.tsx` (`/homepage-editor`) & CMS draft/publish workflow without duplicating editors | Admin | `DEFERRED_TO_APPROVED_STAGE` | Vishal & Dev | `CMS-001..032` backend APIs & versioning tables | Customization Center (Post-Stage E) | Wire after Dev/Sadar approve CMS contract |
+| `CUSTOM-003` | Unified customization workspace showing capability availability across Hero & Banners, Deals & Offers, Campaigns, Collections & Drops, Lookbook, Editorial Content, Gemini AI Studio, and Preview & Publishing History | Admin | `DEFERRED_TO_APPROVED_STAGE` | Vishal, Dev & Sadar | `/api/v1/admin/homepage*`, `/api/v1/admin/lookbook*`, `/api/v1/admin/discounts*` | Customization Center (Post-Stage E) | Track individual live readiness honestly |
+
+#### Google Gemini AI Studio (`AI-001` – `AI-009`) — *Deferred Future Milestone (Preferred Provider To Investigate)*
+
+> **Safety Rule:** AI must **never** autonomously modify the public storefront, product pricing, inventory, financial data, or authorization rules. All generated content stays strictly **draft** until an authorized human explicitly publishes via verified CMS APIs. Zero secret Gemini keys may ever be bundled in the browser.
+
+| ID | Requirement | Scope | Status | Owner | Dependency | Target Stage | Remaining Action |
+|---|---|---|---|---|---|---|---|
+| `AI-001` | Audit Google Gemini API compatibility, approved models, regional availability, and pricing/budget limits | Both | `DEFERRED_TO_APPROVED_STAGE` | Dev, Sadar & Vishal | Approved provider account & budget | Customization Center & AI Studio | Confirm ownership & budget with Vishal |
+| `AI-002` | AI content generation for campaign headlines, descriptions, hero copy, CTA text, product marketing copy, seasonal promotion concepts, brand ideas, and editorial refinement | Admin | `BLOCKED_BACKEND` | Dev & Vishal | Backend `/api/v1/admin/ai/generate-copy` | Customization Center & AI Studio | Keep deferred until API contract ships |
+| `AI-003` | AI-assisted banner/media concepts, approved image generation/editing, desktop/mobile variants via existing approved upload/storage pipeline (never misrepresenting actual garment photos) | Admin | `BLOCKED_PROVIDER` | Dev, Sadar & Vishal | Approved image-generation capability + Cloudinary pipeline | Customization Center & AI Studio | Enforce honest product photography rule |
+| `AI-004` | Prompt input, content-type selector, loading state, error/retry handling, editable generated draft, and manual refinement | Admin | `DEFERRED_TO_APPROVED_STAGE` | Vishal | `AI-002` / `AI-003` endpoints | Customization Center & AI Studio | Build UI once contract locked |
+| `AI-005` | Responsive desktop/tablet/mobile preview of AI-generated drafts before approval | Admin | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Draft preview route/token (`CMS-020`) | Customization Center & AI Studio | Share preview component with CMS |
+| `AI-006` | Mandatory human approval before publishing AI drafts solely through verified CMS publish operation (`CMS-021`) | Both | `DEFERRED_TO_APPROVED_STAGE` | Dev & Vishal | Transactional CMS publish + RBAC | Customization Center & AI Studio | Zero autonomous publishing |
+| `AI-007` | Backend-mediated Gemini requests, server-side secret storage, and Admin RBAC permissions (zero browser-bundled keys) | Both | `BLOCKED_BACKEND` | Dev & Sadar | Server env secrets + `requireAdminPermission` | Customization Center & AI Studio | Security invariant |
+| `AI-008` | Usage limits, quota management, cost monitoring, and graceful provider error/429/503 states | Both | `BLOCKED_BACKEND` | Dev & Sadar | Per-admin/org rate limits & billing alerts | Customization Center & AI Studio | Set budget caps before activation |
+| `AI-009` | Draft version history, immutable operation audit history, and privacy-safe prompts (no customer PII sent to AI) | Both | `BLOCKED_SCHEMA` | Dev & Sadar | Audit log table & PII redaction rules | Customization Center & AI Studio | Confirm retention policy |
+
+---
+
+## 3. Demo Removal Tracker Summary (Linked to Full 42-Row File-Level Registry)
 Full table with exact paths, routes, classifications, replacements, data sources, owners, backend dependencies, verification evidence, statuses, and remaining gaps lives in:
-**[`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md)** (`DR-001` through `DR-037`).
+**[`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md)** (`DR-001` through `DR-042`).
 
 Summary counts:
 - **Public Demo Entries / Customer-to-Admin Gateways Removed or Strictly Isolated:** `DR-001`, `DR-002`, `DR-003`, `DR-004`, `DR-007`, `DR-022` (`6` findings).
@@ -236,7 +275,7 @@ Summary counts:
 
 ---
 
-## 4. Final Completeness Cross-Reference Gate (Original `30` + Stage B `18` + Homepage CMS `5` = `53` Verified Entries)
+## 4. Final Completeness Cross-Reference Gate (Original `30` + Stage B `18` + CMS `5` + Stage C/Customization/AI `6` = `59` Verified Entries)
 
 | Required Backlog Item | Mapped ID(s) | Status | Target Stage | Owner |
 |---|---|---|---|---|
@@ -293,3 +332,9 @@ Summary counts:
 | 51. Homepage CMS Content Management | `CMS-013..018` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
 | 52. Homepage CMS Publishing Workflow | `CMS-019..027` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
 | 53. Homepage CMS Architecture (no-redeploy, locked order 1–4, RBAC) | `CMS-028..032` | `PARTIALLY_IMPLEMENTED` | Future CMS Milestone | Vishal, Dev & Sadar |
+| 54. Hosted Preview stale Admin→Customer URL & live-offer messaging fixes | `HOSTED-001`, `HOSTED-002` | `IMPLEMENTED` | C | Vishal |
+| 55. Connected Saved Addresses, Maps safety helper & `/default` route | `MAPS-001..003` | `BLOCKED_PROVIDER` / `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | C | Vishal, Dev & Sadar |
+| 56. Customer/Admin Review `officialResponse`, filters & ID sync contract | `REVIEWS-001..003` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | C | Vishal & Dev |
+| 57. Returns search/13-state filter, empty timeline & refund distinction | `RETURNS-001..002` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | C | Vishal & Dev |
+| 58. Separate Admin **`Customization`** Center reusing `/homepage-editor` | `CUSTOM-001..003` | `DEFERRED_TO_APPROVED_STAGE` | Post-Stage E | Vishal, Dev & Sadar |
+| 59. Google Gemini AI Studio (draft-only, backend-mediated, human approval) | `AI-001..009` | `DEFERRED_TO_APPROVED_STAGE` / `BLOCKED_BACKEND` | Post-Stage E | Vishal, Dev & Sadar |

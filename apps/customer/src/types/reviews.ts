@@ -46,6 +46,18 @@ export interface ReviewImageUploadConfig {
   acceptedExtensionsLabel: string;
 }
 
+export interface OfficialReviewResponse {
+  id: string;
+  reviewId: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  message: string;
+  createdAt: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+}
+
 export interface ProductReview {
   id: string;
   productId: string;
@@ -70,6 +82,7 @@ export interface ProductReview {
    */
   verifiedPurchase: boolean;
   moderationStatus?: ReviewModerationStatus;
+  officialResponse?: OfficialReviewResponse | null;
   helpfulCount?: number;
   helpfulVotesSupported?: boolean;
   createdAt: string;

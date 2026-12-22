@@ -238,7 +238,10 @@ export function ProductListingBand({
             to={viewAllUrl}
             className="inline-flex items-center gap-2.5 min-h-[48px] px-8 py-3.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.18em] active:scale-95 transition-all rounded-full shadow-sm"
           >
-            View All Products ({products.length}) <ArrowRight className="w-4 h-4" />
+            {loading || errorMessage
+              ? 'View All Products'
+              : `View All Products (${products.length})`}{' '}
+            <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </div>
