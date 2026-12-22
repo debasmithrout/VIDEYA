@@ -62,6 +62,9 @@ export function Footer() {
           <p className="eyebrow-label text-white font-semibold">CLIENT POLICIES</p>
           <ul className="space-y-2 text-xs text-[var(--color-ice-blue)]">
             <li>
+              <Link to="/account/support">Help &amp; Support</Link>
+            </li>
+            <li>
               <Link to="/policies#shipping" className="hover:text-white transition-colors">
                 Shipping information
               </Link>

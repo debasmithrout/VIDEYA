@@ -180,3 +180,59 @@ html[data-glass="true"][data-glass-tier="solid-fallback"][data-theme="dark"] :is
     transition: none !important;
   }
 }
+
+
+/* A lens only on interactive chrome. The backdrop never filters foreground text. */
+[data-glass-switch] {justify-content:flex-start!important}
+[data-glass-switch] > [aria-hidden] {transition:translate .35s cubic-bezier(.2,1.4,.38,1)}
+[data-glass-switch][aria-checked=true] > [aria-hidden] {translate:38px}
+html[data-glass=true] :is([data-glass-sort],[data-glass-filter] button,[role=tab],[data-glass-menu] a,.vd-spec summary) {
+  transition:box-shadow .23s,background-color .23s,scale .32s cubic-bezier(.2,1.35,.4,1);
+}
+html[data-glass=true] :is([role=tab][aria-selected=true],[data-glass-menu] a[aria-current=page],[data-glass-filter] button[aria-pressed=true]) {
+  box-shadow:inset 0 -3px #0a84ff,inset 0 1px #ffffff60;
+}
+html[data-glass=true] :is([data-glass-sort],.vd-glass-popover) {
+  border-color:color-mix(in srgb,currentColor 22%,transparent);
+  box-shadow:inset 0 1px #ffffff60,0 8px 24px #0001;
+}
+html[data-glass-tier=enhanced-css] [data-lens] {
+  background-image:radial-gradient(ellipse 90px 58px at var(--lg-mx,50%) var(--lg-my,45%),#ffffff59,#0a84ff26 55%,transparent 100%)!important;
+  box-shadow:inset 0 1px 1px #ffffff80,inset 0 -1px 1px #589af866,0 4px 14px #08244920;
+}
+html[data-glass=true] :is(.vd-glass-nav nav a,.vd-glass-nav button,.vd-glass-dock button,.vd-glass-control,[data-glass-switch],.vd-glass-modal button[aria-label^="Close"]) {
+  transition:scale .34s cubic-bezier(.19,1.55,.4,1),box-shadow .22s,background-color .18s;
+}
+@media(prefers-reduced-motion:no-preference){
+  html[data-glass-tier=enhanced-css] [data-lens=press]:not(.vd-glass-search,.vd-glass-popover) {scale:.955;transition-duration:90ms}
+  html[data-glass-tier=enhanced-css] :is(.vd-glass-toast,.vd-glass-popover,.vd-glass-modal,.vd-glass-drawer) {
+    animation:vd-material-in .27s cubic-bezier(.21,1.12,.37,1);
+  }
+  html[data-glass-tier=enhanced-css] .vd-spec[open] > div {animation:vd-material-in .21s ease-out}
+}
+@keyframes vd-material-in {from{opacity:.45;translate:0 8px;scale:.99}to{opacity:1;translate:0;scale:1}}
+html[data-glass-tier=solid-fallback] :is(.vd-glass-search,.vd-glass-control,.vd-glass-popover) {backdrop-filter:none;background-color:var(--color-ice-blue)}
+html[data-glass-tier=solid-fallback] .vd-glass-nav[data-cover=true] {background:#10141b!important}
+@media(prefers-reduced-motion:reduce){
+  [data-glass-switch] > [aria-hidden],html[data-glass=true] :is([role=tab],[data-glass-filter] button,[data-glass-menu] a,.vd-spec summary){transition:none!important}
+}
+
+
+@supports (backdrop-filter:url("#vd-reflection")) {
+  html[data-glass-tier=enhanced-css] :is(.vd-glass-control,.vd-glass-nav button,.vd-glass-dock button)[data-lens] {
+    backdrop-filter:url("#vd-reflection") blur(2px) saturate(125%);
+  }
+}
+html[data-glass=true] :is([data-glass-filter] button,[data-glass-menu] a,[data-glass-sort],.vd-spec summary):focus-visible {
+  outline:2px solid currentColor;
+  outline-offset:2px;
+}
+
+html[data-glass=true] [data-theme-option][aria-checked=true] {
+  box-shadow:inset 3px 0 #0a84ff,inset 0 1px #ffffff35;
+}
+html[data-glass=true] .vd-glass-nav [data-lens]:focus-visible,
+html[data-glass=true] .vd-glass-control:focus-visible {
+  outline:2px solid currentColor;
+  outline-offset:3px;
+}

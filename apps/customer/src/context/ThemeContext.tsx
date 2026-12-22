@@ -229,7 +229,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             cleanupPointerRef.current = null;
           }
           if (cap.tier === 'enhanced-css' && !cap.reducedMotion) {
-            cleanupPointerRef.current = mod.attachGlassPointerHighlight();
+            cleanupPointerRef.current = mod.attachGlassPointerHighlight(
+              () => {
+                cleanupPointerRef.current?.();
+                cleanupPointerRef.current = null;
+                setGlassCapability({ ...cap, tier: 'simplified-css', reason: 'Slow interaction frames. Using static glass.' });
+              },
+              () => {
+                cleanupPointerRef.current?.();
+                cleanupPointerRef.current = null;
+                setGlassCapability({ ...cap, tier: 'solid-fallback', contextLost: true, reason: 'Graphics context lost. Using solid surfaces.' });
+              },
+            );
           }
         };
 

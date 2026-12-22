@@ -305,6 +305,7 @@ export function CustomerOrderDetailPage() {
           </section>
 
           {/* 7-Stage Order Tracking Timeline + Delivery OTP Verification */}
+          <Link className="inline-block py-3 underline text-sm" to={'/account/support?order=' + encodeURIComponent(order.id)}>Get Help With This Order</Link>
           <OrderTrackingTimeline
             stages={buildTrackingTimeline(order.timeline)}
             orderStatus={order.orderStatus}

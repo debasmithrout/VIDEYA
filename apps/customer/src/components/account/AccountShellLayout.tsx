@@ -32,6 +32,7 @@ export interface AccountNavItem {
 
 export const ACCOUNT_NAV_ITEMS: AccountNavItem[] = [
   { label: 'Overview', to: '/account', icon: User, end: true },
+  { label: 'Help & Support', to: '/account/support', icon: Package },
   { label: 'My Orders', to: '/account/orders', icon: Package },
   { label: 'My Wishlist', to: '/account/wishlist', icon: Heart },
   { label: 'Saved Addresses', to: '/account/addresses', icon: MapPin },
@@ -376,7 +377,7 @@ export function AccountShellLayout({
               </button>
             </div>
 
-            <nav className="p-2.5 space-y-1 flex-1">
+            <nav data-glass-menu="" className="p-2.5 space-y-1 flex-1">
               {ACCOUNT_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (

@@ -470,7 +470,7 @@ export function CollectionPage({
             >
               SORT BY
             </label>
-            <select
+            <select data-glass-sort=""
               id="catalog-sort-select"
               value={filters.sort}
               onChange={(e) => handleChangeSort(e.target.value as CatalogSortOption)}

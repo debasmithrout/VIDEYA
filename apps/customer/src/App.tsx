@@ -1,3 +1,4 @@
+import { SupportCenter } from '@/pages/account/SupportCenter';
 import { BrandLoad, Confirmations } from '@/components/common/Feedback';
 import { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useRef } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -267,7 +268,8 @@ export function App() {
                   }
                 />
                 <Route
-                  path="/account/orders"
+                  path="/account/support" element={<RequireCustomerAuth><SupportCenter /></RequireCustomerAuth>} />
+                <Route path="/account/orders"
                   element={
                     <RequireCustomerAuth>
                       <CustomerOrdersPage />

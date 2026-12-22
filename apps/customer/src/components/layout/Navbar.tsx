@@ -211,7 +211,7 @@ export function Navbar() {
                 setDesktopSearchFocused(false);
                 setSearchActiveIndex(-1);
               }}
-              className="absolute right-0 top-full mt-2 w-[380px] z-50"
+              className="vd-glass-popover absolute right-0 top-full mt-2 w-[380px] z-50"
             />
           </div>
 

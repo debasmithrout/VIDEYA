@@ -123,7 +123,7 @@ export function CustomerOrdersPage() {
             />
           </div>
 
-          <select
+          <select data-glass-sort=""
             aria-label="Sort orders"
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value as OrderSortOrder)}
@@ -320,6 +320,7 @@ export function CustomerOrdersPage() {
                       View Details <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
 
+                    <Link className="inline-block py-3 underline text-sm" to={'/account/support?order=' + encodeURIComponent(order.id)}>Get Help With This Order</Link>
                     {order.items.length === 1 && firstItem && (
                       <OrderItemReviewAction
                         orderStatus={order.orderStatus}

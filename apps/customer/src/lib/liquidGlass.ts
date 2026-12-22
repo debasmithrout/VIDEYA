@@ -139,90 +139,94 @@ export function subscribeReducedMotionChange(onChange: () => void): () => void {
  * scroll/resize/target change) and coalesces writes into a single-shot rAF
  * triggered ONLY while the pointer moves — never runs a permanent loop.
  */
-export function attachGlassPointerHighlight(): () => void {
-  if (typeof document === 'undefined' || typeof window === 'undefined') {
-    return () => undefined;
-  }
+export const glassTargets = [
+  '.vd-glass-control', '.vd-glass-search', '.vd-glass-dock a', '.vd-glass-dock button',
+  '.vd-glass-nav button', '.vd-glass-nav nav a', '.vd-glass-drawer nav a',
+  '.vd-glass-modal button[aria-label^="Close"]', '.vd-spec summary',
+  '[data-glass-switch]', '[data-glass-menu] a', '[data-glass-menu] button',
+  '[data-glass-filter] button', '[role="tab"]', '[data-glass-sort]', '.vd-glass-popover',
+].join(',');
 
-  let activeEl: HTMLElement | null = null;
-  let activeRect: DOMRect | null = null;
-  let paused = document.visibilityState === 'hidden';
-  let pendingRaf = 0;
-  let lastClientX = 0;
-  let lastClientY = 0;
-
-  const clearActive = () => {
-    if (activeEl) {
-      activeEl.style.removeProperty('--lg-mx');
-      activeEl.style.removeProperty('--lg-my');
-      activeEl = null;
-      activeRect = null;
+export function attachGlassPointerHighlight(onSlow?: () => void, onLoss?: () => void): () => void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return () => {};
+  // A single static displacement field is sampled only by the active control.
+  const ns = 'http://www.w3.org/2000/svg';
+  const defs = document.createElementNS(ns, 'svg');
+  defs.setAttribute('width', '0');
+  defs.setAttribute('height', '0');
+  defs.setAttribute('aria-hidden', 'true');
+  defs.style.position = 'absolute';
+  defs.innerHTML = '<defs><filter id="vd-reflection"><feTurbulence baseFrequency=".022" numOctaves="1" result="waves"/><feDisplacementMap in="SourceGraphic" in2="waves" scale="4" xChannelSelector="R" yChannelSelector="G"/></filter></defs>';
+  document.body.append(defs);
+  let active: HTMLElement | null = null;
+  let bounds: DOMRect | undefined;
+  let frame = 0;
+  let late = 0;
+  let start = 0;
+  let x = 0;
+  let y = 0;
+  let held: number | null = null;
+  const invalidateRect = () => { bounds = undefined; };
+  const clear = () => {
+    if (frame) window.cancelAnimationFrame(frame);
+    frame = 0;
+    if (active) {
+      delete active.dataset.lens;
+      for (const name of ['--lg-mx', '--lg-my']) active.style.removeProperty(name);
+    }
+    active = null;
+    held = null;
+    invalidateRect();
+  };
+  const flush = (now: number) => {
+    frame = 0;
+    if (!active?.isConnected || document.hidden) return clear();
+    // Sample only scheduled interaction frames. Idle time never counts.
+    late = now - start > 54 ? late + 1 : 0;
+    if (late >= 4 && onSlow) { clear(); onSlow(); return; }
+    bounds ??= active.getBoundingClientRect();
+    const percent = (v: number, length: number) =>
+      Math.min(100, Math.max(0, 100 * v / Math.max(1, length))).toFixed(1) + '%';
+    active.style.setProperty('--lg-mx', percent(x - bounds.left, bounds.width));
+    active.style.setProperty('--lg-my', percent(y - bounds.top, bounds.height));
+  };
+  const track = (event: PointerEvent) => {
+    if (!event.isPrimary || document.hidden || (held !== null && held !== event.pointerId)) return;
+    const down = event.type === 'pointerdown';
+    if (!down && event.pointerType !== 'mouse' && held === null) return;
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>(glassTargets) : null;
+    if (!target || target.matches(':disabled') || target.closest('[aria-disabled=true]')) return clear();
+    if (active !== target) {
+      if (held !== null) return clear();
+      clear();
+      active = target;
+    }
+    if (down) held = event.pointerId;
+    active.dataset.lens = held === null ? 'hover' : 'press';
+    x = event.clientX;
+    y = event.clientY;
+    if (!frame) {
+      start = performance.now();
+      frame = window.requestAnimationFrame(flush);
     }
   };
-
-  const invalidateRect = () => {
-    activeRect = null;
+  const release = (e: PointerEvent) => { if (e.isPrimary && (held === null || held === e.pointerId)) clear(); };
+  const leave = (e: PointerEvent) => {
+    if (active && (!(e.relatedTarget instanceof Node) || !active.contains(e.relatedTarget))) release(e);
   };
-
-  const flush = () => {
-    pendingRaf = 0;
-    if (paused || !activeEl) return;
-    if (!activeRect) {
-      activeRect = activeEl.getBoundingClientRect();
-    }
-    if (activeRect.width <= 0 || activeRect.height <= 0) return;
-    const xPct = Math.max(0, Math.min(100, ((lastClientX - activeRect.left) / activeRect.width) * 100));
-    const yPct = Math.max(0, Math.min(100, ((lastClientY - activeRect.top) / activeRect.height) * 100));
-    activeEl.style.setProperty('--lg-mx', `${xPct.toFixed(1)}%`);
-    activeEl.style.setProperty('--lg-my', `${yPct.toFixed(1)}%`);
-  };
-
-  const onMove = (event: PointerEvent) => {
-    if (paused || event.pointerType === 'touch') return;
-    const target = (event.target as HTMLElement | null)?.closest?.(
-      '.vd-glass-nav, .vd-glass-drawer, .vd-glass-modal, .vd-glass-control'
-    ) as HTMLElement | null;
-    if (!target) {
-      clearActive();
-      return;
-    }
-    if (activeEl !== target) {
-      clearActive();
-      activeEl = target;
-      activeRect = null;
-    }
-    lastClientX = event.clientX;
-    lastClientY = event.clientY;
-    if (!pendingRaf) {
-      pendingRaf = window.requestAnimationFrame(flush);
-    }
-  };
-
-  const onVisibility = () => {
-    paused = document.visibilityState === 'hidden';
-    if (paused) {
-      if (pendingRaf) {
-        window.cancelAnimationFrame(pendingRaf);
-        pendingRaf = 0;
-      }
-      clearActive();
-    }
-  };
-
-  window.addEventListener('pointermove', onMove, { passive: true });
-  window.addEventListener('scroll', invalidateRect, { passive: true });
-  window.addEventListener('resize', invalidateRect, { passive: true });
-  document.addEventListener('visibilitychange', onVisibility);
-
-  return () => {
-    if (pendingRaf) {
-      window.cancelAnimationFrame(pendingRaf);
-      pendingRaf = 0;
-    }
-    window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('scroll', invalidateRect);
-    window.removeEventListener('resize', invalidateRect);
-    document.removeEventListener('visibilitychange', onVisibility);
-    clearActive();
-  };
+  const lose = () => { clear(); onLoss?.(); };
+  const abort = new AbortController();
+  const options = { signal: abort.signal, passive: true, capture: true };
+  window.addEventListener('pointerdown', track, options);
+  window.addEventListener('pointermove', track, options);
+  window.addEventListener('pointerup', release, options);
+  window.addEventListener('pointercancel', release, options);
+  window.addEventListener('pointerout', leave, options);
+  window.addEventListener('scroll', clear, options);
+  window.addEventListener('resize', clear, options);
+  window.addEventListener('blur', clear, options);
+  window.addEventListener('popstate', clear, options);
+  document.addEventListener('visibilitychange', clear, options);
+  document.addEventListener('webglcontextlost', lose, options);
+  return () => { abort.abort(); defs.remove(); clear(); };
 }

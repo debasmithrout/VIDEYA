@@ -445,9 +445,9 @@ export function CustomerSettingsPage() {
                 role="switch"
                 aria-checked={liquidGlass}
                 aria-label="Toggle Liquid Glass Experience"
-                data-testid="liquid-glass-toggle"
+                data-glass-switch="" data-testid="liquid-glass-toggle"
                 onClick={() => setLiquidGlass(!liquidGlass)}
-                className={`relative shrink-0 inline-flex items-center h-9 w-[76px] rounded-full border p-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] focus-visible:ring-offset-2 ${
+                className={`relative shrink-0 inline-flex items-center h-11 w-[76px] rounded-full border p-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] focus-visible:ring-offset-2 ${
                   liquidGlass
                     ? 'bg-[#0A84FF] border-[#0A84FF] justify-end'
                     : 'bg-[var(--color-ice-blue)] border-[var(--border-strong)] justify-start'

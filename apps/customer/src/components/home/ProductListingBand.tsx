@@ -104,7 +104,7 @@ export function ProductListingBand({
               >
                 SORT BY
               </label>
-              <select
+              <select data-glass-sort=""
                 id="home-grid-sort"
                 value={sort}
                 onChange={(e) => onChangeSort(e.target.value as CatalogSortOption)}
