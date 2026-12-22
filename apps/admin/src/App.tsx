@@ -22,6 +22,8 @@ const LazyPreOrdersPage = lazy(() =>
 const LazyDiscountsPage = lazy(() =>
   import('@/pages/DiscountsPage').then((m) => ({ default: m.DiscountsPage }))
 );
+const SupportDesk = lazy(() => import('@/pages/SupportDesk').then(m => ({ default: m.SupportDesk })));
+const Customization = lazy(() => import('@/pages/CustomizationPage').then(m => ({ default: m.CustomizationPage })));
 const LazyHomepageEditorPage = lazy(() =>
   import('@/pages/HomepageEditorPage').then((m) => ({ default: m.HomepageEditorPage }))
 );
@@ -145,7 +147,9 @@ export function App() {
                       }
                     />
                     <Route
-                      path="/homepage-editor"
+                      path="/support" element={<Suspense fallback={<ModuleLoadingSkeleton rows={2} />}><SupportDesk /></Suspense>} />
+                    <Route path="/customization" element={<Suspense fallback={<ModuleLoadingSkeleton rows={5} />}><Customization /></Suspense>} />
+                    <Route path="/homepage-editor"
                       element={
                         <Suspense fallback={<ModuleLoadingSkeleton rows={5} />}>
                           <LazyHomepageEditorPage />

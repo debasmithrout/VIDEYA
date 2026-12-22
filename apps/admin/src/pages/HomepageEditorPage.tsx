@@ -1,3 +1,4 @@
+import { useDraftWarning } from './CustomizationPage';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Eye, LayoutTemplate, Lock, RotateCcw, Save } from 'lucide-react';
@@ -172,6 +173,7 @@ function HomepageEditorContent({
     [draft, homepageSchema]
   );
 
+  useDraftWarning(isDirty);
   const activeCampaign = useMemo(
     () =>
       (draft.campaigns ?? []).find((c) => c.id === selectedCampaignId) ??

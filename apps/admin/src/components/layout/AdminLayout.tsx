@@ -89,6 +89,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Returns & Exchanges', to: '/returns', icon: RefreshCcw, permission: 'returns:read', group: 'CUSTOMERS' },
   // OPERATIONS
   { label: 'Shipping', to: '/shipping', icon: Truck, permission: 'shipping:read', group: 'OPERATIONS' },
+  { label: 'Customization', to: '/customization', icon: LayoutTemplate, permission: 'homepage:read', group: 'OPERATIONS' },
   { label: 'Homepage Editor', to: '/homepage-editor', icon: LayoutTemplate, permission: 'homepage:read', group: 'OPERATIONS' },
   // ADMINISTRATION
   { label: 'Staff & Roles', to: '/staff', icon: ShieldCheck, permission: 'staff:read', group: 'ADMINISTRATION' },
