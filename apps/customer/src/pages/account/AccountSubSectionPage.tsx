@@ -6,12 +6,17 @@ import {
   Award,
   KeyRound,
   LogOut,
+  Monitor,
+  Moon,
   RefreshCcw,
   ShieldCheck,
+  Sparkles,
   Star,
+  Sun,
 } from 'lucide-react';
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import { useTheme, type ThemePreference } from '@/context/ThemeContext';
 import { fetchCustomerReviews } from '@/services/customerOrdersService';
 import {
   fetchCustomerAccountOverview,
@@ -280,6 +285,14 @@ export function CustomerVipPlaceholderPage() {
 export function CustomerSettingsPage() {
   const navigate = useNavigate();
   const { user, isSigningOut, signOutError, signOut } = useCustomerAuth();
+  const {
+    themePreference,
+    resolvedTheme,
+    liquidGlass,
+    glassCapability,
+    setThemePreference,
+    setLiquidGlass,
+  } = useTheme();
 
   const handleLogout = async () => {
     const ok = await signOut();
@@ -288,14 +301,40 @@ export function CustomerSettingsPage() {
     }
   };
 
+  const themeOptions: Array<{
+    value: ThemePreference;
+    label: string;
+    detail: string;
+    icon: typeof Sun;
+  }> = [
+    {
+      value: 'light',
+      label: 'Light',
+      detail: 'Crisp white default',
+      icon: Sun,
+    },
+    {
+      value: 'dark',
+      label: 'Dark',
+      detail: 'Deep graphite surfaces',
+      icon: Moon,
+    },
+    {
+      value: 'system',
+      label: 'System',
+      detail: `Follows device (${resolvedTheme})`,
+      icon: Monitor,
+    },
+  ];
+
   return (
     <AccountShellLayout
       eyebrow="ACCOUNT PREFERENCES & SECURITY"
       title="Account Settings"
-      description="Manage account identity, password recovery, and session sign-out controls."
+      description="Manage account identity, appearance preferences, password recovery, and session sign-out controls."
     >
       <div className="space-y-4">
-        <section className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 space-y-4 text-xs">
+        <section className="bg-white border border-[var(--border-subtle)] rounded-arch p-6 space-y-6 text-xs">
           <div className="border-b border-[var(--border-subtle)] pb-4 space-y-1">
             <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
               General · Signed In Account
@@ -306,13 +345,123 @@ export function CustomerSettingsPage() {
             <p className="text-[var(--ink-secondary)] break-all">{user?.email}</p>
           </div>
 
-          <div className="space-y-1.5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              Appearance (Planned · Stage D)
-            </p>
-            <p className="text-[var(--ink-secondary)] leading-relaxed">
-              Theme controls (Light default, Dark, System) and optional Liquid Glass preferences are scheduled for Stage D and intentionally inactive in Stage B.
-            </p>
+          <div className="space-y-5" aria-labelledby="customer-appearance-heading">
+            <div className="space-y-1">
+              <h2
+                id="customer-appearance-heading"
+                className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]"
+              >
+                General · Appearance
+              </h2>
+              <p className="text-[var(--ink-secondary)] leading-relaxed">
+                Stored privately on this device as a display preference. Changes apply immediately and persist across reloads and sign-out.
+              </p>
+            </div>
+
+            {/* Theme Selector: Light (Default) / Dark / System */}
+            <fieldset className="space-y-2.5">
+              <legend className="font-editorial text-sm font-bold text-[var(--color-deep-blue)]">
+                Theme
+              </legend>
+              <div
+                role="radiogroup"
+                aria-label="Customer storefront theme"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+              >
+                {themeOptions.map((option) => {
+                  const Icon = option.icon;
+                  const selected = themePreference === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      data-theme-option={option.value}
+                      onClick={() => setThemePreference(option.value)}
+                      className={`vd-glass-control min-h-[56px] px-4 py-3 rounded-arch border text-left transition-all cursor-pointer flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] focus-visible:ring-offset-2 ${
+                        selected
+                          ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[var(--color-deep-blue)] ring-1 ring-[#0A84FF]'
+                          : 'border-[var(--border-subtle)] bg-[var(--color-ice-blue)]/45 text-[var(--ink-secondary)] hover:border-[#0A84FF]/60'
+                      }`}
+                    >
+                      <span
+                        className={`w-9 h-9 rounded-arch flex items-center justify-center shrink-0 ${
+                          selected
+                            ? 'bg-[#0A84FF] text-white'
+                            : 'bg-white/90 text-[var(--color-deep-blue)] border border-[var(--border-subtle)]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-editorial text-sm font-semibold leading-tight">
+                          {option.label}
+                          {option.value === 'light' ? ' (Default)' : ''}
+                        </span>
+                        <span className="block text-[11px] text-[var(--ink-muted)] mt-0.5 truncate">
+                          {option.detail}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                <strong>System</strong> follows your device color scheme automatically. First-time visits always default to <strong>Light</strong>.
+              </p>
+            </fieldset>
+
+            {/* Independent Liquid Glass Experience Switch (Default OFF) */}
+            <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#0A84FF] shrink-0" aria-hidden="true" />
+                  <h3 className="font-editorial text-sm font-bold text-[var(--color-deep-blue)]">
+                    Liquid Glass Experience
+                  </h3>
+                  <span className="px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] rounded-sharp border border-[var(--border-subtle)] text-[var(--ink-muted)]">
+                    {liquidGlass ? 'ON' : 'OFF (Default)'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+                  Optional translucent chrome for navigation bars, search, drawers, Quick View frames, and confirmation toasts. Product imagery, checkout inputs, totals, invoices, and the White 3D Runway stay crisp and unblurred. May use simplified effects when advanced rendering is unsupported or Reduced Motion is enabled.
+                </p>
+                {liquidGlass && (
+                  <p
+                    role="status"
+                    data-testid="liquid-glass-status"
+                    className="font-mono text-[10px] text-[#0A84FF] pt-0.5"
+                  >
+                    Active mode: {glassCapability.tier} — {glassCapability.reason}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={liquidGlass}
+                aria-label="Toggle Liquid Glass Experience"
+                data-testid="liquid-glass-toggle"
+                onClick={() => setLiquidGlass(!liquidGlass)}
+                className={`relative shrink-0 inline-flex items-center h-9 w-[76px] rounded-full border p-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] focus-visible:ring-offset-2 ${
+                  liquidGlass
+                    ? 'bg-[#0A84FF] border-[#0A84FF] justify-end'
+                    : 'bg-[var(--color-ice-blue)] border-[var(--border-strong)] justify-start'
+                }`}
+              >
+                <span className="sr-only">
+                  {liquidGlass ? 'Disable Liquid Glass Experience' : 'Enable Liquid Glass Experience'}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="w-7 h-7 rounded-full bg-white shadow-sm flex items-center justify-center text-[9px] font-mono font-bold text-[#101114]"
+                >
+                  {liquidGlass ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            </div>
           </div>
         </section>
 

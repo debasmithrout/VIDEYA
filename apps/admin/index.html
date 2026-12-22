@@ -3,7 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#101820" />
+    <meta name="theme-color" content="#F5F7FA" />
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var resolved = 'light';
+        try {
+          var raw = window.localStorage.getItem('videya_admin_theme');
+          if (raw === 'dark' || raw === 'light') {
+            resolved = raw;
+          } else if (raw === 'system') {
+            resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+        } catch (e) {
+          resolved = 'light';
+        }
+        root.dataset.theme = resolved;
+        root.classList.toggle('dark', resolved === 'dark');
+        root.style.colorScheme = resolved;
+      })();
+    </script>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <title>VIDEYA // Admin Command Center</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

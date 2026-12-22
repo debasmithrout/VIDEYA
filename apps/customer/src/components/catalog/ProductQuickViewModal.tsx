@@ -92,7 +92,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
         onClick={onClose}
       />
 
-      <div className="vd-quick-panel relative z-10 w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto bg-white text-[var(--color-deep-blue)] rounded-t-2xl sm:rounded-2xl border border-[var(--border-strong)] deck-elevation animate-sheet-up">
+      <div className="vd-quick-panel vd-glass-modal relative z-10 w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto bg-white text-[var(--color-deep-blue)] rounded-t-2xl sm:rounded-2xl border border-[var(--border-strong)] deck-elevation animate-sheet-up">
         <div className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-fuchsia)] block">

@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   MessageSquareQuote,
+  Moon,
   Package,
   Percent,
   RefreshCcw,
@@ -23,6 +24,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Sun,
   Truck,
   UserCheck,
   Users,
@@ -31,10 +33,29 @@ import {
 import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { ROLE_LABELS, useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
+import { useAdminTheme } from '@/context/AdminThemeContext';
 import type { AdminPermission, AdminRole } from '@/types/admin';
 import { formatInr } from '@/utils/format';
 
 export type AdminNavGroupId = 'OVERVIEW' | 'COMMERCE' | 'CUSTOMERS' | 'OPERATIONS' | 'ADMINISTRATION';
+
+function HeaderThemeToggle() {
+  const { resolvedTheme, toggleResolvedTheme } = useAdminTheme();
+  const isDark = resolvedTheme === 'dark';
+  return (
+    <button
+      type="button"
+      onClick={toggleResolvedTheme}
+      data-testid="admin-header-theme-toggle"
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-pressed={isDark}
+      title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
+      className="min-w-[44px] min-h-[44px] lg:min-w-[38px] lg:min-h-[38px] flex items-center justify-center bg-white border border-[#E2E8F0] hover:border-[#0A84FF] text-[#111827] hover:text-[#0A84FF] rounded-[10px] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
+    >
+      {isDark ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
+    </button>
+  );
+}
 
 export interface AdminNavItem {
   label: string;
@@ -627,6 +648,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                   </select>
                 </label>
               )}
+
+              {/* Compact Admin Header Theme Toggle (Light / Dark quick switch; System in Settings) */}
+              <HeaderThemeToggle />
 
               {/* Notifications Dropdown (Derived Strictly From Real Loaded Records) */}
               <div ref={notifWrapRef} className="relative">

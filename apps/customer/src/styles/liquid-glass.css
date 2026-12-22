@@ -1,0 +1,182 @@
+/*
+ * VIDEYA Stage D — Optional Liquid Glass Chrome Treatment
+ *
+ * Activates STRICTLY when `html[data-glass="true"]` (user opt-in; default OFF).
+ * Selective approved chrome ONLY:
+ *   .vd-glass-nav, .vd-glass-search, .vd-glass-drawer,
+ *   .vd-glass-modal, .vd-glass-dock, .vd-glass-control, .vd-glass-toast
+ *
+ * Explicitly EXCLUDED (solid, unblurred readability):
+ *   Product imagery, product description text, checkout inputs, financial totals,
+ *   invoices, dense tables, and the White 3D Lookbook Runway (#lookbook-studio).
+ */
+
+/* Light + Liquid Glass */
+html[data-glass="true"][data-theme="light"] .vd-glass-nav:not([data-cover="true"]) {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  border-bottom-color: rgba(255, 255, 255, 0.55) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 28px -18px rgba(16, 24, 32, 0.28);
+}
+html[data-glass="true"][data-theme="light"] .vd-glass-nav[data-cover="true"] {
+  background: linear-gradient(rgba(8, 12, 20, 0.52), rgba(8, 12, 20, 0.14)) !important;
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+}
+html[data-glass="true"][data-theme="light"] .vd-glass-search {
+  background: rgba(255, 255, 255, 0.62) !important;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border-color: rgba(16, 17, 20, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html[data-glass="true"][data-theme="light"] .vd-glass-drawer {
+  background: rgba(244, 246, 250, 0.82) !important;
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.88),
+    -18px 0 42px -20px rgba(16, 24, 32, 0.35);
+}
+html[data-glass="true"][data-theme="light"] .vd-glass-modal {
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 24px 60px -24px rgba(16, 24, 32, 0.42);
+}
+html[data-glass="true"][data-theme="light"] .vd-glass-dock {
+  background: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  border-top-color: rgba(255, 255, 255, 0.75) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 -12px 32px -18px rgba(16, 24, 32, 0.28);
+}
+html[data-glass="true"][data-theme="light"] .vd-glass-control {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(12px) saturate(155%);
+  -webkit-backdrop-filter: blur(12px) saturate(155%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 4px 12px -8px rgba(16, 24, 32, 0.22);
+}
+html[data-glass="true"][data-theme="light"] .vd-glass-toast {
+  background: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 14px 32px -16px rgba(16, 24, 32, 0.34);
+}
+
+/* Dark + Liquid Glass */
+html[data-glass="true"][data-theme="dark"] .vd-glass-nav:not([data-cover="true"]) {
+  background: rgba(17, 22, 31, 0.68) !important;
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  border-bottom-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 30px -18px rgba(0, 0, 0, 0.65);
+}
+html[data-glass="true"][data-theme="dark"] .vd-glass-nav[data-cover="true"] {
+  background: linear-gradient(rgba(8, 12, 20, 0.54), rgba(8, 12, 20, 0.16)) !important;
+  backdrop-filter: blur(10px) saturate(145%);
+  -webkit-backdrop-filter: blur(10px) saturate(145%);
+}
+html[data-glass="true"][data-theme="dark"] .vd-glass-search {
+  background: rgba(28, 35, 48, 0.6) !important;
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+html[data-glass="true"][data-theme="dark"] .vd-glass-drawer {
+  background: rgba(18, 23, 33, 0.78) !important;
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border-left-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.12),
+    -20px 0 46px -20px rgba(0, 0, 0, 0.7);
+}
+html[data-glass="true"][data-theme="dark"] .vd-glass-modal {
+  background: rgba(22, 27, 38, 0.84) !important;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 24px 62px -20px rgba(0, 0, 0, 0.72);
+}
+html[data-glass="true"][data-theme="dark"] .vd-glass-dock {
+  background: rgba(17, 22, 31, 0.76) !important;
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  border-top-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 -14px 32px -18px rgba(0, 0, 0, 0.7);
+}
+html[data-glass="true"][data-theme="dark"] .vd-glass-control {
+  background: rgba(28, 35, 48, 0.62);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 6px 16px -10px rgba(0, 0, 0, 0.55);
+}
+html[data-glass="true"][data-theme="dark"] .vd-glass-toast {
+  background: rgba(24, 30, 42, 0.86) !important;
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 14px 32px -14px rgba(0, 0, 0, 0.65);
+}
+
+/* Pointer-linked subtle specular caustic (active ONLY in enhanced-css tier + non-reduced-motion) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-glass="true"][data-glass-tier="enhanced-css"] .vd-glass-control {
+    background-image: radial-gradient(
+      140px circle at var(--lg-mx, 50%) var(--lg-my, 0%),
+      rgba(10, 132, 255, 0.14),
+      transparent 72%
+    );
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+  }
+  html[data-glass="true"][data-glass-tier="enhanced-css"] .vd-glass-control:active {
+    transform: scale(0.98);
+  }
+}
+
+/* Explicit unsupported backdrop-filter or context-lost fallback */
+html[data-glass="true"][data-glass-tier="solid-fallback"] :is(.vd-glass-nav, .vd-glass-search, .vd-glass-drawer, .vd-glass-modal, .vd-glass-dock, .vd-glass-control, .vd-glass-toast) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-glass="true"][data-glass-tier="solid-fallback"][data-theme="light"] :is(.vd-glass-nav:not([data-cover="true"]), .vd-glass-drawer, .vd-glass-modal, .vd-glass-dock, .vd-glass-toast) {
+  background: rgba(255, 255, 255, 0.96) !important;
+}
+html[data-glass="true"][data-glass-tier="solid-fallback"][data-theme="dark"] :is(.vd-glass-nav:not([data-cover="true"]), .vd-glass-drawer, .vd-glass-modal, .vd-glass-dock, .vd-glass-toast) {
+  background: rgba(21, 25, 34, 0.96) !important;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  html[data-glass="true"][data-theme="light"] :is(.vd-glass-nav:not([data-cover="true"]), .vd-glass-drawer, .vd-glass-modal, .vd-glass-dock, .vd-glass-toast) {
+    background: rgba(255, 255, 255, 0.96) !important;
+  }
+  html[data-glass="true"][data-theme="dark"] :is(.vd-glass-nav:not([data-cover="true"]), .vd-glass-drawer, .vd-glass-modal, .vd-glass-dock, .vd-glass-toast) {
+    background: rgba(21, 25, 34, 0.96) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-glass="true"] :is(.vd-glass-control, .vd-glass-nav, .vd-glass-drawer, .vd-glass-modal) {
+    background-image: none !important;
+    transition: none !important;
+  }
+}

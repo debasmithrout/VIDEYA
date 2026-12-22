@@ -12,6 +12,7 @@ import { SecuritySettingsSection } from '@/components/settings/SecuritySettingsS
 import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { ROLE_LABELS, useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
+import { useAdminTheme } from '@/context/AdminThemeContext';
 
 interface SettingsWorkspaceProps {
   readOnlyV1Mode: boolean;
@@ -20,6 +21,7 @@ interface SettingsWorkspaceProps {
 function SettingsWorkspace({ readOnlyV1Mode }: SettingsWorkspaceProps) {
   const { settings, saveSettings } = useAdminStore();
   const { session, hasPermission } = useAdminAuth();
+  const { themePreference, resolvedTheme } = useAdminTheme();
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('general');
   const canWriteSettings = hasPermission('settings:write') && !readOnlyV1Mode;
 
@@ -82,7 +84,7 @@ function SettingsWorkspace({ readOnlyV1Mode }: SettingsWorkspaceProps) {
           <p className="text-xs font-medium text-[#64748B]">Auth &amp; Session Guard</p>
           <p className="mt-1.5 text-base font-bold text-[#111827]">HttpOnly Cookie Isolated</p>
           <p className="mt-0.5 text-[11px] text-[#64748B]">
-            Appearance: Light (Default v1.0)
+            Appearance: {resolvedTheme} ({themePreference})
           </p>
         </div>
       </div>

@@ -33,6 +33,7 @@ export function InvoicePreviewModal({ invoice, onClose }: InvoicePreviewModalPro
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        data-invoice-paper="true"
         className="w-full max-w-3xl bg-white border border-[var(--border-strong)] rounded-arch overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
       >
         {/* Top Modal Bar */}

@@ -4,6 +4,8 @@ import { App } from '@/App';
 import '@/index.css';
 import '@/styles/motion.css';
 import '@/styles/after-dark.css';
+import '@/styles/theme.css';
+import '@/styles/liquid-glass.css';
 
 const device = navigator as Navigator & { connection?: {saveData?: boolean; effectiveType?: string} };
 if (device.connection?.saveData || device.connection?.effectiveType?.includes('2g')) {

@@ -3,12 +3,15 @@
 **Maintained by:** Vishal (Frontend UI/UX & Integration)
 **Repository:** `https://github.com/debasmithrout/VIDEYA.git`
 **Branch:** `feature/fe-stylish-3d-winterwear`
-**Last Updated:** **Stage C — Connected Customer Features, Hosted Preview Corrections & Customization/AI Roadmap**
-**Previous Verified Commit:** `435bcdc519be011106f733a17ae097c18e13c16a` (Stage B Owner-Approved Finalization)
+**Last Updated:** **Stage D — Premium Appearance System, Liquid Glass Experience, Admin Login Redesign & Master Backlog Reconciliation**
+**Previous Verified Commit:** `b116e12ec31cf238db1a6c187ae399f484b96e32` (Stage C — Connected Customer Features)
 **Detailed File-Level Demo Tracker:** [`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md) (`DR-001`–`DR-042`)
 **Stage C Contract Matrix:** [`apps/customer/docs/STAGE_C_CONNECTED_FEATURES_CONTRACT_MATRIX.md`](../../customer/docs/STAGE_C_CONNECTED_FEATURES_CONTRACT_MATRIX.md)
+**Stage D Compatibility Matrix:** [`apps/customer/docs/STAGE_D_LIQUID_GLASS_COMPATIBILITY_MATRIX.md`](../../customer/docs/STAGE_D_LIQUID_GLASS_COMPATIBILITY_MATRIX.md)
+**Stage D Role-Specific Admin UI Audit:** [`apps/admin/docs/VIDEYA_ROLE_SPECIFIC_ADMIN_UI_AUDIT.md`](./VIDEYA_ROLE_SPECIFIC_ADMIN_UI_AUDIT.md)
+**Stage C Report:** [`apps/customer/STAGE_C_CONNECTED_CUSTOMER_FEATURES_REPORT.md`](../../customer/STAGE_C_CONNECTED_CUSTOMER_FEATURES_REPORT.md)
 
-> **Roadmap & Authorization Notice:** **Phase 9.6.1 — Merchandising & Campaign Control Center** (Stage A) is completed, and **Stage B — Customer Experience Refinement & Production Demo Cleanup** is the active milestone (NOT Phase 9.7). **No `testing` branch merge, `main` merge, Vercel/Render deployment, or production DB change is authorized by this backlog.**
+> **Roadmap & Authorization Notice:** **Stage A (Phase 9.6.1 — Merchandising & Campaign Control Center)**, **Stage B (`410c5da` / `435bcdc`)**, and **Stage C (`b116e12`)** frontend deliverables are complete (`Stage C` live backend verification remains pending). **Stage D — Appearance System, Customer Optional Liquid Glass, Admin Login Redesign, Role-Specific Audit & Backlog Reconciliation** is the active milestone. Publishing updates to the two **Vercel Preview** projects (`videya-customer`, `videya-admin` — NO `--prod`, `VITE_ENABLE_PREVIEW_DEMO` absent) is explicitly authorized after Stage D checks pass. **No `testing` branch merge, `main` merge, production deployment, live backend/DB change, Stage E, Stage F, Stage G, live CMS publishing, or live AI support is authorized by this backlog.**
 
 ---
 
@@ -23,8 +26,8 @@
 |---|---|---|---|
 | **A** | **Phase 9.6.1** | Admin Merchandising & Campaign Control Center (`Collections & Drops`, `Pre-Orders`, `Discounts`, `Homepage Editor`, Backlog Correction) | **Completed** (`7c746ec5`) — Frontend-only (`apps/admin/**`) |
 | **B** | **Customer Experience Refinement** | Both-app demo cleanup, full catalog/merchandising fixture isolation, Vercel Preview demo-flag removal, Member Access drawer, Customer-only Auth UI, real Account dashboard, collapsible sidebar + mobile drawer, red Logout | **Owner Approved & Delivered** (`410c5da` + `435bcdc`) |
-| **C** | **Connected Customer Features** *(Current)* | Hosted Preview bug fixes (`HOSTED-001..002`), Saved Addresses (`Select from Google Maps` + delete confirm + `/default` route), lazy Google Maps safety helper (`BLOCKED_PROVIDER`), Customer/Admin review `officialResponse` & filter, Returns search/13-state filter/empty timeline/refund labels, live-ready VIP Pass, Customization & Gemini AI Studio backlog expansion (`CUSTOM-001..003`, `AI-001..009`) | **UI Refined / Live E2E Pending** — `MAPS-001`, `VIP-001`, `AUTH-006`, `ACCOUNT-004` remain honestly blocked on Dev/Sadar |
-| **D** | **Appearance & Customization** | Customer (`Account Settings -> General -> Appearance`) & Admin (Header toggle + Settings) `Light / Dark / System` theme (default `Light`), plus independent optional **Liquid Glass** (`OFF` by default) with isolated compatibility prototype | `DEFERRED_TO_APPROVED_STAGE` (Admin Liquid Glass scope needs Vishal confirmation) |
+| **C** | **Connected Customer Features** | Hosted Preview bug fixes (`HOSTED-001..002`), Saved Addresses (`Select from Google Maps` + delete confirm + `/default` route), lazy Google Maps safety helper (`BLOCKED_PROVIDER`), Customer/Admin review `officialResponse` & filter, Returns search/13-state filter/empty timeline/refund labels, live-ready VIP Pass, Customization & Gemini AI Studio backlog expansion (`CUSTOM-001..003`, `AI-001..009`) | **Completed Frontend (`b116e12`) / Live E2E Pending** — `MAPS-001`, `VIP-001`, `AUTH-006`, `ACCOUNT-004` remain honestly blocked on Dev/Sadar |
+| **D** | **Appearance, Glass, Admin Login & Reconciliation** *(Current)* | Customer (`Account Settings -> General -> Appearance`) & Admin (Header toggle + Settings) `Light / Dark / System` theme (default `Light`), independent Customer **Liquid Glass** (`OFF` by default; compatible clean-room CSS/capability layer), **Admin Login redesign (`LOGIN-001..007`)**, read-only 6-role UI audit (`ROLE-001..006`), complete Customer Support registry (`SUPPORT-001..018`), Master Backlog reconciliation | **Active — Stage D** (`Admin Liquid Glass` remains `AWAITING_OWNER_APPROVAL` — no Admin glass switch added) |
 | **E** | **Payment & Invoice Motion** | Backend-confirmed payment success animation (`POST /api/v1/checkout/payments/verify`) & invoice-generation motion sequence | `AWAITING_DEV_CHAT_REPLY` (Dev animation reference required first) |
 | **CM** | **Admin Customization Center & Gemini AI Studio** | Dedicated `Customization` Admin section reusing `HomepageEditorPage` (`/homepage-editor`), Hero/Banners, Deals, Campaigns, Collections & Drops, Lookbook, Editorial Content, **Gemini AI Studio** (backend-mediated draft generation + human publish approval), Preview & Publishing History | `DEFERRED_TO_APPROVED_STAGE` (after Stage E, before Phase 9.7) |
 | **F** | **Phase 9.7** | Complete multi-device optimization (`320px`–`3840px`, Android/iPhone/tablet/laptop/desktop/ultrawide/TV/4K, portrait/landscape, touch/pointer/keyboard, performance, accessibility, full regression, physical devices where available) | `DEFERRED_TO_APPROVED_STAGE` |
@@ -32,7 +35,7 @@
 
 ---
 
-## 2. Individually Tracked Master Requirements Registry (`111` IDs — All `97` Prior IDs Preserved Un-renumbered + `14` Stage C Additions)
+## 2. Individually Tracked Master Requirements Registry (`142` IDs — All `111` Prior IDs Preserved Un-renumbered + `31` Stage D Additions: `LOGIN-001..007`, `ROLE-001..006`, `SUPPORT-001..018`)
 
 ### 2A. Demo Cleanup & Fixture Isolation (`DEMO-001` – `DEMO-005`)
 
@@ -94,18 +97,18 @@
 | `PAYMENT-003` | Formal Chat Request to Dev for agreed payment/invoice animation reference & polling endpoints | Both | `AWAITING_DEV_CHAT_REPLY` | Dev | Shared project chat response | Dev reply | Immediate (Pre-Stage E) | Written reference posted in chat | Stage B Report §31 | Await Dev reply |
 | `PAYMENT-004` | Preserve Cashfree server-side pricing, GST calculation, & webhook authorization | Both | `IMPLEMENTED` | Dev | Existing `checkout` & `payments` routes | Cashfree activation | Ongoing | Zero client tax/total authority | `checkout/routes.ts`, `payments/routes.ts` | Live sandbox E2E (Stage G) |
 | `PAYMENT-005` | *(Stage B Correction)* Reconcile outdated `/payments/cashfree/verify` doc assumption against authoritative `POST /api/v1/checkout/payments/verify` | Both | `IMPLEMENTED` | Vishal & Dev | Verified in `backend/src/modules/payments/routes.ts` line 80 | Dev confirmation | B / E | Backlog & Stage B report reference real route | `payments/routes.ts` read-only audit | Confirm with Dev in chat |
-| `THEME-001` | Light / Dark / System Theme support across Customer & Admin, defaulting to **Light / White** (never auto-dark on first visit) | Both | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Optional cross-device settings later; safe local preference | Approved for Stage D | D | Fresh visit loads `Light` without startup flash | Not started in Stage B | Execute in Stage D |
-| `THEME-002` | Customer Theme selector strictly inside `Account Settings -> General -> Appearance / Theme` (NO public navbar toggle) | Customer | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Local preference storage | Approved for Stage D | D | Settings-only control; clean placeholder note in Stage B | `AccountSubSectionPage.tsx` | Execute in Stage D |
-| `THEME-003` | Admin compact Sun/Moon quick toggle in Header + full `Light / Dark / System` selector in Settings | Admin | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Independent `videya_admin_theme` key | Approved for Stage D | D | Independent from Customer theme | Not started in Stage B | Execute in Stage D |
-| `THEME-004` | Dynamic `prefers-color-scheme` tracking when `System` selected + reload persistence + zero FOUC | Both | `DEFERRED_TO_APPROVED_STAGE` | Vishal | `matchMedia` listener + inline boot check | Approved for Stage D | D | Live OS toggle updates UI immediately | Not started in Stage B | Execute in Stage D |
-| `THEME-005` | Dark-aware charts, tables, forms, dialogs, icons, nav, & focus states meeting AA contrast | Both | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Token audit | Vishal visual QA | D | Accessible contrast in Light & Dark | Not started in Stage B | Execute in Stage D |
-| `THEME-006` | Preserve intentional AFTER DARK hero & White 3D Runway regardless of Light/Dark mode | Customer | `DEFERRED_TO_APPROVED_STAGE` | Vishal | CSS isolation | Brand rule | D | 3D Runway stays crisp white in Dark mode | Phase 8.3 baseline preserved | Preserve in Stage D |
-| `GLASS-001` | Optional independent **Liquid Glass** experience (`6` modes: `{Light, Dark, System} × {Standard, Liquid Glass}`, default **Light + OFF**) | Customer (Approved) / Admin (`AWAITING_OWNER_APPROVAL`) | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Ref: `https://github.com/bilalgursen/liquid-glass` | Admin scope needs Vishal confirmation | D | Turning OFF leaves baseline UI untouched | Not started in Stage B | Execute in Stage D |
-| `GLASS-002` | Customer control path: `Account Settings -> General -> Appearance -> Liquid Glass Experience` | Customer | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Local preference storage | Approved for Stage D | D | Settings-only opt-in | Not started in Stage B | Execute in Stage D |
-| `GLASS-003` | Pre-implementation compatibility prototype (VIDEYA React `18.3` / Tailwind `3.4` / Vite `6` vs reference repo React `19` / Tailwind `4` / WebGL2 + license check) | Both | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Isolated prototype branch before modifying Customer app | Technical pass required | D | No blind major-version upgrades | `package.json` audit | Prototype in Stage D |
-| `GLASS-004` | Selective premium surfaces (`Navbar`, `Search`, `Buttons`, `Tabs`, `Toggles`, `Member Access Drawer`, `Bag`, `Quick View`, `Dialogs`, `Popovers`, `Toasts`) — NEVER on product photos, descriptions, checkout fields, invoices, dense Admin tables, or white 3D runway | Customer | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Hardware/perf budget check | Vishal visual review | D | Electric Blue & readability preserved | Not started in Stage B | Execute in Stage D |
-| `GLASS-005` | Map only suitable reference-repo components to genuine VIDEYA interactions (no widget bloat) | Customer | `DEFERRED_TO_APPROVED_STAGE` | Vishal | Component audit | Vishal review | D | Clean mapped component matrix | Not started in Stage B | Execute in Stage D |
-| `GLASS-006` | Runtime capability fallbacks (non-WebGL2, low frame timing, `prefers-reduced-motion`, context loss — never brand/price heuristics) | Both | `DEFERRED_TO_APPROVED_STAGE` | Vishal | WebGL2 / FPS probe | Engineering invariant | D | Graceful solid/CSS fallback | Not started in Stage B | Execute in Stage D |
+| `THEME-001` | Light / Dark / System Theme support across Customer & Admin, defaulting to **Light / White** (never auto-dark on first visit) | Both | `IMPLEMENTED` | Vishal | Optional cross-device sync later; safe local device preference | Approved (Stage D) | D | Fresh visit loads `Light` even on dark OS, without startup flash | `ThemeContext.tsx`, `AdminThemeContext.tsx`, `index.html` boot scripts | Visual sign-off & hosted Preview check |
+| `THEME-002` | Customer Theme selector strictly inside `Account Settings -> General -> Appearance / Theme` (NO public navbar toggle) | Customer | `IMPLEMENTED` | Vishal | Local `videya_customer_theme` storage | Approved (Stage D) | D | Settings-only accessible `radiogroup`; zero toggle in `Navbar.tsx` | `AccountSubSectionPage.tsx`, `Navbar.tsx`, Stage D unit tests | Hosted Preview check |
+| `THEME-003` | Admin compact Sun/Moon quick toggle in Header + full `Light / Dark / System` selector in Settings | Admin | `IMPLEMENTED` | Vishal | Independent `videya_admin_theme` key | Approved (Stage D) | D | Header toggle syncs cleanly with Settings selector; independent from Customer | `AdminLayout.tsx`, `GeneralSettingsSection.tsx`, `SettingsPage.tsx` | Hosted Preview check |
+| `THEME-004` | Dynamic `prefers-color-scheme` tracking when `System` selected + reload persistence + zero FOUC | Both | `IMPLEMENTED` | Vishal | `matchMedia` listener with cleanup + inline boot script | Approved (Stage D) | D | Live OS toggle updates UI immediately only when `system` chosen | `ThemeContext.tsx`, `AdminThemeContext.tsx`, `index.html` | Stage D unit tests + CDP QA |
+| `THEME-005` | Dark-aware charts, tables, forms, dialogs, icons, nav, & focus states meeting AA contrast | Both | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | Vishal | Token audit | Vishal visual QA | D | Accessible contrast in Light & Dark across both apps | `theme.css`, `dark-theme.css`, `stage-d/` screenshots | Live authenticated multi-route visual check |
+| `THEME-006` | Preserve intentional AFTER DARK hero & White 3D Runway regardless of Light/Dark mode | Customer | `IMPLEMENTED` | Vishal | CSS isolation | Brand rule | D | 3D Runway (`#lookbook-studio`) stays crisp white even in Dark mode | `theme.css`, `stage-d/` screenshots | Stage D visual confirmation |
+| `GLASS-001` | Optional independent **Liquid Glass** experience (`6` modes: `{Light, Dark, System} × {Standard, Liquid Glass}`, default **Light + OFF**) | Customer (Approved) / Admin (`AWAITING_OWNER_APPROVAL`) | `IMPLEMENTED` *(Customer)* / `AWAITING_OWNER_APPROVAL` *(Admin)* | Vishal | Clean-room CSS + capability layer (`bilalgursen/liquid-glass` audited) | Admin glass NOT enabled pending Vishal approval | D | Turning OFF leaves baseline UI untouched; zero Admin glass switch | `liquid-glass.css`, `liquidGlass.ts`, `STAGE_D_LIQUID_GLASS_COMPATIBILITY_MATRIX.md` | Await explicit owner approval if Admin glass wanted |
+| `GLASS-002` | Customer control path: `Account Settings -> General -> Appearance -> Liquid Glass Experience` | Customer | `IMPLEMENTED` | Vishal | Local `videya_customer_liquid_glass` storage | Approved (Stage D) | D | Settings-only `role="switch"` toggle, OFF by default | `AccountSubSectionPage.tsx`, Stage D unit tests | Hosted Preview check |
+| `GLASS-003` | Pre-implementation compatibility prototype (VIDEYA React `18.3` / Tailwind `3.4` / Vite `6` vs reference repo React `19` / Tailwind `4` / WebGL2 + license check) | Both | `IMPLEMENTED` | Vishal | Audited MIT license, peers & SVG `feDisplacementMap` text-blur issue | Technical pass complete | D | Zero major version upgrades; zero new vendor deps | `apps/customer/docs/STAGE_D_LIQUID_GLASS_COMPATIBILITY_MATRIX.md` | None |
+| `GLASS-004` | Selective premium surfaces (`Navbar`, `Search`, `Buttons`, `Tabs`, `Toggles`, `Member Access Drawer`, `Bag`, `Quick View`, `Dialogs`, `Popovers`, `Toasts`) — NEVER on product photos, descriptions, checkout fields, invoices, dense Admin tables, or white 3D runway | Customer | `IMPLEMENTED` | Vishal | Hardware/perf budget check | Vishal visual review | D | Electric Blue & readability preserved; `[data-invoice-paper="true"]` & `#lookbook-studio` unblurred | `liquid-glass.css`, `Navbar.tsx`, `StorefrontDrawers.tsx`, `ProductQuickViewModal.tsx`, `InvoicePreviewModal.tsx` | Stage D visual review |
+| `GLASS-005` | Map only suitable reference-repo components to genuine VIDEYA interactions (no widget bloat) | Customer | `IMPLEMENTED` | Vishal | Component audit | Vishal review | D | Clean mapped component matrix | `STAGE_D_LIQUID_GLASS_COMPATIBILITY_MATRIX.md` | None |
+| `GLASS-006` | Runtime capability fallbacks (non-WebGL2, low frame timing, `prefers-reduced-motion`, context loss — never brand/price heuristics) | Both | `IMPLEMENTED` | Vishal | Lazy dynamic `import('@/lib/liquidGlass')` + ephemeral WebGL2 probe | Engineering invariant | D | Graceful `enhanced-css` / `simplified-css` / `solid-fallback`; zero RAF loop | `liquidGlass.ts`, `ThemeContext.tsx` | Stage D unit tests |
 
 ---
 
@@ -263,29 +266,83 @@
 
 ---
 
+### 2I. Admin Login Redesign (`LOGIN-001` – `LOGIN-007`), Role-Specific Workspaces (`ROLE-001` – `ROLE-006`) & Customer Support Center (`SUPPORT-001` – `SUPPORT-018`) — *Added Stage D*
+
+#### Admin Login Redesign (`LOGIN-001` – `LOGIN-007`) — *Stage D*
+
+| ID | Requirement | Scope | Owner | Status | Target Stage | Dependencies | Approval Requirement | Acceptance Criteria | Evidence | Remaining Action |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `LOGIN-001` | Redesign `AdminLoginPage.tsx` with premium split operations console layout & official VIDEYA feather emblem/wordmark | Admin | Vishal | `IMPLEMENTED` | D | Official PNG brand marks (`videya-mark*.png`, `videya-wordmark*.png`) | Dev request + Vishal review | Zero legacy pink/navy palette; refined Electric Blue `#0A84FF` hierarchy | `AdminLoginPage.tsx`, `apps/admin/docs/stage-d/` | Visual sign-off & hosted Preview check |
+| `LOGIN-002` | Full Light and Dark appearance support on `/login` with subtle Sun/Moon toggle synced to `videya_admin_theme` | Admin | Vishal | `IMPLEMENTED` | D | `AdminThemeContext` | Approved (Stage D) | Unauthenticated `/login` defaults Light and switches cleanly to deep graphite Dark | `AdminLoginPage.tsx`, `dark-theme.css` | Hosted Preview check |
+| `LOGIN-003` | Clean single-column responsive mobile authentication layout with safe-area spacing & proper virtual-keyboard attributes | Admin | Vishal | `IMPLEMENTED` | D | CSS `env(safe-area-inset-*)` | Approved (Stage D) | No decorative rail obscuring mobile form; `autoComplete`, `autoCapitalize="none"`, 46px inputs | `AdminLoginPage.tsx`, 14-viewport CDP | Physical device check (Stage F) |
+| `LOGIN-004` | Preserve existing Admin authentication, validation, password visibility toggle, loading/error states, recovery flow & RBAC redirect contracts | Admin | Vishal & Dev | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | D | `POST /api/v1/admin/auth/login`, `/recover`, `/reset-password` | Security invariant | Zero auth bypass; preserves exact error handling and session redirect | `AdminLoginPage.tsx`, Stage D unit tests | Live backend auth E2E (Stage G) |
+| `LOGIN-005` | Zero public Admin registration, zero demo login buttons, zero fake credentials, zero Customer-side Admin gateway | Both | Vishal | `IMPLEMENTED` | D | Separate Admin portal architecture | Security invariant | QA fixture entry strictly gated behind non-prod `VITE_ADMIN_USE_FIXTURES=true` | `AdminLoginPage.tsx`, `stageBDemoIsolation.test.tsx` | None |
+| `LOGIN-006` | Preserve validated HTTP(S) `Back to Customer Login` return link using `getCustomerLoginUrl()` (`VITE_CUSTOMER_APP_URL`) | Admin | Vishal | `IMPLEMENTED` | D | Preview env `VITE_CUSTOMER_APP_URL` | Approved (`HOSTED-001`) | Rejects `javascript:` / non-HTTP(S) values; points to active Customer Preview | `adminAuthService.ts`, `AdminLoginPage.tsx` | Update Preview env on deploy |
+| `LOGIN-007` | Accessible input labels, password toggle `aria-label`, `role="alert"` errors, `role="status"` notices & visible `#0A84FF` focus rings | Admin | Vishal | `IMPLEMENTED` | D | None | Accessibility standard | Keyboard operable tab order & AA+ contrast in Light/Dark | `AdminLoginPage.tsx`, Stage D tests | Screen-reader verification (Stage F) |
+
+#### Role-Specific Admin Workspaces (`ROLE-001` – `ROLE-006`) — *"Jaisa Naam, Waisa Kaam" (One Shared Admin App)*
+
+| ID | Requirement | Scope | Owner | Status | Target Stage | Dependencies | Approval Requirement | Acceptance Criteria | Evidence | Remaining Action |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `ROLE-001` | `OWNER` workspace: full authorized overview (revenue, profit, GST, inventory, orders, returns, customers, staff, settings) | Admin | Vishal & Dev | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | D Audit / Post-D | Backend RBAC (`36` perms) | Active v1.0 | Sees all v1.0-enabled modules; future `Customization` stays deferred | `VIDEYA_ROLE_SPECIFIC_ADMIN_UI_AUDIT.md` | Live backend E2E (Stage G) |
+| `ROLE-002` | `MANAGER` workspace: operational overview (orders, inventory, returns, fulfillment, permitted analytics; zero owner-only controls) | Admin | Vishal & Dev | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | D Audit / Post-D | Backend RBAC (`28` perms) | Active v1.0 | Blocked from `/staff`, `/settings`, cost/margin PII | `VIDEYA_ROLE_SPECIFIC_ADMIN_UI_AUDIT.md` | Confirm operations-first KPI tweaks with Dev |
+| `ROLE-003` | `ORDER_STAFF` workspace: tailored order processing queue, packing, shipping/fulfillment & authorized returns tasks | Admin | Vishal & Dev | `PARTIALLY_IMPLEMENTED` | Follow-up Role UX | Dev reply on landing route & `finance:read` scope | `AWAITING_DEV_CHAT_REPLY` | Dedicated queue landing instead of shared executive `DashboardPage` | `VIDEYA_ROLE_SPECIFIC_ADMIN_UI_AUDIT.md` (`ROLE-GAP-01/02`) | Confirm with Dev in shared chat |
+| `ROLE-004` | `CONTENT_STAFF` workspace: tailored product content, media, collections, drops, campaign workflows & future Customization Center | Admin | Vishal & Dev | `PARTIALLY_IMPLEMENTED` | Follow-up Role UX | Dev reply on landing route + `CMS-025` publish rights | `AWAITING_DEV_CHAT_REPLY` | Dedicated merchandising workbench instead of stripped executive dashboard | `VIDEYA_ROLE_SPECIFIC_ADMIN_UI_AUDIT.md` (`ROLE-GAP-01`) | Confirm with Dev in shared chat |
+| `ROLE-005` | `INVENTORY_STAFF` workspace: tailored stock availability, variants/SKU management, low-stock queue, adjustments & movement logs | Admin | Vishal & Dev | `PARTIALLY_IMPLEMENTED` | Follow-up Role UX | Dev reply on landing route & `finance:read` scope | `AWAITING_DEV_CHAT_REPLY` | Dedicated stock control queue instead of stripped executive dashboard | `VIDEYA_ROLE_SPECIFIC_ADMIN_UI_AUDIT.md` (`ROLE-GAP-01/02`) | Confirm with Dev in shared chat |
+| `ROLE-006` | `CUSTOMER_SUPPORT` future role workspace: support queue, conversations, tickets, callback management, AI assist & authorized order context (zero financials/staff/owner settings) | Admin | Dev, Sadar & Vishal | `BLOCKED_BACKEND` | Future Support Milestone | Backend `CUSTOMER_SUPPORT` RBAC enum + DB schema | `AWAITING_DEV_CHAT_REPLY` / `AWAITING_SADAR_CHAT_REPLY` | One shared Admin app; never grant via frontend-only logic | `VIDEYA_ROLE_SPECIFIC_ADMIN_UI_AUDIT.md` | Await Dev/Sadar role & permission contract |
+
+#### Customer Support Center — Complete Future Registry (`SUPPORT-001` – `SUPPORT-018`)
+
+> **Isolation Note:** Automated outbound order-confirmation AI calls remain **DEFERRED**. **Admin Sales AI Assistant** remains **ON HOLD** until hosting & explicit owner approval. **Customer Support AI** and **Admin Gemini Content-Generation AI (`AI-001..009`)** are strictly separate capabilities, permissions, and cost budgets. Zero live Support AI or callback code is implemented in Stage D.
+
+| ID | Requirement | Scope | Owner | Status | Target Stage | Dependencies | Approval Requirement | Acceptance Criteria | Evidence | Remaining Action |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `SUPPORT-001` | Customer Support entry points across Help & Support, Customer Account, My Orders, Order Detail, Order Tracking & `Get Help With This Order` | Customer | Vishal | `DEFERRED_TO_APPROVED_STAGE` | Future Support Milestone | Support routes & API contract | Explicit milestone approval | Consistent contextual entry links passing order ID safely | Documented Stage D | Design & implement in Support milestone |
+| `SUPPORT-002` | AI-first Customer Support conversation UI with category selector (`Order Related`, `Returns & Refunds`, `Product Query`, `Payment & COD`, `Other Issues`, delivery/tracking) | Customer | Vishal & Dev | `BLOCKED_BACKEND` | Future Support Milestone | Server-mediated Support AI API | `AWAITING_DEV_CHAT_REPLY` | Clear category routing & accessible conversation thread | Documented Stage D | Await Dev AI orchestration spec |
+| `SUPPORT-003` | Authenticated Order-Context picker displaying real product thumbnail, order ID, order/payment/shipment status & verified delivery ETA only if available | Customer | Vishal & Dev | `BLOCKED_BACKEND` | Future Support Milestone | Authorized order-context API + Shiprocket status | `AWAITING_DEV_CHAT_REPLY` | Deep-link from Order Detail into same thread; safe context switch; never re-ask for order ID | Documented Stage D | Await Dev API contract |
+| `SUPPORT-004` | Server-side customer-order ownership verification on every support lookup & conversation attachment | Both | Dev & Sadar | `BLOCKED_SCHEMA` | Future Support Milestone | RLS + server ownership middleware | `AWAITING_SADAR_CHAT_REPLY` | Cross-customer order access always rejected (`403`/`404`) | Documented Stage D | Confirm RLS rules with Sadar |
+| `SUPPORT-005` | Strict AI safety rules: grounded strictly in approved VIDEYA policies & verified backend facts (never fabricate tracking, ETA, payment, refund, or policy) | Both | Dev & Vishal | `BLOCKED_BACKEND` | Future Support Milestone | Approved knowledge base + backend guardrails | `AWAITING_DEV_CHAT_REPLY` | Zero hallucinated promises; zero exposed AI API keys in client | Documented Stage D | Co-author policy grounding rules |
+| `SUPPORT-006` | Zero silent sensitive AI mutations (AI may NOT execute refunds, cancellations, address edits, or payments without explicit human/API flow) | Both | Dev & Vishal | `BLOCKED_BACKEND` | Future Support Milestone | Tool permission allowlist | Security invariant | Explicit confirmation or staff escalation required | Documented Stage D | Enforce in backend AI orchestrator |
+| `SUPPORT-007` | Human support escalation flow from AI thread preserving full conversation & verified order context | Both | Dev & Vishal | `BLOCKED_BACKEND` | Future Support Milestone | Ticket creation API | `AWAITING_DEV_CHAT_REPLY` | Seamless handoff with zero repeat questioning | Documented Stage D | Define escalation DTO with Dev |
+| `SUPPORT-008` | Explicit Human Callback request with customer consent, verified contact confirmation, queue creation, queue status & history | Both | Dev, Sadar & Vishal | `BLOCKED_BACKEND` | Future Support Milestone | Callback schema + telephony provider decision | `AWAITING_DEV_CHAT_REPLY` / `AWAITING_SADAR_CHAT_REPLY` | Displays real estimated wait & queue position ONLY if backend provides them; clear VIDEYA callback notice | Documented Stage D | Confirm queue/provider plan |
+| `SUPPORT-009` | Callback cancel / reschedule actions (where supported), resolved status & post-resolution CSAT feedback | Both | Dev & Vishal | `BLOCKED_BACKEND` | Future Support Milestone | Callback mutation APIs + CSAT table | `AWAITING_DEV_CHAT_REPLY` | Honest unavailable state if reschedule unsupported | Documented Stage D | Define lifecycle states with Dev |
+| `SUPPORT-010` | Admin `CUSTOMER_SUPPORT` Callback Queue, All Tickets & Unified Conversations views | Admin | Vishal & Dev | `BLOCKED_BACKEND` | Future Support Milestone | `ROLE-006` + ticket/callback APIs | `AWAITING_DEV_CHAT_REPLY` | Filterable operational queues with SLA/status indicators | Documented Stage D | Await API contract |
+| `SUPPORT-011` | Admin Knowledge Base management & approved policy snippet search inside Support workspace | Admin | Vishal & Dev | `BLOCKED_BACKEND` | Future Support Milestone | KB schema & versioning API | `AWAITING_SADAR_CHAT_REPLY` | Grounding source shared safely with Support AI | Documented Stage D | Confirm KB storage with Sadar |
+| `SUPPORT-012` | Admin AI Assist generating issue summaries & draft replies (human-reviewed before send; separate from Gemini content AI) | Admin | Vishal & Dev | `BLOCKED_BACKEND` | Future Support Milestone | Server-mediated Support AI endpoint | `AWAITING_DEV_CHAT_REPLY` | Human approves before customer sees reply | Documented Stage D | Separate budget & RBAC from `AI-001..009` |
+| `SUPPORT-013` | Authorized customer/order context panel inside Admin Support ticket showing related queries, reviews, complaints & returns | Admin | Vishal & Dev | `BLOCKED_BACKEND` | Future Support Milestone | Scoped read-only customer/order context DTO | `AWAITING_DEV_CHAT_REPLY` | Least-privilege fields; zero unrestricted financial dumps | Documented Stage D | Confirm DTO fields with Dev |
+| `SUPPORT-014` | Ticket assignment, reassignment (where permitted), internal support notes, ticket status transitions & resolution history | Admin | Vishal, Dev & Sadar | `BLOCKED_SCHEMA` | Future Support Milestone | Ticket events + assignment audit tables | `AWAITING_SADAR_CHAT_REPLY` | Immutable auditable timeline of notes & transitions | Documented Stage D | Confirm schema with Sadar |
+| `SUPPORT-015` | `Call Customer` action strictly tied to verified telephony capability & auditable call log | Admin | Dev & Vishal | `BLOCKED_PROVIDER` | Future Support Milestone | Approved telephony/click-to-call provider | `AWAITING_DEV_CHAT_REPLY` | Never fake completed calls without provider confirmation | Documented Stage D | Decide provider or manual dial-link |
+| `SUPPORT-016` | Support operational metrics & CSAT feedback summary scoped to Support managers / OWNER | Admin | Vishal & Dev | `BLOCKED_BACKEND` | Future Support Milestone | Support metrics aggregation API | `AWAITING_DEV_CHAT_REPLY` | No fabricated charts or placeholder percentages | Documented Stage D | Define KPI definitions |
+| `SUPPORT-017` | Support workspace security invariants: zero unrestricted financial data, zero credentials/secrets, zero staff management or owner settings, backend RBAC + audit logs | Both | Dev, Sadar & Vishal | `BLOCKED_BACKEND` | Future Support Milestone | Backend middleware + RLS + audit log schema | Security invariant | Verified 403 on unauthorized Admin routes | Documented Stage D | Verify in Support milestone |
+| `SUPPORT-018` | Explicit deferral markers: **automated order-confirmation AI calls DEFERRED**; **Admin Sales AI Assistant ON HOLD** pending hosting & explicit owner approval | Both | Vishal & Dev | `DEFERRED_TO_APPROVED_STAGE` | Hold / Post-Hosting | Explicit owner approval | Hold locked | Never merged into Support AI or Gemini Content AI scope | Documented Stage D | Keep frozen until approved |
+
+---
+
 ## 3. Demo Removal Tracker Summary (Linked to Full 42-Row File-Level Registry)
 Full table with exact paths, routes, classifications, replacements, data sources, owners, backend dependencies, verification evidence, statuses, and remaining gaps lives in:
 **[`apps/customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md`](../../customer/docs/VIDEYA_DEMO_REMOVAL_REAL_IMPLEMENTATION_TRACKER.md)** (`DR-001` through `DR-042`).
 
-Summary counts:
+Summary counts *(corrected — `42` total unique entries)*:
 - **Public Demo Entries / Customer-to-Admin Gateways Removed or Strictly Isolated:** `DR-001`, `DR-002`, `DR-003`, `DR-004`, `DR-007`, `DR-022` (`6` findings).
-- **Live-Path Fixture Fallbacks Eliminated / Hardened:** `DR-005`, `DR-006`, `DR-008`, `DR-009`, `DR-010`, `DR-021`, `DR-023`, `DR-024`, `DR-028`, `DR-029`, `DR-030`, `DR-031`, `DR-032`, `DR-033`, `DR-034`, `DR-035`, `DR-036` (`17` findings).
-- **Retained Isolated QA / Test Fixtures:** `DR-015`, `DR-016`, `DR-017`, `DR-025`, `DR-027`, `DR-037` (`6` findings).
-- **Unverified Media / Brand / Placeholder / Deferred Items Documented:** `DR-011`, `DR-012`, `DR-013`, `DR-014`, `DR-018`, `DR-019`, `DR-020`, `DR-026` (`8` findings).
+- **Live-Path Fixture Fallbacks Eliminated / Hardened:** `DR-005`, `DR-006`, `DR-008`, `DR-009`, `DR-010`, `DR-021`, `DR-023`, `DR-024`, `DR-028`, `DR-029`, `DR-030`, `DR-031`, `DR-032`, `DR-033`, `DR-034`, `DR-035`, `DR-036`, `DR-038`, `DR-042` (`19` findings).
+- **Retained Isolated QA / Test Fixtures:** `DR-015`, `DR-016`, `DR-017`, `DR-025`, `DR-027`, `DR-037`, `DR-041` (`7` findings).
+- **Unverified Media / Brand / Placeholder / Provider / Deferred Items Documented:** `DR-011`, `DR-012`, `DR-013`, `DR-014`, `DR-018`, `DR-019`, `DR-020`, `DR-026`, `DR-039`, `DR-040` (`10` findings).
+
+*(Verification: `6 + 19 + 7 + 10 = 42` unique entries `DR-001`–`DR-042`.)*
 
 ---
 
-## 4. Final Completeness Cross-Reference Gate (Original `30` + Stage B `18` + CMS `5` + Stage C/Customization/AI `6` = `59` Verified Entries)
+## 4. Final Completeness Cross-Reference Gate (Original `30` + Stage B `18` + CMS `5` + Stage C `6` + Stage D `5` = `64` Verified Entries)
 
 | Required Backlog Item | Mapped ID(s) | Status | Target Stage | Owner |
 |---|---|---|---|---|
 | 1. Both-app demo removal | `DEMO-001`, `DEMO-002`, `DEMO-003` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | B | Vishal |
-| 2. Complete demo-removal tracker | `DEMO-005` (`DR-001..DR-027`) | `IMPLEMENTED` | B | Vishal |
+| 2. Complete demo-removal tracker | `DEMO-005` (`DR-001..DR-042`) | `IMPLEMENTED` | B / C | Vishal |
 | 3. Production fixture isolation | `DEMO-004`, `DR-005`, `DR-021` | `IMPLEMENTED` | B | Vishal |
-| 4. Existing right Member Access drawer | `AUTH-001`, `AUTH-004` | `AWAITING_OWNER_APPROVAL` | B | Vishal |
-| 5. Guest Sign In | `AUTH-001` | `AWAITING_OWNER_APPROVAL` | B | Vishal |
+| 4. Existing right Member Access drawer | `AUTH-001`, `AUTH-004` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | B | Vishal |
+| 5. Guest Sign In | `AUTH-001` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | B | Vishal |
 | 6. Create Account | `AUTH-001`, `AUTH-002` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | B | Vishal |
-| 7. Forgot Password placement | `AUTH-003` | `AWAITING_OWNER_APPROVAL` | B | Vishal & Dev |
+| 7. Forgot Password placement | `AUTH-003` | `AWAITING_DEV_CHAT_REPLY` | B | Vishal & Dev |
 | 8. All Customer-facing Admin gateway removals | `AUTH-002`, `DR-002..004` | `IMPLEMENTED` | B | Vishal |
 | 9. Demo account preview removal | `DEMO-002`, `DR-002`, `DR-007`, `DR-022` | `IMPLEMENTED` | B | Vishal |
 | 10. Real customer account design | `ACCOUNT-001` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | B | Vishal |
@@ -295,7 +352,7 @@ Summary counts:
 | 14. Actual identity and verification | `ACCOUNT-001`, `ACCOUNT-003` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | B | Vishal & Dev |
 | 15. Google Maps address selection | `MAPS-001`, `MAPS-002` | `BLOCKED_PROVIDER` | C | Vishal, Sadar & Dev |
 | 16. Address persistence & checkout reuse | `MAPS-003` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | C / G | Vishal & Dev |
-| 17. Customer/Admin review sync | `REVIEWS-001`, `REVIEWS-003` | `AWAITING_DEV_CHAT_REPLY` | C | Dev & Vishal |
+| 17. Customer/Admin review sync | `REVIEWS-001`, `REVIEWS-003` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | C | Dev & Vishal |
 | 18. Cloudinary review media | `REVIEWS-002` | `BLOCKED_PROVIDER` | C | Sadar & Dev |
 | 19. Actual returns/refund timeline | `RETURNS-001`, `RETURNS-002` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | C | Vishal & Dev |
 | 20. VIP membership header | `VIP-001` | `BLOCKED_BACKEND` | C | Dev & Vishal |
@@ -303,16 +360,16 @@ Summary counts:
 | 22. Payment-confirmed animation | `PAYMENT-001`, `PAYMENT-004`, `PAYMENT-005` | `AWAITING_DEV_CHAT_REPLY` | E | Vishal & Dev |
 | 23. Invoice-generation animation | `PAYMENT-002` | `AWAITING_DEV_CHAT_REPLY` | E | Vishal & Dev |
 | 24. Dev's animation reference request | `PAYMENT-003` | `AWAITING_DEV_CHAT_REPLY` | Immediate | Dev |
-| 25. Customer settings-only Theme control | `THEME-002` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 26. Admin top-header Theme toggle | `THEME-003` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 27. Default Light theme | `THEME-001` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 28. System appearance | `THEME-001`, `THEME-004`, `THEME-005` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 29. Independent Liquid Glass | `GLASS-001` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 30. Liquid Glass in Light and Dark | `GLASS-001`, `GLASS-004` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 31. Default Liquid Glass OFF | `GLASS-001` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 32. Reference repository compatibility prototype | `GLASS-003` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 33. Selective premium glass interactions | `GLASS-002`, `GLASS-004`, `GLASS-005` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
-| 34. Low-performance & accessibility fallbacks | `GLASS-006` | `DEFERRED_TO_APPROVED_STAGE` | D | Vishal |
+| 25. Customer settings-only Theme control | `THEME-002` | `IMPLEMENTED` | D | Vishal |
+| 26. Admin top-header Theme toggle | `THEME-003` | `IMPLEMENTED` | D | Vishal |
+| 27. Default Light theme | `THEME-001` | `IMPLEMENTED` | D | Vishal |
+| 28. System appearance | `THEME-001`, `THEME-004`, `THEME-005` | `IMPLEMENTED` | D | Vishal |
+| 29. Independent Liquid Glass | `GLASS-001` | `IMPLEMENTED` *(Customer)* / `AWAITING_OWNER_APPROVAL` *(Admin)* | D | Vishal |
+| 30. Liquid Glass in Light and Dark | `GLASS-001`, `GLASS-004` | `IMPLEMENTED` | D | Vishal |
+| 31. Default Liquid Glass OFF | `GLASS-001` | `IMPLEMENTED` | D | Vishal |
+| 32. Reference repository compatibility prototype | `GLASS-003` | `IMPLEMENTED` | D | Vishal |
+| 33. Selective premium glass interactions | `GLASS-002`, `GLASS-004`, `GLASS-005` | `IMPLEMENTED` | D | Vishal |
+| 34. Low-performance & accessibility fallbacks | `GLASS-006` | `IMPLEMENTED` | D | Vishal |
 | 35. Existing AFTER DARK brand design | `THEME-006`, Phase 8.3 baseline | `IMPLEMENTED` | Preserved | Vishal |
 | 36. White 3D runway preservation | `THEME-006`, `MERCH-006` | `IMPLEMENTED` | Preserved | Vishal |
 | 37. Mandatory homepage section order (`1–4`) | `MERCH-006` (`HeroBannerBand` → `LookbookStudio` → `DealsPedestalStrip` → `FlipWindowDeck`) | `IMPLEMENTED` | Preserved | Vishal |
@@ -325,8 +382,8 @@ Summary counts:
 | 44. Physical-device vs emulated QA distinction | `RESP-003` | `IMPLEMENTED` | Ongoing | Vishal |
 | 45. Existing Admin V1 scope | `ADMIN-001..009`, `VIP-004`, `MERCH-005..006` | `IMPLEMENTED` | Ongoing | Vishal |
 | 46. Dev & Sadar chat-reply workflow | `PAYMENT-003`, Stage B Report §§31–32 | `AWAITING_DEV_CHAT_REPLY` / `AWAITING_SADAR_CHAT_REPLY` | Ongoing | Dev & Sadar |
-| 47. No unauthorized integration merge | Stage G Roadmap Notice | `IMPLEMENTED` | Locked | Vishal |
-| 48. No unauthorized deployment | Stage G Roadmap Notice | `IMPLEMENTED` | Locked | Vishal |
+| 47. No unauthorized integration merge | Roadmap Notice (`testing` / `main` locked) | `IMPLEMENTED` | Locked | Vishal |
+| 48. Preview-only publishing vs Production locked | Roadmap Notice (Vercel Preview allowed; `--prod` locked) | `IMPLEMENTED` | Locked | Vishal |
 | 49. Homepage CMS Banner & Campaign Management | `CMS-001..006` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
 | 50. Homepage CMS Deals & Promotions | `CMS-007..012` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
 | 51. Homepage CMS Content Management | `CMS-013..018` | `BLOCKED_BACKEND` | Future CMS Milestone | Vishal, Dev & Sadar |
@@ -338,3 +395,8 @@ Summary counts:
 | 57. Returns search/13-state filter, empty timeline & refund distinction | `RETURNS-001..002` | `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | C | Vishal & Dev |
 | 58. Separate Admin **`Customization`** Center reusing `/homepage-editor` | `CUSTOM-001..003` | `DEFERRED_TO_APPROVED_STAGE` | Post-Stage E | Vishal, Dev & Sadar |
 | 59. Google Gemini AI Studio (draft-only, backend-mediated, human approval) | `AI-001..009` | `DEFERRED_TO_APPROVED_STAGE` / `BLOCKED_BACKEND` | Post-Stage E | Vishal, Dev & Sadar |
+| 60. Premium Admin Login redesign (Light/Dark, mobile, auth/RBAC preserved, no demo/reg) | `LOGIN-001..007` | `IMPLEMENTED` / `UI_IMPLEMENTED_LIVE_VERIFICATION_PENDING` | D | Vishal |
+| 61. Role-specific Admin UI read-only audit (`OWNER`, `MANAGER`, `ORDER_STAFF`, `CONTENT_STAFF`, `INVENTORY_STAFF`, future `CUSTOMER_SUPPORT`) | `ROLE-001..006` | `PARTIALLY_IMPLEMENTED` / `BLOCKED_BACKEND` | D Audit / Follow-up | Vishal, Dev & Sadar |
+| 62. Customer Support Center (AI-first, order context, AI safety, human callback queue/CSAT, Admin workspace) | `SUPPORT-001..017` | `BLOCKED_BACKEND` / `BLOCKED_SCHEMA` | Future Support Milestone | Vishal, Dev & Sadar |
+| 63. Automated AI order-confirmation calls & Admin Sales AI hold | `SUPPORT-018` | `DEFERRED_TO_APPROVED_STAGE` | Hold / Post-Hosting | Vishal & Dev |
+| 64. Admin Liquid Glass owner-approval gate (NO glass switch in Admin yet) | `GLASS-001` | `AWAITING_OWNER_APPROVAL` | D+ | Vishal |

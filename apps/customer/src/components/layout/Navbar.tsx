@@ -5,6 +5,7 @@ import { PredictiveSearchDropdown } from '@/components/catalog/PredictiveSearchD
 import { VideyaLogo } from '@/components/common/VideyaLogo';
 import { SecondaryNavigationMenu } from '@/components/layout/SecondaryNavigationMenu';
 import { useStorefront } from '@/context/StorefrontContext';
+import { useTheme } from '@/context/ThemeContext';
 import { saveRecentSearch } from '@/services/catalogService';
 
 interface NavItem {
@@ -21,7 +22,10 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
 ];
 
 export function Navbar() {
-  const [overCover, setOverCover] = useState(false);
+  const [overCover, setOverCover] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.pathname === '/' || window.location.pathname === '/men';
+  });
   useEffect(() => {
     const update = () => {
       const cover = document.querySelector('.campaign');
@@ -41,9 +45,11 @@ export function Navbar() {
   }, []);
   const navigate = useNavigate();
   const { cartCount, wishlistIds, openDrawer } = useStorefront();
+  const { resolvedTheme } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const isHeaderLight = resolvedTheme === 'light' && !(overCover && !mobileSearchOpen);
   const [desktopSearchFocused, setDesktopSearchFocused] = useState(false);
   const [searchActiveIndex, setSearchActiveIndex] = useState(-1);
   const [bagPulse, setBagPulse] = useState(false);
@@ -103,7 +109,7 @@ export function Navbar() {
   };
 
   return (
-    <header data-cover={overCover && !mobileSearchOpen} className="vd-header sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)] transition-shadow">
+    <header data-cover={overCover && !mobileSearchOpen} className="vd-header vd-glass-nav sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-[var(--border-subtle)] transition-shadow">
       {/* Primary Header Bar */}
       <div className="max-w-[1440px] mx-auto px-3 sm:px-6 xl:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Mobile Menu + Brand Emblem & Wordmark */}
@@ -123,7 +129,7 @@ export function Navbar() {
             className="flex items-center group py-1 min-h-[44px] min-w-0"
             aria-label="VIDEYA Home"
           >
-            <VideyaLogo variant="header" surface="dark" />
+            <VideyaLogo variant="header" surface={isHeaderLight ? 'light' : 'dark'} />
           </Link>
         </div>
 
@@ -158,7 +164,7 @@ export function Navbar() {
           <div ref={desktopSearchContainerRef} className="hidden lg:block relative">
             <form
               onSubmit={handleSearchSubmit}
-              className="flex items-center border border-[var(--border-subtle)] bg-[var(--color-ice-blue)]/40 rounded-full px-1 focus-within:border-[var(--color-fuchsia)] focus-within:bg-white focus-within:shadow-xs transition-all"
+              className="vd-glass-search flex items-center border border-[var(--border-subtle)] bg-[var(--color-ice-blue)]/40 rounded-full px-1 focus-within:border-[var(--color-fuchsia)] focus-within:bg-white focus-within:shadow-xs transition-all"
               role="search"
             >
               <Search className="w-3.5 h-3.5 ml-2.5 text-[var(--color-deep-blue)] shrink-0" />

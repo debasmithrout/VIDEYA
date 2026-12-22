@@ -5,9 +5,11 @@ import { SectionCard, StatusBadge } from '@/components/common/AdminPrimitives';
 import { ConfirmationDialog, InlineFeedback } from '@/components/common/CommercePrimitives';
 import { getStaffInitials } from '@/components/staff/staffDisplayHelpers';
 import { ROLE_LABELS, useAdminAuth } from '@/context/AdminAuthContext';
+import { useAdminTheme } from '@/context/AdminThemeContext';
 
 export function AccountSettingsSection() {
   const { session, permissions, signOut } = useAdminAuth();
+  const { themePreference, resolvedTheme } = useAdminTheme();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -72,37 +74,35 @@ export function AccountSettingsSection() {
       </SectionCard>
 
       <SectionCard
-        title="Appearance & Roadmap Transparency"
-        eyebrow="Phase 9.6 Light Command Center palette (planned theme systems deferred)."
+        title="Appearance & Liquid Glass Status"
+        eyebrow="Live Light / Dark / System theme support (change anytime in General or header toggle)."
         action={
           <span className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#475569]">
             <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-            Light (Default v1.0)
+            {resolvedTheme} ({themePreference})
           </span>
         }
       >
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[#111827]">Dark Mode (Planned Future Phase)</p>
-              <StatusBadge label="Roadmap Backlog" tone="neutral" />
+              <p className="text-xs font-semibold text-[#111827]">Light / Dark / System Themes</p>
+              <StatusBadge label="Live (Stage D)" tone="success" />
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
-              Planned Header quick toggle + Light / Dark / System selector. Intentionally deferred
-              from Phase 9.6 so no non-functional theme controls ship prematurely.
+              Default is Light. Switch instantly using the Sun/Moon toggle in the Admin header or choose Light, Dark, or System inside General Settings.
             </p>
           </div>
           <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-[#111827]">
                 <Sparkles className="h-3.5 w-3.5 text-[#0A84FF]" aria-hidden="true" />
-                Liquid Glass UI (Planned Future Phase)
+                Admin Liquid Glass UI
               </span>
-              <StatusBadge label="Audit Required" tone="neutral" />
+              <StatusBadge label="Awaiting Owner Approval" tone="warning" />
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
-              Requires React 19 / Tailwind 4 / WebGL2 GPU capability & reduced-motion audit before
-              enabling Light Standard through System Liquid Glass presets.
+              Not enabled in Admin yet. Requires explicit owner approval before adding translucent chrome over operational workspaces.
             </p>
           </div>
         </div>

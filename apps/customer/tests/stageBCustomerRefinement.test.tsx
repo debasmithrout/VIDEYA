@@ -197,8 +197,9 @@ test('Stage B 6: AccountShellLayout and VIP page render collapsible sidebar, red
   assert.equal(vipHtml.includes('1–4 delivered non-refunded orders'), true);
   assert.equal(vipHtml.includes('20+ delivered non-refunded orders'), true);
 
-  // Confirm Stage D Appearance / Liquid Glass controls were NOT prematurely added
+  // Stage B guarded against premature toggles; Stage D activates real accessible Appearance controls (Light default, Glass OFF).
   const settingsSource = readSrc('src/pages/account/AccountSubSectionPage.tsx');
-  assert.equal(settingsSource.includes('type="checkbox"'), false);
-  assert.equal(settingsSource.includes('role="switch"'), false);
+  assert.equal(settingsSource.includes('role="radiogroup"'), true);
+  assert.equal(settingsSource.includes('data-testid="liquid-glass-toggle"'), true);
+  assert.equal(settingsSource.includes('role="switch"'), true);
 });

@@ -200,12 +200,12 @@ test('Phase 9.6 Activity Logs helpers: DTO snapshot serialization, redaction, ca
   assert.equal(failedOnly[0].id, 'log-1');
 });
 
-test('Phase 9.6 Settings validation & SSR contract: honest v1.0 policy lock, zero fake connectivity or theme controls', () => {
+test('Phase 9.6 Settings validation & SSR contract: honest v1.0 policy lock, zero fake connectivity, Stage D theme active', () => {
   const settingsHtml = renderAdmin(React.createElement(SettingsReadOnlyPolicyView), '/settings');
   assert.ok(settingsHtml.includes('Read-Only in v1.0'));
   assert.equal(settingsHtml.includes('type="submit"'), false);
   assert.equal(settingsHtml.includes('Connected'), false);
-  assert.ok(settingsHtml.includes('Light (Default v1.0)'));
+  assert.ok(settingsHtml.includes('Appearance: light (light)'));
 
   const validDraft: StoreSettings = {
     storeName: 'VIDEYA Atelier',

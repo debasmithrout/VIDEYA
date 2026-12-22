@@ -7,6 +7,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
 import { CustomerAuthProvider, useCustomerAuth } from '@/context/CustomerAuthContext';
 import { StorefrontProvider, useStorefront } from '@/context/StorefrontContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import {
   CustomerSettingsPage,
   CustomerVipPlaceholderPage,
@@ -238,6 +239,7 @@ function RequireCustomerAuth({ children }: { children: ReactNode }) {
 
 export function App() {
   return (
+    <ThemeProvider>
     <BrowserRouter>
       <CustomerAuthProvider>
         <StorefrontProvider>
@@ -373,6 +375,7 @@ export function App() {
         </StorefrontProvider>
       </CustomerAuthProvider>
     </BrowserRouter>
+    </ThemeProvider>
   );
 }
 

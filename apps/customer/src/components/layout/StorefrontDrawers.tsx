@@ -118,7 +118,7 @@ export function StorefrontDrawers() {
         onClick={closeDrawer}
       />
 
-      <aside className="relative z-10 w-full max-w-md bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] h-full flex flex-col border-l border-[var(--border-strong)] deck-elevation animate-drawer-right">
+      <aside className="vd-glass-drawer relative z-10 w-full max-w-md bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] h-full flex flex-col border-l border-[var(--border-strong)] deck-elevation animate-drawer-right">
         {/* Drawer Header */}
         <div className="px-6 py-5 bg-[var(--color-deep-blue)] text-white flex items-center justify-between border-b border-white/15">
           <div className="flex items-center gap-3">

@@ -29,7 +29,7 @@ export function Confirmations({ children }: { children: ReactNode }) {
   useEffect(() => () => clearTimeout(timer.current), []);
   return <Announce.Provider value={announce}>
     {children}
-    {notice && <div role="status" className="store-note" key={notice.text}>
+    {notice && <div role="status" className="store-note vd-glass-toast" key={notice.text}>
       <ConfirmationMark />{notice.text}
     </div>}
   </Announce.Provider>;

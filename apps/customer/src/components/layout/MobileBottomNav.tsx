@@ -239,7 +239,7 @@ export function MobileBottomNav() {
         <nav
           aria-label="Primary mobile navigation"
           data-testid="mobile-bottom-nav"
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[var(--border-strong)] pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_28px_-12px_rgba(19,67,113,0.22)]"
+          className="vd-glass-dock lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[var(--border-strong)] pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_28px_-12px_rgba(19,67,113,0.22)]"
         >
         <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
           {/* 1. Home */}

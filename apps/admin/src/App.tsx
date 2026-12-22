@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AdminAuthProvider, useAdminAuth } from '@/context/AdminAuthContext';
 import { AdminStoreProvider } from '@/context/AdminStoreContext';
+import { AdminThemeProvider } from '@/context/AdminThemeContext';
 import { AdminLoginPage } from '@/pages/AdminLoginPage';
 import { AnalyticsPage } from '@/pages/AnalyticsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -111,6 +112,7 @@ class AdminErrorBoundary extends Component<
 
 export function App() {
   return (
+    <AdminThemeProvider>
     <AdminErrorBoundary>
     <AdminAuthProvider>
       <AdminStoreProvider>
@@ -246,6 +248,7 @@ export function App() {
       </AdminStoreProvider>
     </AdminAuthProvider>
     </AdminErrorBoundary>
+    </AdminThemeProvider>
   );
 }
 

@@ -3,8 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#08090c" />
+    <meta name="theme-color" content="#EFF1F4" />
     <script>
+      (function () {
+        var root = document.documentElement;
+        var resolved = 'light';
+        try {
+          var raw = window.localStorage.getItem('videya_customer_theme');
+          if (raw === 'dark' || raw === 'light') {
+            resolved = raw;
+          } else if (raw === 'system') {
+            resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+        } catch (e) {
+          resolved = 'light';
+        }
+        root.dataset.theme = resolved;
+        root.classList.toggle('dark', resolved === 'dark');
+        root.style.colorScheme = resolved;
+        try {
+          var glass = window.localStorage.getItem('videya_customer_liquid_glass') === 'true';
+          if (glass) {
+            root.dataset.glass = 'true';
+          } else {
+            delete root.dataset.glass;
+          }
+        } catch (e) {
+          delete root.dataset.glass;
+        }
+      })();
       if (location.pathname === '/') {
         const cover = document.createElement('link');
         cover.rel = 'preload';

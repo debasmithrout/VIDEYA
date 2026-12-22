@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Bell, Building2, Lock, ReceiptIndianRupee, RotateCcw, Save } from 'lucide-react';
+import { Bell, Building2, Lock, Monitor, Moon, ReceiptIndianRupee, RotateCcw, Save, Sun } from 'lucide-react';
 import { SectionCard, StatusBadge } from '@/components/common/AdminPrimitives';
 import { ConfirmationDialog, InlineFeedback } from '@/components/common/CommercePrimitives';
+import { useAdminTheme, type AdminThemePreference } from '@/context/AdminThemeContext';
 import type { StoreSettings } from '@/types/admin';
 
 interface GeneralSettingsSectionProps {
@@ -52,6 +53,76 @@ export function validateStoreSettingsDraft(draft: StoreSettings): ValidationErro
   return errors;
 }
 
+function AdminAppearanceSelectorCard() {
+  const { themePreference, resolvedTheme, setThemePreference } = useAdminTheme();
+  const options: Array<{
+    value: AdminThemePreference;
+    label: string;
+    detail: string;
+    icon: typeof Sun;
+  }> = [
+    { value: 'light', label: 'Light', detail: 'Default workspace', icon: Sun },
+    { value: 'dark', label: 'Dark', detail: 'Deep graphite console', icon: Moon },
+    { value: 'system', label: 'System', detail: `Matches OS (${resolvedTheme})`, icon: Monitor },
+  ];
+
+  return (
+    <SectionCard
+      title="Appearance (Device Preference)"
+      eyebrow="Personal display setting — synced with header toggle; independent from Customer app & server config."
+      action={<StatusBadge label={`Active: ${resolvedTheme}`} tone="accent" />}
+    >
+      <div className="space-y-3">
+        <div
+          role="radiogroup"
+          aria-label="Admin console theme"
+          className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+        >
+          {options.map((opt) => {
+            const Icon = opt.icon;
+            const selected = themePreference === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                data-admin-theme-option={opt.value}
+                onClick={() => setThemePreference(opt.value)}
+                className={`flex min-h-[52px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] ${
+                  selected
+                    ? 'border-[#0A84FF] bg-[#EFF6FF] text-[#0F172A] ring-1 ring-[#0A84FF]'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:border-[#CBD5E1]'
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                    selected
+                      ? 'border-[#0A84FF] bg-[#0A84FF] text-white'
+                      : 'border-[#E2E8F0] bg-white text-[#475569]'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold text-[#111827]">
+                    {opt.label}
+                    {opt.value === 'light' ? ' (Default)' : ''}
+                  </span>
+                  <span className="block text-[11px] text-[#64748B] truncate">{opt.detail}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-[#64748B]">
+          Stored locally under <code className="font-mono">videya_admin_theme</code>. First-time visits default to Light. Admin Liquid Glass is intentionally deferred pending explicit owner approval.
+        </p>
+      </div>
+    </SectionCard>
+  );
+}
+
 export function GeneralSettingsSection({
   settings,
   readOnlyV1Mode,
@@ -78,6 +149,8 @@ export function GeneralSettingsSection({
   if (readOnlyV1Mode) {
     return (
       <div className="space-y-5">
+        <AdminAppearanceSelectorCard />
+
         <div
           role="status"
           className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 sm:flex-row sm:items-start sm:justify-between"
@@ -241,6 +314,8 @@ export function GeneralSettingsSection({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <AdminAppearanceSelectorCard />
+
       <div
         role="status"
         className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between"
