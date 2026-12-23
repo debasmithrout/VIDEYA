@@ -31,6 +31,7 @@ import { FreeShippingProgressBar } from '@/components/checkout/FreeShippingProgr
 import { InvoicePreviewModal } from '@/components/checkout/InvoicePreviewModal';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { getCartItemKey, useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
@@ -39,6 +40,7 @@ import {
   DEV_SUBMISSION_RESULT_PRESETS,
   type DevQuoteScenario,
 } from '@/data/checkoutDevFixtures';
+import { apiClient } from '@/lib/apiClient';
 import { launchCashfreeCheckout } from '@/lib/cashfreeSdk';
 import { formatInr } from '@/services/catalogService';
 import {
@@ -451,6 +453,10 @@ export function CheckoutPage() {
           quote,
           address: selectedAddress,
         });
+        if (response.paymentSessionId.startsWith('sim_session_')) {
+          setPaymentActionError(null);
+          setVerifyingPayment(false);
+        } else {
         try {
           const cfResult = await launchCashfreeCheckout({
             paymentSessionId: response.paymentSessionId,
@@ -490,6 +496,7 @@ export function CheckoutPage() {
           );
         } finally {
           setVerifyingPayment(false);
+        }
         }
       } else {
         setSubmittedSnapshot(null);
@@ -532,6 +539,9 @@ export function CheckoutPage() {
         }));
         if (nextState === 'payment_successful') {
           clearCart();
+          if (refreshServerCart) {
+            void refreshServerCart();
+          }
         }
       } catch (err) {
         setPaymentActionError(
@@ -737,8 +747,8 @@ export function CheckoutPage() {
           </span>
         </div>
 
-        {/* DEV / VERCEL PREVIEW Controls Banner (Strictly compiled out of production bundles) */}
-        {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
+        {/* Isolated QA Fixture Controls Banner (Strictly disabled in normal mode & production bundles) */}
+        {isCustomerQaFixtureModeEnabled() && (
           <div className="bg-[var(--color-deep-blue)] text-white p-3.5 rounded-arch border border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-start sm:items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5 sm:mt-0" />
@@ -836,6 +846,61 @@ export function CheckoutPage() {
                   </div>
                 )}
 
+                {Boolean(submissionResult?.paymentSessionId?.startsWith('sim_session_')) &&
+                  (submissionState === 'payment_pending' || submissionState === 'payment_failed') &&
+                  submissionResult?.orderId && (
+                    <div
+                      data-testid="local-payment-simulator-panel"
+                      className="p-4 bg-[var(--color-ice-blue)]/60 border border-dashed border-[var(--color-deep-blue)] rounded-arch space-y-3"
+                    >
+                      <div className="space-y-1">
+                        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--color-deep-blue)]">
+                          LOCAL TEST PAYMENT SIMULATOR (NO REAL MONEY)
+                        </p>
+                        <p className="text-xs text-[var(--ink-secondary)]">
+                          Select a simulated outcome below. The backend will still run real verification via{' '}
+                          <code className="font-mono text-[11px]">POST /api/v1/checkout/payments/verify</code>.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(
+                          [
+                            { outcome: 'PAID', label: 'Simulate Paid', className: 'bg-emerald-700 hover:bg-emerald-800 text-white' },
+                            { outcome: 'FAILED', label: 'Simulate Failed', className: 'bg-rose-700 hover:bg-rose-800 text-white' },
+                            { outcome: 'PENDING', label: 'Simulate Pending', className: 'bg-amber-600 hover:bg-amber-700 text-white' },
+                            { outcome: 'USER_DROPPED', label: 'Cancel / Drop', className: 'bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white' },
+                          ] as const
+                        ).map((btn) => (
+                          <button
+                            key={btn.outcome}
+                            type="button"
+                            disabled={verifyingPayment}
+                            onClick={async () => {
+                              setPaymentActionError(null);
+                              setVerifyingPayment(true);
+                              try {
+                                await apiClient.post('/checkout/payments/local-sim/outcome', {
+                                  orderId: submissionResult.orderId,
+                                  outcome: btn.outcome,
+                                });
+                                await handleVerifyReturnedOrder(submissionResult.orderId);
+                              } catch (err) {
+                                setPaymentActionError(
+                                  err instanceof Error ? err.message : 'Local payment simulation failed.'
+                                );
+                              } finally {
+                                setVerifyingPayment(false);
+                              }
+                            }}
+                            className={`px-3.5 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp cursor-pointer disabled:opacity-60 transition-colors ${btn.className}`}
+                          >
+                            {btn.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                 <div className="flex flex-wrap gap-3 pt-2 border-t border-[var(--border-subtle)]">
                   {(submissionState === 'payment_pending' || submissionState === 'payment_failed') &&
                     submissionResult?.orderId && (
@@ -853,7 +918,7 @@ export function CheckoutPage() {
                                 prev ? { ...prev, paymentSessionId: retried.paymentSessionId } : prev
                               );
                             }
-                            if (sessionId) {
+                            if (sessionId && !sessionId.startsWith('sim_session_')) {
                               await launchCashfreeCheckout({
                                 paymentSessionId: sessionId,
                                 returnUrl: `${window.location.origin}/checkout/payment-return?orderId=${encodeURIComponent(submissionResult.orderId)}`,
@@ -1019,7 +1084,9 @@ export function CheckoutPage() {
                                   </Link>
                                   <div className="flex flex-wrap items-center gap-2 mt-0.5">
                                     {(() => {
-                                      const fixtureProduct = PRODUCT_FIXTURES.find((p) => p.id === item.productId);
+                                      const fixtureProduct = isCustomerQaFixtureModeEnabled()
+                                        ? PRODUCT_FIXTURES.find((p) => p.id === item.productId)
+                                        : undefined;
                                       const sizeOptions =
                                         item.availableSizes && item.availableSizes.length > 0
                                           ? item.availableSizes
@@ -1272,13 +1339,13 @@ export function CheckoutPage() {
                           >
                             Sign In / Register <ArrowRight className="w-3.5 h-3.5" />
                           </Link>
-                          {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && (
+                          {isCustomerQaFixtureModeEnabled() && (
                             <button
                               type="button"
                               onClick={enterDevCustomerPreview}
                               className="px-4 py-2.5 border border-[var(--border-strong)] bg-white text-[var(--color-deep-blue)] font-mono text-xs uppercase rounded-arch hover:border-[var(--color-fuchsia)] cursor-pointer"
                             >
-                              Use Demo Preview Addresses (Mock)
+                              Use QA Fixture Addresses (Not Live)
                             </button>
                           )}
                         </div>

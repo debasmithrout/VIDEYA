@@ -267,8 +267,8 @@ export async function adminCrmRoutes(
           .select('qualifying_order_count, tier, updated_at')
           .eq('customer_id', cid)
           .maybeSingle(),
-        db.from('product_reviews').select('id, rating, status, created_at').eq('customer_id', cid),
-        db.from('support_tickets').select('id, ticket_ref, status, created_at').eq('customer_id', cid),
+        db.from('product_reviews').select('id, rating, moderation_status, admin_status, created_at').eq('customer_id', cid),
+        db.from('support_tickets').select('id, ticket_reference, status, created_at').eq('customer_id', cid),
         db
           .from('customer_addresses')
           .select('id, full_name, city, state, pin_code, address_type, is_default')

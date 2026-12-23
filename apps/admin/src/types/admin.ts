@@ -397,8 +397,9 @@ export interface AdminOrder {
   customerPhone: string;
   shippingAddress: string;
   orderDateIst: string;
-  paymentProvider: 'Cashfree';
+  paymentProvider: 'Cashfree' | 'COD';
   paymentStatus: PaymentStatus;
+  refundEligible?: boolean;
   paymentRefId: string;
   orderStatus: OrderStatus;
   shippingStatus:
@@ -416,9 +417,18 @@ export interface AdminOrder {
   totalAmountInr: number;
   discountAppliedInr: number;
   refundStatus: 'none' | 'requested' | 'approved' | 'completed';
+  itemCount?: number;
   items: OrderItemLine[];
   timeline: OrderTimelineEvent[];
 }
+
+export type LoyaltyTier = 'Not Enrolled' | 'Regular' | 'Loyal' | 'Elite' | 'VIP';
+
+export type LoyaltyMembershipStatus =
+  | 'active'
+  | 'expired'
+  | 'not_enrolled'
+  | 'pending_review';
 
 export interface AdminCustomer {
   id: string;
@@ -428,10 +438,27 @@ export interface AdminCustomer {
   city: string;
   accountStatus: 'active' | 'restricted' | 'vip';
   totalOrders: number;
-  totalSpentInr: number;
+  totalSpentInr: number | null;
   joinedAtIst: string;
   lastOrderAtIst: string;
   orderNumbers: string[];
+  emailVerified?: boolean | null;
+  phoneVerified?: boolean | null;
+  savedAddressesCount?: number | null;
+  eligibleCompletedOrders?: number | null;
+  deliveredOrdersCount?: number | null;
+  returnedOrdersCount?: number | null;
+  cancelledOrdersCount?: number | null;
+  grossSpentInr?: number | null;
+  refundedAmountInr?: number | null;
+  netSpentInr?: number | null;
+  loyaltyTier?: LoyaltyTier | null;
+  loyaltyStatus?: LoyaltyMembershipStatus | null;
+  loyaltyStartedAtIst?: string | null;
+  loyaltyExpiresAtIst?: string | null;
+  loyaltyBenefits?: string[];
+  lastEligiblePurchaseAtIst?: string | null;
+  hasIncompleteOrderHistory?: boolean;
 }
 
 export type DiscountType = 'percentage' | 'fixed_inr';
@@ -507,8 +534,24 @@ export interface StaffMember {
   role: AdminRole;
   active: boolean;
   lastActiveIst: string;
+  lastActiveAt?: string | null;
+  createdAt?: string | null;
   mfaEnabled: boolean;
 }
+
+export type KnownActivityResourceType =
+  | 'product'
+  | 'inventory'
+  | 'order'
+  | 'preorder'
+  | 'collection'
+  | 'homepage'
+  | 'discount'
+  | 'shipping'
+  | 'return'
+  | 'review'
+  | 'staff'
+  | 'settings';
 
 export interface ActivityLogEntry {
   id: string;
@@ -516,22 +559,12 @@ export interface ActivityLogEntry {
   adminName: string;
   adminRole: AdminRole;
   action: string;
-  resourceType:
-    | 'product'
-    | 'inventory'
-    | 'order'
-    | 'preorder'
-    | 'collection'
-    | 'homepage'
-    | 'discount'
-    | 'shipping'
-    | 'return'
-    | 'review'
-    | 'staff'
-    | 'settings';
+  resourceType: KnownActivityResourceType | (string & {});
   resourceLabel: string;
   beforeValue?: string;
   afterValue?: string;
+  metadataJson?: Record<string, unknown>;
+  createdAt?: string;
   timestampIst: string;
 }
 

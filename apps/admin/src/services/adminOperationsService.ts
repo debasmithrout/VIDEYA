@@ -285,38 +285,38 @@ export async function saveAdminCollection(
 
   const saved = isNew
     ? unwrapCol(
-        (
-          await adminApiClient.post<{ collection?: AdminCollection } | AdminCollection>(
-            '/admin/collections',
-            {
-              slug: collection.slug,
-              title: collection.title,
-              description: collection.description,
-              coverImageUrl: collection.coverImageUrl,
-              productIds: collection.productIds,
-              sortOrder: collection.sortOrder,
-              published: collection.published,
-              launchDateIst: collection.launchDateIst,
-              closingDateIst: collection.closingDateIst,
-            }
-          )
-        ).data
-      )
+      (
+        await adminApiClient.post<{ collection?: AdminCollection } | AdminCollection>(
+          '/admin/collections',
+          {
+            slug: collection.slug,
+            title: collection.title,
+            description: collection.description,
+            coverImageUrl: collection.coverImageUrl,
+            productIds: collection.productIds,
+            sortOrder: collection.sortOrder,
+            published: collection.published,
+            launchDateIst: collection.launchDateIst,
+            closingDateIst: collection.closingDateIst,
+          }
+        )
+      ).data
+    )
     : unwrapCol(
-        (
-          await adminApiClient.patch<{ collection?: AdminCollection } | AdminCollection>(
-            `/admin/collections/${encodeURIComponent(collection.id)}`,
-            {
-              title: collection.title,
-              description: collection.description,
-              coverImageUrl: collection.coverImageUrl,
-              sortOrder: collection.sortOrder,
-              launchDateIst: collection.launchDateIst,
-              closingDateIst: collection.closingDateIst,
-            }
-          )
-        ).data
-      );
+      (
+        await adminApiClient.patch<{ collection?: AdminCollection } | AdminCollection>(
+          `/admin/collections/${encodeURIComponent(collection.id)}`,
+          {
+            title: collection.title,
+            description: collection.description,
+            coverImageUrl: collection.coverImageUrl,
+            sortOrder: collection.sortOrder,
+            launchDateIst: collection.launchDateIst,
+            closingDateIst: collection.closingDateIst,
+          }
+        )
+      ).data
+    );
 
   if (Array.isArray(collection.productIds)) {
     const putRes = await adminApiClient.put<{ collection?: AdminCollection } | AdminCollection>(
@@ -386,6 +386,17 @@ export async function saveAdminDrop(
     }
   );
   return unwrapDrop(res.data);
+}
+
+export async function evaluateAdminDropSchedule(
+  id: string,
+  atTimeIso?: string
+): Promise<DropScheduleItem> {
+  const res = await adminApiClient.post<{ drop?: DropScheduleItem } | DropScheduleItem>(
+    `/admin/drops/${encodeURIComponent(id)}/evaluate-schedule`,
+    atTimeIso ? { atTimeIso } : {}
+  );
+  return 'drop' in res.data && res.data.drop ? res.data.drop : (res.data as DropScheduleItem);
 }
 
 // ============================================================================
@@ -482,13 +493,257 @@ export async function fetchAdminPreOrderCustomers(
   return Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
 }
 
+import { formatIstShort } from '@/utils/format';
+
 // ============================================================================
 // Orders, Fulfillments, Shipments, Refunds & Delivery OTP Issue (e8e67f65)
 // ============================================================================
 
+function deriveShippingStatusFromOrder(
+  orderStatus: OrderStatus,
+  rawShippingStatus?: unknown
+): AdminOrder['shippingStatus'] {
+  if (typeof rawShippingStatus === 'string' && rawShippingStatus.length > 0) {
+    return rawShippingStatus as AdminOrder['shippingStatus'];
+  }
+  switch (orderStatus) {
+    case 'delivered':
+      return 'delivered';
+    case 'out_for_delivery':
+      return 'out_for_delivery';
+    case 'shipped':
+      return 'in_transit';
+    case 'packed':
+      return 'manifested';
+    case 'cancelled':
+    case 'failed':
+      return 'cancelled';
+    case 'returned':
+    case 'refunded':
+      return 'rto';
+    default:
+      return 'not_shipped';
+  }
+}
+
+function formatShippingAddressValue(raw: unknown, rec: Record<string, unknown>): string {
+  if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
+  if (raw && typeof raw === 'object') {
+    const addr = raw as Record<string, unknown>;
+    const parts = [
+      addr.houseFlatNumber,
+      addr.streetArea,
+      addr.city,
+      addr.state,
+      addr.pinCode,
+    ]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim());
+    if (parts.length > 0) return parts.join(', ');
+  }
+  const city = typeof rec.destinationCity === 'string' ? rec.destinationCity.trim() : '';
+  const state = typeof rec.destinationState === 'string' ? rec.destinationState.trim() : '';
+  if (city && state) return `${city}, ${state}`;
+  return city || state || 'Address available in detail view';
+}
+
+function normalizeOrderItemLine(raw: unknown): AdminOrder['items'][number] {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Malformed order item received from Admin API.');
+  }
+  const item = raw as Record<string, unknown>;
+  const qty = Number(item.quantity ?? 1);
+  const unitPriceInr =
+    typeof item.unitPriceInr === 'number'
+      ? item.unitPriceInr
+      : typeof item.unitSellingPaise === 'number'
+        ? Math.round(item.unitSellingPaise / 100)
+        : 0;
+  return {
+    id: String(item.id ?? `${item.productId ?? 'item'}-${item.sku ?? 'sku'}`),
+    productId: String(item.productId ?? ''),
+    productName: String(item.productName ?? item.title ?? 'Order item'),
+    sku: String(item.sku ?? ''),
+    size: (item.size as AdminOrder['items'][number]['size']) ?? 'M',
+    colorName: String(item.colorName ?? 'Default'),
+    quantity: Number.isFinite(qty) && qty > 0 ? qty : 1,
+    unitPriceInr: Number.isFinite(unitPriceInr) ? unitPriceInr : 0,
+    isPreOrder: Boolean(item.isPreOrder),
+  };
+}
+
+function normalizeOrderTimelineEvent(raw: unknown, index = 0): AdminOrder['timeline'][number] {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Malformed order timeline entry received from Admin API.');
+  }
+  const ev = raw as Record<string, unknown>;
+  const timestamp = String(ev.timestamp ?? '');
+  return {
+    id: String(ev.id ?? `${ev.key ?? 'ev'}-${timestamp || index}`),
+    timestampIst: String(ev.timestampIst ?? (timestamp ? formatIstShort(timestamp) : '—')),
+    statusLabel: String(ev.statusLabel ?? ev.label ?? ev.status ?? ev.key ?? 'Updated'),
+    actor: String(ev.actor ?? ev.locationOrHub ?? 'VIDEYA System'),
+    note: String(ev.note ?? ev.description ?? ''),
+  };
+}
+
+/**
+ * Normalizes backend AdminOrderSummaryDto, AdminOrderDetailDto, or OrderRecord
+ * into the AdminOrder view model. Fails closed on non-object or malformed payloads.
+ */
+export function normalizeAdminOrder(raw: unknown): AdminOrder {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Malformed order payload received from Admin API.');
+  }
+  const rec = raw as Record<string, unknown>;
+  const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+  const orderNumber = typeof rec.orderNumber === 'string' ? rec.orderNumber.trim() : '';
+  const orderStatus = typeof rec.orderStatus === 'string' ? (rec.orderStatus as OrderStatus) : null;
+  const paymentStatus =
+    typeof rec.paymentStatus === 'string' ? (rec.paymentStatus as AdminOrder['paymentStatus']) : null;
+
+  if (!id || !orderNumber || !orderStatus || !paymentStatus) {
+    throw new Error('Incomplete order payload received from Admin API.');
+  }
+
+  const billing =
+    rec.billing && typeof rec.billing === 'object'
+      ? (rec.billing as Record<string, unknown>)
+      : null;
+
+  const rawItems = rec.items;
+  if (rawItems !== undefined && !Array.isArray(rawItems)) {
+    throw new Error('Malformed order items field received from Admin API.');
+  }
+  const items = Array.isArray(rawItems) ? rawItems.map(normalizeOrderItemLine) : [];
+
+  const rawTimeline = rec.timeline;
+  if (rawTimeline !== undefined && !Array.isArray(rawTimeline)) {
+    throw new Error('Malformed order timeline field received from Admin API.');
+  }
+  const timeline = Array.isArray(rawTimeline) ? rawTimeline.map(normalizeOrderTimelineEvent) : [];
+
+  const computedItemCount =
+    items.length > 0
+      ? items.reduce((sum, i) => sum + i.quantity, 0)
+      : typeof rec.itemCount === 'number' && Number.isFinite(rec.itemCount)
+        ? Math.max(0, Math.floor(rec.itemCount))
+        : 0;
+
+  const totalAmountInr =
+    typeof rec.totalAmountInr === 'number' && Number.isFinite(rec.totalAmountInr)
+      ? rec.totalAmountInr
+      : billing && typeof billing.finalPayableInr === 'number'
+        ? billing.finalPayableInr
+        : 0;
+
+  const discountAppliedInr =
+    typeof rec.discountAppliedInr === 'number' && Number.isFinite(rec.discountAppliedInr)
+      ? rec.discountAppliedInr
+      : billing
+        ? Math.round(
+          (Number(billing.productDiscountPaise ?? 0) +
+            Number(billing.couponDiscountPaise ?? 0)) /
+          100
+        )
+        : 0;
+
+  const createdAtRaw = typeof rec.createdAt === 'string' ? rec.createdAt : '';
+  const orderDateIst =
+    typeof rec.orderDateIst === 'string' && rec.orderDateIst.trim().length > 0
+      ? rec.orderDateIst
+      : createdAtRaw
+        ? formatIstShort(createdAtRaw)
+        : '—';
+
+  const shippingObj =
+    rec.shippingAddress && typeof rec.shippingAddress === 'object'
+      ? (rec.shippingAddress as Record<string, unknown>)
+      : null;
+
+  const shipmentObj =
+    rec.shipment && typeof rec.shipment === 'object'
+      ? (rec.shipment as Record<string, unknown>)
+      : null;
+
+  const refundObj =
+    rec.refund && typeof rec.refund === 'object'
+      ? (rec.refund as Record<string, unknown>)
+      : null;
+
+  const refundStatus: AdminOrder['refundStatus'] =
+    rec.refundStatus === 'requested' ||
+      rec.refundStatus === 'approved' ||
+      rec.refundStatus === 'completed'
+      ? rec.refundStatus
+      : refundObj?.status === 'completed' || paymentStatus === 'refunded'
+        ? 'completed'
+        : refundObj?.status === 'pending'
+          ? 'requested'
+          : 'none';
+
+  return {
+    id,
+    orderNumber,
+    customerId: String(rec.customerId ?? ''),
+    customerName: String(rec.customerName ?? shippingObj?.fullName ?? 'Customer'),
+    customerEmail: String(rec.customerEmail ?? ''),
+    customerPhone: String(rec.customerPhone ?? shippingObj?.mobileNumber ?? ''),
+    shippingAddress: formatShippingAddressValue(rec.shippingAddress, rec),
+    orderDateIst,
+    paymentProvider:
+      rec.paymentProvider === 'COD' || rec.paymentMethod === 'cod' ? 'COD' : 'Cashfree',
+    paymentStatus,
+    ...(typeof rec.refundEligible === 'boolean' ? { refundEligible: rec.refundEligible } : {}),
+    paymentRefId: String(rec.paymentRefId ?? rec.gatewayOrderRef ?? ''),
+    orderStatus,
+    shippingStatus: deriveShippingStatusFromOrder(
+      orderStatus,
+      rec.shippingStatus ?? shipmentObj?.deliveryStatus
+    ),
+    trackingNumber:
+      typeof rec.trackingNumber === 'string'
+        ? rec.trackingNumber
+        : typeof shipmentObj?.trackingNumber === 'string'
+          ? shipmentObj.trackingNumber
+          : null,
+    courierName:
+      typeof rec.courierName === 'string'
+        ? rec.courierName
+        : typeof shipmentObj?.courierName === 'string'
+          ? shipmentObj.courierName
+          : null,
+    totalAmountInr,
+    discountAppliedInr,
+    refundStatus,
+    itemCount: computedItemCount,
+    items,
+    timeline,
+  };
+}
+
 export async function fetchAdminOrders(): Promise<AdminOrder[]> {
-  const res = await adminApiClient.get<{ items: AdminOrder[] } | AdminOrder[]>('/admin/orders');
-  return Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  const res = await adminApiClient.get<{ items?: unknown[] } | unknown[]>('/admin/orders');
+  const rawList = Array.isArray(res.data)
+    ? res.data
+    : res.data && typeof res.data === 'object' && Array.isArray(res.data.items)
+      ? res.data.items
+      : null;
+  if (rawList === null) {
+    throw new Error('Malformed orders list response received from Admin API.');
+  }
+  return rawList.map(normalizeAdminOrder);
+}
+
+export async function fetchAdminOrderDetail(orderId: string): Promise<AdminOrder> {
+  const res = await adminApiClient.get<{ order?: unknown } | unknown>(
+    `/admin/orders/${encodeURIComponent(orderId)}`
+  );
+  const rawOrder =
+    res.data && typeof res.data === 'object' && 'order' in res.data
+      ? (res.data as { order?: unknown }).order
+      : res.data;
+  return normalizeAdminOrder(rawOrder);
 }
 
 export async function updateAdminOrderStatus(
@@ -496,23 +751,27 @@ export async function updateAdminOrderStatus(
   nextStatus: OrderStatus,
   note?: string
 ): Promise<AdminOrder> {
-  const res = await adminApiClient.patch<{ order?: AdminOrder } | AdminOrder>(
+  const res = await adminApiClient.patch<{ order?: unknown } | unknown>(
     `/admin/orders/${encodeURIComponent(orderId)}/status`,
     { nextStatus, ...(note?.trim() ? { note: note.trim() } : {}) }
   );
-  return 'order' in res.data && res.data.order
-    ? res.data.order
-    : (res.data as AdminOrder);
+  const rawOrder =
+    res.data && typeof res.data === 'object' && 'order' in res.data
+      ? (res.data as { order?: unknown }).order
+      : res.data;
+  return normalizeAdminOrder(rawOrder);
 }
 
 export async function cancelAdminOrder(orderId: string, reason: string): Promise<AdminOrder> {
-  const res = await adminApiClient.post<{ order?: AdminOrder } | AdminOrder>(
+  const res = await adminApiClient.post<{ order?: unknown } | unknown>(
     `/admin/orders/${encodeURIComponent(orderId)}/cancel`,
     { reason: reason.trim() }
   );
-  return 'order' in res.data && res.data.order
-    ? res.data.order
-    : (res.data as AdminOrder);
+  const rawOrder =
+    res.data && typeof res.data === 'object' && 'order' in res.data
+      ? (res.data as { order?: unknown }).order
+      : res.data;
+  return normalizeAdminOrder(rawOrder);
 }
 
 export async function refundAdminOrder(
@@ -546,7 +805,10 @@ export async function fulfillAdminOrder(
     },
     { headers: { 'Idempotency-Key': idempotencyKey } }
   );
-  return res.data;
+  return {
+    ...res.data,
+    ...(res.data?.order ? { order: normalizeAdminOrder(res.data.order) } : {}),
+  };
 }
 
 export async function issueAdminOrderDeliveryOtp(
@@ -593,9 +855,113 @@ export async function manifestAdminOrderShipment(
 // Staff & Activity Logs (e8e67f65)
 // ============================================================================
 
+function formatOpsTimestampIst(raw?: string | null, fallback = 'Never'): string {
+  const clean = (raw ?? '').trim();
+  if (!clean) return fallback;
+  if (/ist$/i.test(clean)) return clean;
+  const parsed = Date.parse(clean);
+  if (Number.isNaN(parsed)) return clean;
+  return (
+    new Date(parsed).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }) + ' IST'
+  );
+}
+
+const SENSITIVE_AUDIT_KEY_RE =
+  /(password|passphrase|secret|token|hash|otp|cookie|authorization|apikey|api_key|private|session_key|recovery_code)/i;
+
+function redactAuditValue(input: unknown, depth = 0): unknown {
+  if (input === null || input === undefined) return undefined;
+  if (depth > 4) return '[TRUNCATED]';
+  if (typeof input === 'string') {
+    if (/Bearer\s+[A-Za-z0-9._-]+/i.test(input)) return '[REDACTED_BEARER]';
+    if (/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(input)) return '[REDACTED_JWT]';
+    return input;
+  }
+  if (Array.isArray(input)) {
+    return input.map((v) => redactAuditValue(v, depth + 1));
+  }
+  if (typeof input === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      if (SENSITIVE_AUDIT_KEY_RE.test(k)) {
+        out[k] = '[REDACTED]';
+      } else {
+        out[k] = redactAuditValue(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return input;
+}
+
+function serializeAuditSnapshot(raw: unknown): string | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const safe = redactAuditValue(raw);
+  if (typeof safe === 'string') return safe.trim() || undefined;
+  try {
+    return JSON.stringify(safe);
+  } catch {
+    return '[UNSERIALIZABLE_SNAPSHOT]';
+  }
+}
+
+export function normalizeStaffMemberDto(raw: StaffMember & { lastActiveAt?: string | null; createdAt?: string | null }): StaffMember {
+  return {
+    id: raw.id,
+    name: raw.name || 'Unnamed Staff',
+    email: raw.email,
+    role: raw.role,
+    active: Boolean(raw.active),
+    mfaEnabled: Boolean(raw.mfaEnabled),
+    lastActiveAt: raw.lastActiveAt ?? null,
+    createdAt: raw.createdAt ?? null,
+    lastActiveIst:
+      raw.lastActiveIst && raw.lastActiveIst.trim()
+        ? raw.lastActiveIst
+        : formatOpsTimestampIst(raw.lastActiveAt, 'Never'),
+  };
+}
+
+export function normalizeActivityLogDto(
+  raw: ActivityLogEntry & { beforeValue?: unknown; afterValue?: unknown; metadataJson?: unknown; createdAt?: string }
+): ActivityLogEntry {
+  const createdAt = raw.createdAt ?? undefined;
+  const safeMeta =
+    raw.metadataJson && typeof raw.metadataJson === 'object' && !Array.isArray(raw.metadataJson)
+      ? (redactAuditValue(raw.metadataJson) as Record<string, unknown>)
+      : undefined;
+
+  return {
+    id: raw.id,
+    adminId: raw.adminId || 'system',
+    adminName: raw.adminName || 'System / Unspecified',
+    adminRole: raw.adminRole,
+    action: raw.action || 'UNSPECIFIED_ACTION',
+    resourceType: raw.resourceType || 'system',
+    resourceLabel: raw.resourceLabel || '—',
+    beforeValue: serializeAuditSnapshot(raw.beforeValue),
+    afterValue: serializeAuditSnapshot(raw.afterValue),
+    metadataJson: safeMeta,
+    createdAt,
+    timestampIst:
+      raw.timestampIst && raw.timestampIst.trim()
+        ? raw.timestampIst
+        : formatOpsTimestampIst(createdAt, 'Unknown Time'),
+  };
+}
+
 export async function fetchAdminStaffMembers(): Promise<StaffMember[]> {
   const res = await adminApiClient.get<StaffMember[] | { items: StaffMember[] }>('/admin/staff');
-  return Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  const rows = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  return rows.map(normalizeStaffMemberDto);
 }
 
 export async function inviteAdminStaffMember(payload: {
@@ -607,7 +973,10 @@ export async function inviteAdminStaffMember(payload: {
     '/admin/staff/invite',
     payload
   );
-  return res.data;
+  return {
+    ...res.data,
+    staff: res.data?.staff ? normalizeStaffMemberDto(res.data.staff) : undefined,
+  };
 }
 
 export async function updateAdminStaffStatus(
@@ -618,12 +987,14 @@ export async function updateAdminStaffStatus(
     `/admin/staff/${encodeURIComponent(staffId)}/status`,
     { active }
   );
-  return 'staff' in res.data && res.data.staff ? res.data.staff : (res.data as StaffMember);
+  const member = 'staff' in res.data && res.data.staff ? res.data.staff : (res.data as StaffMember);
+  return normalizeStaffMemberDto(member);
 }
 
 export async function fetchAdminActivityLogs(): Promise<ActivityLogEntry[]> {
   const res = await adminApiClient.get<ActivityLogEntry[] | { items: ActivityLogEntry[] }>(
     '/admin/logs'
   );
-  return Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  const rows = Array.isArray(res.data) ? res.data : (res.data?.items ?? []);
+  return rows.map(normalizeActivityLogDto);
 }

@@ -165,10 +165,32 @@ test('adminOperationsService aligns all e8e67f65 payloads, response wrappers, an
     if (url.endsWith('/admin/orders/ord-1/status')) {
       const parsed = JSON.parse(body || '{}');
       assert.equal(parsed.nextStatus, 'processing');
-      return jsonRes(200, { success: true, data: { order: { id: 'ord-1', orderStatus: 'processing' } }, error: null });
+      return jsonRes(200, {
+        success: true,
+        data: {
+          order: {
+            id: 'ord-1',
+            orderNumber: 'VDY-2026-0001',
+            orderStatus: 'processing',
+            paymentStatus: 'paid',
+          },
+        },
+        error: null,
+      });
     }
     if (url.endsWith('/admin/orders/ord-1/cancel')) {
-      return jsonRes(200, { success: true, data: { order: { id: 'ord-1', orderStatus: 'cancelled' } }, error: null });
+      return jsonRes(200, {
+        success: true,
+        data: {
+          order: {
+            id: 'ord-1',
+            orderNumber: 'VDY-2026-0001',
+            orderStatus: 'cancelled',
+            paymentStatus: 'refund_required',
+          },
+        },
+        error: null,
+      });
     }
     if (url.endsWith('/admin/shipping/manifest') || url.endsWith('/fulfill')) {
       const parsed = JSON.parse(body || '{}');
