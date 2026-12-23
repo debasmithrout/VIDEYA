@@ -2,13 +2,14 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AuthGuards } from '../../middleware/auth.js';
-import { ValidationError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import {
   buildSuccessEnvelope,
   createSuccessEnvelopeSchema,
   ErrorEnvelopeSchema,
 } from '../../utils/response.js';
 import type { OrderRepositoryPort } from '../orders/ports.js';
+import type { LocalPaymentSimulatorAdapter } from './localSimulatorAdapter.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from './ports.js';
 import type { ReturnRepositoryPort } from '../returns/ports.js';
 import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
@@ -53,6 +54,7 @@ export interface PaymentRoutesOptions {
   orderRepo: OrderRepositoryPort;
   paymentRepo: PaymentRepositoryPort;
   paymentProvider: PaymentProviderPort;
+  localPaymentSimulator?: LocalPaymentSimulatorAdapter;
   returnRepo?: ReturnRepositoryPort;
   guards: AuthGuards;
   transactionalEmail?: TransactionalEmailService;
@@ -139,6 +141,66 @@ export async function paymentRoutes(
       return reply.code(200).send(buildSuccessEnvelope(result));
     }
   );
+
+  // Local-only guarded simulation control endpoint (NEVER registered unless local simulation is active)
+  if (options.localPaymentSimulator) {
+    const simulator = options.localPaymentSimulator;
+    typedApp.post(
+      '/checkout/payments/local-sim/outcome',
+      {
+        preHandler: [options.guards.requireCustomerAuth],
+        schema: {
+          tags: ['Payments'],
+          summary: '[LOCAL SIM ONLY] Set simulated payment outcome before calling /checkout/payments/verify',
+          body: z
+            .object({
+              orderId: z.string().trim().min(1).max(120),
+              outcome: z.enum(['PAID', 'FAILED', 'PENDING', 'USER_DROPPED']),
+              message: z.string().trim().max(240).optional(),
+            })
+            .strict(),
+          response: {
+            200: createSuccessEnvelopeSchema(
+              z.object({
+                orderId: z.string(),
+                orderNumber: z.string(),
+                gatewayOrderRef: z.string(),
+                simulatedOutcome: z.enum(['PAID', 'FAILED', 'PENDING', 'USER_DROPPED']),
+              })
+            ),
+            401: ErrorEnvelopeSchema,
+            404: ErrorEnvelopeSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const order = await options.orderRepo.findByIdForCustomer(
+          request.body.orderId,
+          request.customerAuth!.customer.id
+        );
+        if (!order) {
+          throw new NotFoundError('Order was not found.');
+        }
+
+        const updated = simulator.setSimulatedOutcome({
+          gatewayOrderRef: order.gatewayOrderRef,
+          outcome: request.body.outcome,
+          amountPaise: order.billing.finalPayablePaise,
+          currency: order.billing.currency,
+          message: request.body.message,
+        });
+
+        return reply.code(200).send(
+          buildSuccessEnvelope({
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            gatewayOrderRef: updated.gatewayOrderRef,
+            simulatedOutcome: request.body.outcome,
+          })
+        );
+      }
+    );
+  }
 
   // Encapsulated Cashfree webhook plugin preserving raw body bytes without affecting other routes
   await app.register(async (webhookApp) => {

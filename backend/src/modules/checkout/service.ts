@@ -2,12 +2,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { AppEnv } from '../../config/env.js';
 import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ServiceUnavailableError,
   UnprocessableEntityError,
   ValidationError,
 } from '../../utils/errors.js';
 import type { CustomerRecord } from '../auth/types.js';
+import type { CartRepositoryPort } from '../cart/ports.js';
 import type { CatalogRepositoryPort } from '../catalog/ports.js';
 import type { CatalogProductRecord, CatalogVariantRecord } from '../catalog/types.js';
 import type { CustomerAddressRepositoryPort } from '../customer-addresses/ports.js';
@@ -52,6 +54,7 @@ interface ResolvedCheckoutItem {
 
 export interface CheckoutServiceDeps {
   catalogRepo: CatalogRepositoryPort;
+  cartRepo?: CartRepositoryPort;
   addressRepo: CustomerAddressRepositoryPort;
   orderRepo: OrderRepositoryPort;
   idempotencyRepo: IdempotencyRepositoryPort;
@@ -672,6 +675,16 @@ export class CheckoutService {
       }
     }
 
+    // QA-119: Mandatory authoritative mobile verification gate (prepaid AND COD).
+    // Must reject before acquiring idempotency lock, creating orders, reserving stock, or initiating payments.
+    if (!params.customer.mobileVerified) {
+      throw new ForbiddenError(
+        'Please verify your mobile number before placing an order.',
+        'MOBILE_VERIFICATION_REQUIRED',
+        { mobileVerified: false }
+      );
+    }
+
     if (!this.deps.shippingProvider.isConfigured()) {
       throw new ServiceUnavailableError(
         'Authoritative shipping integration is not configured yet.',
@@ -948,6 +961,11 @@ export class CheckoutService {
           createdOrder.id,
           responsePayload as unknown as Record<string, unknown>
         );
+
+        // QA-113: Clear server cart idempotently after COD order creation succeeds
+        if (this.deps.cartRepo?.isConfigured()) {
+          await this.deps.cartRepo.clearCartForCustomer(params.customer.id).catch(() => undefined);
+        }
 
         await this.deps.transactionalEmail
           ?.notifyOrderConfirmedWithInvoice({

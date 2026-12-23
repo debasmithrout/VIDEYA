@@ -62,6 +62,10 @@ export function toAdminOrderSummary(order: OrderRecord): AdminOrderSummaryDto {
     orderStatus: order.orderStatus,
     paymentStatus: order.paymentStatus,
     paymentMethod: order.paymentMethod,
+    paymentProvider: order.paymentMethod === 'cod' ? 'COD' : 'Cashfree',
+    refundEligible:
+      order.paymentMethod === 'cashfree_online' &&
+      (order.paymentStatus === 'paid' || order.paymentStatus === 'refund_required'),
     totalAmountInr: order.billing.finalPayableInr,
     discountAppliedInr: Math.round(
       (order.billing.productDiscountPaise + order.billing.couponDiscountPaise) / 100

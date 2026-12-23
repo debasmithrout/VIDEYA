@@ -512,6 +512,8 @@ describe('VIDEYA Transactional Email End-to-End Workflows, Retries & Security (M
       headers: { origin: CUSTOMER_ORIGIN },
       payload: { identifier: 'vikram@example.com', password: 'VikramPassword@2026' },
     });
+    const vikramRec = await authHarness.deps.customers.findByEmail('vikram@example.com');
+    if (vikramRec) await authHarness.deps.customers.markContactVerified(vikramRec.id, 'mobile');
     const custCookie = extractCookieValue(custLogin.headers['set-cookie'], CUSTOMER_SESSION_COOKIE)!;
 
     const addrRes = await app.inject({
@@ -936,6 +938,8 @@ describe('VIDEYA Transactional Email End-to-End Workflows, Retries & Security (M
       headers: { origin: CUSTOMER_ORIGIN },
       payload: { identifier: 'safe-res@example.com', password: 'SafePassword@2026' },
     });
+    const safeRec = await authHarness.deps.customers.findByEmail('safe-res@example.com');
+    if (safeRec) await authHarness.deps.customers.markContactVerified(safeRec.id, 'mobile');
     const cookie = extractCookieValue(loginRes.headers['set-cookie'], CUSTOMER_SESSION_COOKIE)!;
 
     const addrRes = await app.inject({

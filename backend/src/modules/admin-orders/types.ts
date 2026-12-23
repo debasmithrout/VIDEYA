@@ -75,6 +75,8 @@ export interface AdminOrderSummaryDto {
   orderStatus: InternalOrderStatus;
   paymentStatus: OrderPaymentStatus;
   paymentMethod: string;
+  paymentProvider: 'Cashfree' | 'COD';
+  refundEligible: boolean;
   totalAmountInr: number;
   discountAppliedInr: number;
   itemCount: number;

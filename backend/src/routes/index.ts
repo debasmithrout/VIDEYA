@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
-import type { AppEnv } from '../config/env.js';
+import { isLocalCommerceSimulationActive, type AppEnv } from '../config/env.js';
 import { createSupabaseClients } from '../config/supabase.js';
 import {
   loadMediaStorageProvider,
@@ -61,6 +61,7 @@ import { SupabaseOutboxRepository } from '../modules/outbox/supabaseRepository.j
 import { OutboxRelayWorker } from '../modules/outbox/worker.js';
 import { TransactionalEmailService } from '../modules/notifications/transactionalEmailService.js';
 import { CashfreeHttpAdapter } from '../modules/payments/cashfreeAdapter.js';
+import { LocalPaymentSimulatorAdapter } from '../modules/payments/localSimulatorAdapter.js';
 import {
   createUnconfiguredPaymentProvider,
   createUnconfiguredPaymentRepository,
@@ -69,6 +70,7 @@ import {
 } from '../modules/payments/ports.js';
 import { paymentRoutes } from '../modules/payments/routes.js';
 import { SupabasePaymentRepository } from '../modules/payments/supabaseRepository.js';
+import { LocalShippingSimulatorAdapter } from '../modules/shipping/localSimulatorAdapter.js';
 import {
   createUnconfiguredShippingProvider,
   type ShippingProviderPort,
@@ -228,9 +230,20 @@ function resolvePhase4Dependencies(
   overrides: Partial<Phase4Dependencies> = {}
 ): Phase4Dependencies {
   const clients = createSupabaseClients(env);
-  const basePaymentProvider = env.cashfree.configured
-    ? new CashfreeHttpAdapter(env)
-    : createUnconfiguredPaymentProvider();
+  const localSimActive = isLocalCommerceSimulationActive(env);
+  if (localSimActive && (env.cashfree.configured || env.shiprocket.configured)) {
+    throw new Error(
+      'Conflicting provider configuration: LOCAL_COMMERCE_SIMULATION_ENABLED=true cannot run with real Cashfree or Shiprocket credentials configured.'
+    );
+  }
+  const basePaymentProvider = localSimActive
+    ? new LocalPaymentSimulatorAdapter()
+    : env.cashfree.configured
+      ? new CashfreeHttpAdapter(env)
+      : createUnconfiguredPaymentProvider();
+  const baseShippingProvider = localSimActive
+    ? new LocalShippingSimulatorAdapter()
+    : createUnconfiguredShippingProvider();
 
   const nonProdEnvTaxRepo =
     env.nodeEnv !== 'production' && env.gst.configured
@@ -243,7 +256,7 @@ function resolvePhase4Dependencies(
         idempotencyRepo: new SupabaseIdempotencyRepository(clients.adminClient),
         paymentRepo: new SupabasePaymentRepository(clients.adminClient),
         paymentProvider: basePaymentProvider,
-        shippingProvider: createUnconfiguredShippingProvider(),
+        shippingProvider: baseShippingProvider,
         taxRepo: new SupabaseProductTaxRepository(clients.adminClient, env),
         couponRepo: new SupabaseCouponRepository(clients.adminClient),
         outboxRepo: new SupabaseOutboxRepository(clients.adminClient),
@@ -253,7 +266,7 @@ function resolvePhase4Dependencies(
         idempotencyRepo: createUnconfiguredIdempotencyRepository(),
         paymentRepo: createUnconfiguredPaymentRepository(),
         paymentProvider: basePaymentProvider,
-        shippingProvider: createUnconfiguredShippingProvider(),
+        shippingProvider: baseShippingProvider,
         taxRepo: nonProdEnvTaxRepo,
         couponRepo: createUnconfiguredCouponRepository(),
         outboxRepo: createUnconfiguredOutboxRepository(),
@@ -366,13 +379,34 @@ export async function registerApiRoutes(
   };
   const authGuards = createAuthGuards(env, authDeps);
   const phase3Deps = resolvePhase3Dependencies(env, options.phase3Dependencies);
+  const localSimActive = isLocalCommerceSimulationActive(env);
+  if (localSimActive && (env.cashfree.configured || env.shiprocket.configured)) {
+    throw new Error(
+      'Conflicting provider configuration: LOCAL_COMMERCE_SIMULATION_ENABLED=true cannot run with real Cashfree or Shiprocket credentials configured.'
+    );
+  }
   const shippingProvider =
     options.phase4Dependencies?.shippingProvider ??
-    (await loadShiprocketShippingProvider(env, { logger: app.log }));
+    (localSimActive
+      ? new LocalShippingSimulatorAdapter()
+      : await loadShiprocketShippingProvider(env, { logger: app.log }));
+  const localPaymentSimulator = localSimActive
+    ? new LocalPaymentSimulatorAdapter()
+    : undefined;
   const phase4Deps = resolvePhase4Dependencies(env, {
     ...options.phase4Dependencies,
     shippingProvider,
+    ...(localPaymentSimulator ? { paymentProvider: localPaymentSimulator } : {}),
   });
+  if (localSimActive) {
+    app.log.warn(
+      {
+        shippingSimulator: shippingProvider instanceof LocalShippingSimulatorAdapter,
+        paymentSimulator: Boolean(localPaymentSimulator),
+      },
+      'LOCAL COMMERCE SIMULATION ACTIVE — no external Cashfree or Shiprocket calls will be made.'
+    );
+  }
   const mediaProvider =
     options.phase5Dependencies?.mediaProvider ??
     (await loadMediaStorageProvider(env, { logger: app.log }));
@@ -501,6 +535,7 @@ export async function registerApiRoutes(
         env,
         deps: {
           catalogRepo: phase3Deps.catalogRepo,
+          cartRepo: phase3Deps.cartRepo,
           addressRepo: phase3Deps.addressRepo,
           orderRepo: phase4Deps.orderRepo,
           idempotencyRepo: phase4Deps.idempotencyRepo,
@@ -523,6 +558,7 @@ export async function registerApiRoutes(
         orderRepo: phase4Deps.orderRepo,
         paymentRepo: phase4Deps.paymentRepo,
         paymentProvider: phase4Deps.paymentProvider,
+        localPaymentSimulator,
         returnRepo: phase6Deps.returnRepo,
         guards: authGuards,
         transactionalEmail,

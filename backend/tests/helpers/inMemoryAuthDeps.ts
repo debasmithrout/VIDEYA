@@ -49,7 +49,9 @@ export interface InMemoryTestHarness {
  * Test-only in-memory AuthModuleDependencies double. Kept strictly inside `tests/helpers/`
  * so runtime `src/` code NEVER includes fake authentication or mock repositories.
  */
-export function createInMemoryAuthHarness(options: { notificationsConfigured?: boolean } = {}): InMemoryTestHarness {
+export function createInMemoryAuthHarness(
+  options: { notificationsConfigured?: boolean; defaultMobileVerified?: boolean } = {}
+): InMemoryTestHarness {
   const identityUsersByEmail = new Map<string, { authUserId: string; password: string }>();
   const identityUsersById = new Map<string, { email: string; password: string }>();
   const customersById = new Map<string, CustomerRecord>();
@@ -133,7 +135,7 @@ export function createInMemoryAuthHarness(options: { notificationsConfigured?: b
         mobile: input.mobile,
         avatarUrl: null,
         emailVerified: false,
-        mobileVerified: false,
+        mobileVerified: options.defaultMobileVerified ?? false,
         role: 'customer',
         acceptedTermsAt: input.acceptedTermsAt,
         failedLoginAttempts: 0,

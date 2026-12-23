@@ -92,7 +92,7 @@ describe('Checkout Validation, Authoritative Pricing, GST Quotes & Safeguards', 
 
   it('computes authoritative intra-state CGST+SGST and inter-state IGST quotes with coupon allocation and never trusts client prices', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -212,7 +212,7 @@ describe('Checkout Validation, Authoritative Pricing, GST Quotes & Safeguards', 
 
   it('rejects unauthenticated requests, cross-customer addresses, unpublished products, inactive variants, insufficient stock, and price changes', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -345,7 +345,7 @@ describe('Checkout Validation, Authoritative Pricing, GST Quotes & Safeguards', 
 
   it('fails closed when shipping or tax dependencies are unconfigured', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
 

@@ -267,6 +267,31 @@ export async function customerOrderRoutes(
     }
   );
 
+  // QA-109: Authenticated customer GST invoice PDF download (reuses authoritative email PDF generator)
+  typedApp.get(
+    '/customer/orders/:orderId/invoice/pdf',
+    {
+      preHandler: [options.guards.requireCustomerAuth],
+      schema: {
+        tags: ['Customer Orders'],
+        summary: 'Download authoritative GST tax invoice PDF for an eligible customer order',
+        params: OrderIdParamsSchema,
+      },
+    },
+    async (request, reply) => {
+      const { filename, pdfBuffer } = await service.getCustomerOrderInvoicePdf(
+        request.customerAuth!.customer.id,
+        request.params.orderId
+      );
+      return reply
+        .code(200)
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${filename}"`)
+        .header('Cache-Control', 'private, no-store')
+        .send(pdfBuffer);
+    }
+  );
+
   typedApp.post(
     '/customer/orders/:orderId/cancel',
     {

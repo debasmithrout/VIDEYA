@@ -181,7 +181,7 @@ export interface TransactionalEmailPayload {
 }
 
 export interface TransactionalEmailResult {
-  provider: 'resend' | 'smtp' | 'mock';
+  provider: 'resend' | 'smtp' | 'mailpit' | 'mock';
   messageId: string | null;
   delivered: boolean;
   deduplicated?: boolean;

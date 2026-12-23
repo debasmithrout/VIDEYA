@@ -44,6 +44,7 @@ const rawEnvSchema = z
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
     TRUST_PROXY: booleanFlagSchema,
     ENABLE_OPENAPI: z.enum(['true', 'false']).optional(),
+    LOCAL_COMMERCE_SIMULATION_ENABLED: booleanFlagSchema,
 
     // Deferred Phase 2+ variables (optional in Phase 1 foundation)
     SUPABASE_URL: optionalNonEmptyString,
@@ -89,7 +90,12 @@ const rawEnvSchema = z
     RESEND_API_KEY: optionalNonEmptyString,
     RESEND_FROM_EMAIL: optionalNonEmptyString,
     RESEND_BASE_URL: optionalNonEmptyString,
-    EMAIL_PROVIDER: z.enum(['resend', 'smtp', 'mock', 'disabled']).optional(),
+    EMAIL_PROVIDER: z.enum(['resend', 'smtp', 'mailpit', 'mock', 'disabled']).optional(),
+    LOCAL_MAILPIT_SMTP_ENABLED: booleanFlagSchema,
+    LOCAL_MAILPIT_SMTP_HOST: optionalNonEmptyString,
+    LOCAL_MAILPIT_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(54325),
+    LOCAL_MAILPIT_FROM_EMAIL: optionalNonEmptyString,
+    LOCAL_MAILPIT_FROM_NAME: optionalNonEmptyString,
     SMTP_HOST: optionalNonEmptyString,
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
     SMTP_SECURE: z.enum(['true', 'false']).optional(),
@@ -327,6 +333,55 @@ const rawEnvSchema = z
         }
       }
     }
+
+    if (data.LOCAL_COMMERCE_SIMULATION_ENABLED) {
+      if (data.NODE_ENV === 'production') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['LOCAL_COMMERCE_SIMULATION_ENABLED'],
+          message: 'LOCAL_COMMERCE_SIMULATION_ENABLED is strictly prohibited when NODE_ENV=production',
+        });
+      }
+      if (isConfiguredValue(data.SUPABASE_URL) && !isLoopbackUrl(data.SUPABASE_URL)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['LOCAL_COMMERCE_SIMULATION_ENABLED'],
+          message: 'LOCAL_COMMERCE_SIMULATION_ENABLED requires SUPABASE_URL to target a loopback host (127.0.0.1, localhost, or ::1)',
+        });
+      }
+      if (isConfiguredValue(data.CASHFREE_APP_ID) || isConfiguredValue(data.CASHFREE_SECRET_KEY)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['LOCAL_COMMERCE_SIMULATION_ENABLED'],
+          message: 'Conflicting configuration: LOCAL_COMMERCE_SIMULATION_ENABLED=true cannot be combined with Cashfree credentials (CASHFREE_APP_ID/CASHFREE_SECRET_KEY). Remove real credentials or disable simulation.',
+        });
+      }
+      if (isConfiguredValue(data.SHIPROCKET_EMAIL) || isConfiguredValue(data.SHIPROCKET_PASSWORD)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['LOCAL_COMMERCE_SIMULATION_ENABLED'],
+          message: 'Conflicting configuration: LOCAL_COMMERCE_SIMULATION_ENABLED=true cannot be combined with Shiprocket credentials (SHIPROCKET_EMAIL/SHIPROCKET_PASSWORD). Remove real credentials or disable simulation.',
+        });
+      }
+    }
+
+    if (data.LOCAL_MAILPIT_SMTP_ENABLED || data.EMAIL_PROVIDER === 'mailpit') {
+      if (data.NODE_ENV === 'production') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['LOCAL_MAILPIT_SMTP_ENABLED'],
+          message: 'Local Mailpit SMTP is strictly prohibited when NODE_ENV=production',
+        });
+      }
+      const mailpitHost = (data.LOCAL_MAILPIT_SMTP_HOST ?? '127.0.0.1').trim().toLowerCase();
+      if (!isLoopbackHostname(mailpitHost)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['LOCAL_MAILPIT_SMTP_HOST'],
+          message: 'LOCAL_MAILPIT_SMTP_HOST must be a loopback host (127.0.0.1, localhost, or ::1)',
+        });
+      }
+    }
   });
 
 export interface AppEnv {
@@ -341,6 +396,9 @@ export interface AppEnv {
   rateLimitWindowMs: number;
   trustProxy: boolean;
   enableOpenApi: boolean;
+  localCommerceSimulation: {
+    enabled: boolean;
+  };
   supabase: {
     url?: string;
     anonKey?: string;
@@ -403,7 +461,14 @@ export interface AppEnv {
     resendApiKey?: string;
     resendFromEmail?: string;
     resendBaseUrl?: string;
-    emailProvider: 'resend' | 'smtp' | 'mock' | 'disabled';
+    emailProvider: 'resend' | 'smtp' | 'mailpit' | 'mock' | 'disabled';
+    mailpit: {
+      enabled: boolean;
+      host: string;
+      port: number;
+      fromEmail: string;
+      fromName: string;
+    };
     smtp: {
       host?: string;
       port: number;
@@ -443,6 +508,34 @@ export interface AppEnv {
 
 function isConfiguredValue(val: string | undefined): boolean {
   return Boolean(val && val.length > 0 && !PLACEHOLDER_RE.test(val) && !val.includes('your-project'));
+}
+
+export function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+}
+
+export function isLoopbackUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return isLoopbackHostname(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function isLocalCommerceSimulationActive(env: AppEnv): boolean {
+  if (!env.localCommerceSimulation.enabled) return false;
+  if (env.nodeEnv === 'production') return false;
+  if (env.supabase.url && !isLoopbackUrl(env.supabase.url)) return false;
+  return true;
+}
+
+export function isLocalMailpitActive(env: AppEnv): boolean {
+  if (!env.notifications.mailpit.enabled) return false;
+  if (env.nodeEnv === 'production') return false;
+  return isLoopbackHostname(env.notifications.mailpit.host);
 }
 
 /**
@@ -551,9 +644,26 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
         )
       )
     : [];
-  const emailProvider: 'resend' | 'smtp' | 'mock' | 'disabled' =
+  const mailpitEnabled = v.LOCAL_MAILPIT_SMTP_ENABLED;
+  const mailpitHost = isConfiguredValue(v.LOCAL_MAILPIT_SMTP_HOST)
+    ? (v.LOCAL_MAILPIT_SMTP_HOST as string)
+    : '127.0.0.1';
+  const mailpitPort = v.LOCAL_MAILPIT_SMTP_PORT;
+  const mailpitFromEmail = isConfiguredValue(v.LOCAL_MAILPIT_FROM_EMAIL)
+    ? (v.LOCAL_MAILPIT_FROM_EMAIL as string)
+    : 'noreply@videya.local';
+  const mailpitFromName = isConfiguredValue(v.LOCAL_MAILPIT_FROM_NAME)
+    ? (v.LOCAL_MAILPIT_FROM_NAME as string)
+    : 'VIDEYA Local QA';
+  const emailProvider: 'resend' | 'smtp' | 'mailpit' | 'mock' | 'disabled' =
     v.EMAIL_PROVIDER ??
-    (resendApiKey && resendFromEmail ? 'resend' : smtpConfigured ? 'smtp' : 'disabled');
+    (mailpitEnabled && v.NODE_ENV !== 'production'
+      ? 'mailpit'
+      : resendApiKey && resendFromEmail
+        ? 'resend'
+        : smtpConfigured
+          ? 'smtp'
+          : 'disabled');
   const emailTimeoutMs = v.EMAIL_TIMEOUT_MS ?? v.NOTIFICATION_TIMEOUT_MS ?? 15_000;
   const msg91AuthKey = isConfiguredValue(v.MSG91_AUTH_KEY) ? v.MSG91_AUTH_KEY : undefined;
   const msg91SenderId = isConfiguredValue(v.MSG91_SENDER_ID) ? v.MSG91_SENDER_ID : undefined;
@@ -567,7 +677,8 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
     ? v.MSG91_DELIVERY_OTP_TEMPLATE_ID
     : undefined;
   const notificationsConfigured = Boolean(
-    (emailProvider === 'resend' && resendApiKey && resendFromEmail) ||
+    (emailProvider === 'mailpit' && mailpitEnabled && v.NODE_ENV !== 'production') ||
+      (emailProvider === 'resend' && resendApiKey && resendFromEmail) ||
       (emailProvider === 'smtp' && smtpConfigured) ||
       emailProvider === 'mock' ||
       (msg91AuthKey && msg91SenderId)
@@ -586,6 +697,9 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
     rateLimitWindowMs: v.RATE_LIMIT_WINDOW_MS,
     trustProxy: v.TRUST_PROXY,
     enableOpenApi,
+    localCommerceSimulation: {
+      enabled: v.LOCAL_COMMERCE_SIMULATION_ENABLED,
+    },
     supabase: {
       url: isConfiguredValue(v.SUPABASE_URL) ? v.SUPABASE_URL : undefined,
       anonKey: isConfiguredValue(v.SUPABASE_ANON_KEY) ? v.SUPABASE_ANON_KEY : undefined,
@@ -659,6 +773,13 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
       resendFromEmail,
       resendBaseUrl: isConfiguredValue(v.RESEND_BASE_URL) ? v.RESEND_BASE_URL : undefined,
       emailProvider,
+      mailpit: {
+        enabled: mailpitEnabled,
+        host: mailpitHost,
+        port: mailpitPort,
+        fromEmail: mailpitFromEmail,
+        fromName: mailpitFromName,
+      },
       smtp: {
         host: smtpHost,
         port: smtpPort,

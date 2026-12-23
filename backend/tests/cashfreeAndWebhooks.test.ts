@@ -131,7 +131,7 @@ describe('Cashfree Payments, Server Verification & Webhook Security', () => {
 
   it('compensates and releases reserved stock when Cashfree initiation times out or fails', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -236,7 +236,7 @@ describe('Cashfree Payments, Server Verification & Webhook Security', () => {
 
   it('verifies Cashfree webhook raw-body HMAC signatures, rejects tampered/replayed/mismatched webhooks, deduplicates duplicates, and ignores out-of-order downgrades', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -426,7 +426,7 @@ describe('Cashfree Payments, Server Verification & Webhook Security', () => {
 
   it('reconciles active /checkout/payments/verify mismatches, retries failed payments safely, and guards delayed success against overselling', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);

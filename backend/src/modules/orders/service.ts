@@ -7,6 +7,7 @@ import {
 import { paiseToRoundedInr } from '../gst/service.js';
 import type { ReviewsRepositoryPort } from '../reviews/ports.js';
 import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
+import { buildOrderInvoiceDtoForDocument, generateGstInvoicePdfBuffer } from './invoicePdf.js';
 import type { OrderRepositoryPort } from './ports.js';
 import {
   assertValidOrderTransition,
@@ -283,6 +284,33 @@ export class OrderService {
     }
 
     return toOrderInvoiceSummaryDto(record);
+  }
+
+  public async getCustomerOrderInvoicePdf(
+    customerId: string,
+    orderIdOrNumber: string
+  ): Promise<{ filename: string; pdfBuffer: Buffer }> {
+    this.assertConfigured();
+
+    const record = await this.orderRepo.findByIdForCustomer(orderIdOrNumber, customerId);
+    if (!record) {
+      throw new NotFoundError('Order was not found.');
+    }
+
+    if (!record.invoiceAvailable || !record.invoiceNumber) {
+      throw new ConflictError(
+        'Invoice PDF is not available until payment confirmation is completed.',
+        'INVOICE_NOT_AVAILABLE'
+      );
+    }
+
+    const { invoice } = buildOrderInvoiceDtoForDocument(record);
+    const pdfBuffer = generateGstInvoicePdfBuffer(invoice);
+    const safeOrderNo = record.orderNumber.replace(/[^A-Za-z0-9_-]/g, '');
+    return {
+      filename: `VIDEYA-Invoice-${safeOrderNo}.pdf`,
+      pdfBuffer,
+    };
   }
 
   public async cancelCustomerOrder(

@@ -135,7 +135,7 @@ describe('Phase 4 Finalization — Reconciliation, Coupons, Expiry/COD, Outbox, 
 
   it('1-3 & 14: reconciles Cashfree webhook + concurrent verify into 1 confirmation, 1 invoice, 1 outbox event, and deduplicates repeat webhooks', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -250,7 +250,7 @@ describe('Phase 4 Finalization — Reconciliation, Coupons, Expiry/COD, Outbox, 
 
   it('4: transient failure during webhook reconciliation does NOT insert webhook_events so retry succeeds', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -332,7 +332,7 @@ describe('Phase 4 Finalization — Reconciliation, Coupons, Expiry/COD, Outbox, 
 
   it('5-8: handles late payment after expiry (confirm vs stock/coupon short -> refund_required), post-cancel refund outbox, and duplicate cf_payment_id', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -520,7 +520,7 @@ describe('Phase 4 Finalization — Reconciliation, Coupons, Expiry/COD, Outbox, 
 
   it('9-11: enforces coupon global & per-customer limits atomically (409), releases on failure/cancel, and re-reserves on retry', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -632,7 +632,7 @@ describe('Phase 4 Finalization — Reconciliation, Coupons, Expiry/COD, Outbox, 
 
   it('12-13 & 15: separates online expiry from COD lifecycle, exposes admin maintenance expiry, preserves paid COD coupon commits, and hides COGS from OrderRecord', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     authHarness.seedAdminStaff({
       id: 'adm-owner-p4',
       name: 'Owner P4',

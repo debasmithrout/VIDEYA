@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FastifyBaseLogger } from 'fastify';
-import type { AppEnv } from '../config/env.js';
+import { isLocalMailpitActive, type AppEnv } from '../config/env.js';
 import {
   createUnconfiguredMediaStorageProvider,
   type MediaStorageProviderPort,
@@ -391,6 +391,28 @@ function createEmailRouterNotificationDispatcher(
         text: rendered.text,
       });
     },
+    ...(isLocalMailpitActive(env)
+      ? {
+          sendDeliveryOtp: async (params: {
+            orderId: string;
+            orderNumber: string;
+            customerName: string;
+            mobile: string;
+            otpCode: string;
+            expiresInMinutes: number;
+          }) => {
+            const safeOrderNo = params.orderNumber.replace(/[^A-Za-z0-9_-]/g, '');
+            const toAddress = `delivery-otp+${safeOrderNo}@videya.local`;
+            await dispatchEmail({
+              to: toAddress,
+              subject: `[LOCAL DELIVERY OTP] Order #${params.orderNumber}`,
+              text: `Local QA Delivery OTP for order #${params.orderNumber} (${params.customerName}, ${params.mobile}): ${params.otpCode}. Expires in ${params.expiresInMinutes} minutes. Never sent via external SMS.`,
+              html: `<h2>VIDEYA Local Delivery OTP</h2><p><strong>Order:</strong> #${params.orderNumber}</p><p><strong>Recipient:</strong> ${params.customerName} (${params.mobile})</p><p><strong>OTP Code:</strong> <code style="font-size:18px;letter-spacing:4px;">${params.otpCode}</code></p><p>Expires in ${params.expiresInMinutes} minutes. Captured locally in Mailpit — no external SMS sent.</p>`,
+              idempotencyKey: `local-delivery-otp:${params.orderId}:${Date.now()}`,
+            });
+          },
+        }
+      : {}),
     sendCustomerRecoveryOtp: async (params) => {
       if (params.channel !== 'email') {
         throw new ServiceUnavailableError(
@@ -456,6 +478,15 @@ export async function loadNotificationDispatcher(
 ): Promise<NotificationDispatcherPort> {
   if (!env.notifications.configured) {
     return createUnconfiguredNotificationDispatcher();
+  }
+
+  // Local Mailpit mode MUST stay strictly isolated from any external notification adapter.
+  if (env.notifications.emailProvider === 'mailpit') {
+    return createEmailRouterNotificationDispatcher(
+      createUnconfiguredNotificationDispatcher(),
+      env,
+      options.logger
+    );
   }
 
   const useEmailRouterOverride =

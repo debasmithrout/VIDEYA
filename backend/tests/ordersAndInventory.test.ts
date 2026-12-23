@@ -87,7 +87,7 @@ describe('Orders, Immutable Snapshots, Inventory Concurrency & Checkout Idempote
 
   it('creates order with frozen snapshots & GST, preserves history after catalog edits, and enforces customer isolation', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -218,7 +218,7 @@ describe('Orders, Immutable Snapshots, Inventory Concurrency & Checkout Idempote
 
   it('enforces strict checkout idempotency for replay, conflict, and concurrent submissions', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);
@@ -311,7 +311,7 @@ describe('Orders, Immutable Snapshots, Inventory Concurrency & Checkout Idempote
 
   it('prevents overselling under concurrent checkout competition and expires stale pending reservations safely', async () => {
     const env = buildPhase4TestEnv();
-    const authHarness = createInMemoryAuthHarness();
+    const authHarness = createInMemoryAuthHarness({ defaultMobileVerified: true });
     const p3Harness = createInMemoryPhase3Harness();
     p3Harness.seedDefaultCatalog();
     const p4Harness = createInMemoryPhase4Harness(env, p3Harness);

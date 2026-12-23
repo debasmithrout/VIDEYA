@@ -3,6 +3,7 @@ import type { Transporter } from 'nodemailer';
 import type { AppEnv } from '../../config/env.js';
 import { ServiceUnavailableError } from '../../utils/errors.js';
 import type { TransactionalEmailPayload, TransactionalEmailResult } from '../auth/ports.js';
+import { isMailpitConfigured, sendMailpitTransactionalEmail } from './mailpitTransport.js';
 import { isResendDirectConfigured, sendResendTransactionalEmail } from './resendTransport.js';
 import { isSmtpConfigured, sendSmtpTransactionalEmail } from './smtpTransport.js';
 
@@ -16,6 +17,7 @@ export interface EmailRouterOptions {
 export function isEmailTransportConfigured(env: AppEnv): boolean {
   const provider = env.notifications.emailProvider;
   if (provider === 'mock') return true;
+  if (provider === 'mailpit') return isMailpitConfigured(env);
   if (provider === 'smtp') return isSmtpConfigured(env);
   if (provider === 'resend') return isResendDirectConfigured(env);
   return false;
@@ -39,6 +41,13 @@ export async function sendTransactionalEmailViaConfiguredProvider(
       messageId: `mock-${payload.idempotencyKey?.trim() || Date.now()}`,
       delivered: true,
     };
+  }
+
+  if (provider === 'mailpit') {
+    return sendMailpitTransactionalEmail(env, payload, {
+      transporter: options.transporter,
+      logger: options.logger,
+    });
   }
 
   if (provider === 'smtp') {
