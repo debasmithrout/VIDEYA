@@ -4,38 +4,32 @@ import {
   AlertCircle,
   AlertTriangle,
   Camera,
-  CheckCircle2,
-  Eye,
   Flag,
-  Layers,
-  MessageSquareQuote,
   RefreshCcw,
-  Search,
-  ShieldAlert,
   ShieldCheck,
-  Sparkles,
-  Star,
 } from 'lucide-react';
 import {
-  EmptyState,
   PageHeader,
   PermissionRequired,
-  StatCard,
-  StatusBadge,
 } from '@/components/common/AdminPrimitives';
+import {
+  InlineFeedback,
+  ModuleLoadingSkeleton,
+  SearchField,
+} from '@/components/common/CommercePrimitives';
 import { ProductRatingInsightsTab } from '@/components/reviews/ProductRatingInsightsTab';
+import { RatingDistributionChart } from '@/components/reviews/RatingDistributionChart';
 import { ReviewDetailsDrawer } from '@/components/reviews/ReviewDetailsDrawer';
-import { StyleGalleryModerationTab } from '@/components/reviews/StyleGalleryModerationTab';
+import { ReviewDirectoryTable } from '@/components/reviews/ReviewDirectoryTable';
 import { ReviewImageLightbox } from '@/components/reviews/ReviewImageLightbox';
 import {
   ModerationDialogState,
   ReviewModerationDialogs,
 } from '@/components/reviews/ReviewModerationDialogs';
-import {
-  ReviewModerationBadge,
-  ReviewStarMeter,
-  formatReviewIstDate,
-} from '@/components/reviews/ReviewPrimitives';
+import { ReviewTrendChart } from '@/components/reviews/ReviewTrendChart';
+import { ReviewsKpiCards } from '@/components/reviews/ReviewsKpiCards';
+import { computeReviewAnalytics } from '@/components/reviews/reviewDisplayHelpers';
+import { StyleGalleryModerationTab } from '@/components/reviews/StyleGalleryModerationTab';
 import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { ROLE_LABELS, useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
@@ -253,7 +247,6 @@ export function ReviewsManagementContent() {
     }
   }, [activeTab, canViewAnalytics, loadInsights]);
 
-  // If role drops permissions dynamically (Dev Role switcher), guard restricted tabs
   useEffect(() => {
     if (activeTab === 'insights' && !canViewAnalytics) setActiveTab('queue');
     if (activeTab === 'permissions' && !canManagePerms) setActiveTab('queue');
@@ -328,7 +321,9 @@ export function ReviewsManagementContent() {
       } else {
         setFeedbackBanner({
           ok: false,
-          message: failMsg || `Published ${okCount} of ${ids.length} reviews; remaining actions failed.`,
+          message:
+            failMsg ||
+            `Published ${okCount} of ${ids.length} reviews; remaining actions failed.`,
         });
       }
       await refreshDetailAndQueue(ids.length === 1 ? ids[0] : undefined);
@@ -351,12 +346,7 @@ export function ReviewsManagementContent() {
         const res = await rejectReview(id, reason, internalNote, serviceCtx);
         if (res.ok) {
           okCount += 1;
-          logModerationInStore(
-            `Review rejected (${reason})`,
-            id,
-            undefined,
-            'rejected'
-          );
+          logModerationInStore(`Review rejected (${reason})`, id, undefined, 'rejected');
         } else {
           failMsg = res.message;
         }
@@ -485,6 +475,7 @@ export function ReviewsManagementContent() {
     }
   };
 
+  const isOffline = queryResult?.source === 'backend_offline';
   const summary = queryResult?.summary;
   const reviews = queryResult?.reviews ?? [];
   const pagination = queryResult?.pagination ?? {
@@ -496,20 +487,23 @@ export function ReviewsManagementContent() {
   const pendingRows = reviews.filter(
     (r) => r.moderationStatus === 'pending' || r.moderationStatus === 'reported'
   );
-  const allSelectableChecked =
-    pendingRows.length > 0 && pendingRows.every((r) => selectedIds.includes(r.id));
+
+  const analytics = useMemo(
+    () => computeReviewAnalytics(reviews, summary),
+    [reviews, summary]
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="MODERATION & SOCIAL PROOF INTELLIGENCE"
+        eyebrow="COMMERCE OPERATIONS · REVIEWS & SOCIAL PROOF"
         title="Reviews & Ratings"
-        description="Inspect verified purchase submissions, moderate reported feedback, audit review media, and post official atelier responses."
+        description="Inspect verified purchase submissions, moderate reported feedback, audit uploaded customer photos, and publish official VIDEYA responses."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && devFixturesActive && (
               <div
-                className="inline-flex items-center gap-1 p-1 rounded-sharp bg-white border border-[var(--border-strong)]"
+                className="inline-flex items-center gap-1 p-1 rounded-[10px] bg-white border border-[#E2E8F0]"
                 role="group"
                 aria-label="Dev review scenario selector"
               >
@@ -528,10 +522,10 @@ export function ReviewsManagementContent() {
                       setPage(1);
                       setDevScenario(mode.id);
                     }}
-                    className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider rounded-sharp cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-[6px] cursor-pointer transition-colors ${
                       devScenario === mode.id
-                        ? 'bg-[#134371] text-white'
-                        : 'text-[#134371] hover:bg-[#D8E2EB]/50'
+                        ? 'bg-[#101820] text-white'
+                        : 'text-[#64748B] hover:text-[#111827] hover:bg-[#F8FAFC]'
                     }`}
                   >
                     {mode.label}
@@ -543,7 +537,7 @@ export function ReviewsManagementContent() {
             <button
               type="button"
               onClick={() => void loadData()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[var(--border-strong)] hover:border-[#DB0D75] text-[#134371] font-mono text-[11px] font-semibold uppercase rounded-sharp cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#101820] hover:bg-[#0A84FF] text-white text-xs font-semibold transition-colors cursor-pointer"
             >
               <RefreshCcw className="w-3.5 h-3.5" /> Refresh
             </button>
@@ -551,29 +545,17 @@ export function ReviewsManagementContent() {
         }
       />
 
-      {/* Explicit Dev / Mock Preview Banner */}
       {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && devFixturesActive && (
-        <div
-          data-testid="admin-reviews-dev-banner"
-          className="px-4 py-2.5 rounded-arch bg-white border border-[#134371]/30 flex flex-wrap items-center justify-between gap-2 text-xs text-[#134371]"
-        >
-          <div className="flex items-start gap-2 min-w-0 flex-1 font-mono text-[11px] uppercase tracking-wider">
-            <Sparkles className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">
-              <strong>DEMO / MOCK PREVIEW DATA</strong> — Displaying local review fixtures for scenario{' '}
-              <code>{devScenario}</code>. Production requires live{' '}
-              <code className="break-all">/api/v1/admin/reviews</code> endpoints.
-            </span>
-          </div>
-          <span className="font-mono text-[11px] shrink-0">
-            Active Role: <strong>{session.role}</strong>
-          </span>
+        <div data-testid="admin-reviews-dev-banner">
+          <InlineFeedback
+            tone="info"
+            message={`DEMO / MOCK PREVIEW DATA — Scenario "${devScenario}" (Role: ${session.role}). Production reads and moderations use /api/v1/admin/reviews.`}
+          />
         </div>
       )}
 
-      {/* Active Cross-Module Filter Pill Notice */}
       {(productFilter !== 'all' || customerFilter !== 'all') && (
-        <div className="px-4 py-2.5 rounded-arch bg-[#134371] text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="px-4 py-2.5 rounded-[10px] bg-[#101820] text-white flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-mono text-[11px] uppercase tracking-wider">
             Active Context Filter:{' '}
             {productFilter !== 'all' && `Product=${productFilter} `}
@@ -582,87 +564,56 @@ export function ReviewsManagementContent() {
           <button
             type="button"
             onClick={handleResetFilters}
-            className="px-2.5 py-1 bg-[#DB0D75] text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
+            className="px-2.5 py-1 rounded-[6px] bg-[#0A84FF] text-white text-[11px] font-semibold cursor-pointer"
           >
             Clear Cross-Filter
           </button>
         </div>
       )}
 
-      {/* Mutation Toast / Feedback */}
       {feedbackBanner && (
-        <div
-          role={feedbackBanner.ok ? 'status' : 'alert'}
-          data-testid="admin-review-feedback-banner"
-          className={`px-4 py-3 rounded-arch border-l-4 flex items-center justify-between gap-3 text-xs bg-white ${
-            feedbackBanner.ok
-              ? 'border-l-[#134371] text-[#134371]'
-              : 'border-l-[#DB0D75] text-[#9D174D]'
-          }`}
-        >
-          <span className="font-medium">{feedbackBanner.message}</span>
-          <button
-            type="button"
-            onClick={() => setFeedbackBanner(null)}
-            className="font-mono text-[10px] uppercase underline cursor-pointer shrink-0"
-          >
-            Dismiss
-          </button>
+        <div data-testid="admin-review-feedback-banner">
+          <InlineFeedback
+            tone={feedbackBanner.ok ? 'success' : 'error'}
+            message={feedbackBanner.message}
+            onDismiss={() => setFeedbackBanner(null)}
+          />
         </div>
       )}
 
-      {/* 7 KPI Summary Cards */}
-      <section
-        aria-label="Review dashboard summary"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3"
-      >
-        <StatCard
-          label="Total Reviews"
-          value={summary ? summary.totalReviews : '—'}
-          icon={<MessageSquareQuote className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Published"
-          value={summary ? summary.publishedReviews : '—'}
-          icon={<CheckCircle2 className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Pending Queue"
-          value={summary ? summary.pendingModeration : '—'}
-          accent={Boolean(summary && summary.pendingModeration > 0)}
-          icon={<Layers className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Rejected"
-          value={summary ? summary.rejectedReviews : '—'}
-          icon={<ShieldAlert className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Reported"
-          value={summary ? summary.reportedReviews : '—'}
-          accent={Boolean(summary && summary.reportedReviews > 0)}
-          icon={<Flag className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Avg Rating"
-          value={
-            summary?.averageProductRating !== null &&
-            summary?.averageProductRating !== undefined
-              ? `${summary.averageProductRating.toFixed(1)} / 5`
-              : '—'
-          }
-          icon={<Star className="w-4 h-4" />}
-        />
-        <StatCard
-          label="With Photos"
-          value={summary ? summary.reviewsWithPhotos : '—'}
-          icon={<Camera className="w-4 h-4" />}
-        />
-      </section>
+      {/* KPI Summary Cards */}
+      <ReviewsKpiCards
+        summary={summary}
+        verifiedInView={analytics.verifiedCountInView}
+        loadedCount={reviews.length}
+        loading={loading}
+        errorMessage={isOffline ? queryResult?.backendMessage ?? 'Reviews API unavailable' : null}
+      />
+
+      {/* Analytics Visuals (only when live or fixtures returned cleanly) */}
+      {!loading && !isOffline && (activeTab === 'queue' || activeTab === 'reported') && (
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <RatingDistributionChart
+            buckets={analytics.ratingDistribution}
+            activeRating={ratingFilter}
+            verifiedCountInView={analytics.verifiedCountInView}
+            unverifiedCountInView={analytics.unverifiedCountInView}
+            scopeLabel={analytics.scopeLabel}
+            onSelectRating={(next) => {
+              setPage(1);
+              setRatingFilter(next);
+            }}
+          />
+          <ReviewTrendChart
+            trend={analytics.volumeTrend}
+            scopeLabel={analytics.scopeLabel}
+          />
+        </section>
+      )}
 
       {/* Module Tabs */}
       <div
-        className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-3"
+        className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] pb-3"
         role="tablist"
         aria-label="Review management sections"
       >
@@ -674,10 +625,10 @@ export function ReviewsManagementContent() {
             setPage(1);
             setActiveTab('queue');
           }}
-          className={`px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-sharp border cursor-pointer ${
+          className={`px-4 py-2 rounded-[8px] border text-xs font-semibold cursor-pointer transition-colors ${
             activeTab === 'queue'
-              ? 'bg-[#134371] text-white border-[#134371]'
-              : 'bg-white text-[#134371] border-[var(--border-strong)] hover:border-[#DB0D75]'
+              ? 'bg-[#101820] text-white border-[#101820]'
+              : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#94A3B8] hover:text-[#111827]'
           }`}
         >
           Moderation Queue
@@ -691,10 +642,10 @@ export function ReviewsManagementContent() {
             setPage(1);
             setActiveTab('reported');
           }}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-sharp border cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] border text-xs font-semibold cursor-pointer transition-colors ${
             activeTab === 'reported'
-              ? 'bg-[#DB0D75] text-white border-[#DB0D75]'
-              : 'bg-white text-[#134371] border-[var(--border-strong)] hover:border-[#DB0D75]'
+              ? 'bg-[#DC2626] text-white border-[#DC2626]'
+              : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#DC2626] hover:text-[#DC2626]'
           }`}
         >
           <Flag className="w-3.5 h-3.5" />
@@ -707,10 +658,10 @@ export function ReviewsManagementContent() {
             role="tab"
             aria-selected={activeTab === 'insights'}
             onClick={() => setActiveTab('insights')}
-            className={`px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-sharp border cursor-pointer ${
+            className={`px-4 py-2 rounded-[8px] border text-xs font-semibold cursor-pointer transition-colors ${
               activeTab === 'insights'
-                ? 'bg-[#134371] text-white border-[#134371]'
-                : 'bg-white text-[#134371] border-[var(--border-strong)] hover:border-[#DB0D75]'
+                ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
+                : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#0A84FF] hover:text-[#0A84FF]'
             }`}
           >
             Product Rating Insights
@@ -723,10 +674,10 @@ export function ReviewsManagementContent() {
             role="tab"
             aria-selected={activeTab === 'gallery'}
             onClick={() => setActiveTab('gallery')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-sharp border cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] border text-xs font-semibold cursor-pointer ${
               activeTab === 'gallery'
-                ? 'bg-[#134371] text-white border-[#134371]'
-                : 'bg-white text-[#134371] border-[var(--border-strong)] hover:border-[#DB0D75]'
+                ? 'bg-[#101820] text-white border-[#101820]'
+                : 'bg-white text-[#475569] border-[#E2E8F0]'
             }`}
           >
             <Camera className="w-3.5 h-3.5" />
@@ -740,10 +691,10 @@ export function ReviewsManagementContent() {
             role="tab"
             aria-selected={activeTab === 'permissions'}
             onClick={() => setActiveTab('permissions')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] rounded-sharp border cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] border text-xs font-semibold cursor-pointer transition-colors ${
               activeTab === 'permissions'
-                ? 'bg-[#134371] text-white border-[#134371]'
-                : 'bg-white text-[#134371] border-[var(--border-strong)] hover:border-[#DB0D75]'
+                ? 'bg-[#101820] text-white border-[#101820]'
+                : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#94A3B8] hover:text-[#111827]'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -752,25 +703,21 @@ export function ReviewsManagementContent() {
         )}
       </div>
 
-      {/* Filters Toolbar (Queue, Reported & Insights) */}
+      {/* Filters Toolbar */}
       {activeTab !== 'permissions' && activeTab !== 'gallery' && (
-        <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-4 space-y-3">
+        <div className="admin-card p-4 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
             {activeTab !== 'insights' && (
-              <div className="sm:col-span-2 flex items-center gap-2 border border-[var(--border-strong)] px-3 py-2 rounded-sharp">
-                <Search className="w-3.5 h-3.5 text-[#134371] shrink-0" />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => {
-                    setPage(1);
-                    setSearch(e.target.value);
-                  }}
-                  placeholder="Search customer, product, review ID, or order #..."
-                  aria-label="Search reviews"
-                  className="w-full text-xs bg-transparent focus:outline-none"
-                />
-              </div>
+              <SearchField
+                value={search}
+                onChange={(val) => {
+                  setPage(1);
+                  setSearch(val);
+                }}
+                placeholder="Search customer, product, review ID, or order #..."
+                ariaLabel="Search reviews"
+                className="sm:col-span-2"
+              />
             )}
 
             <select
@@ -780,7 +727,7 @@ export function ReviewsManagementContent() {
                 setPage(1);
                 setDateRange(e.target.value as ReviewDateRangePreset);
               }}
-              className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono rounded-sharp"
+              className="px-3 py-2 border border-[#E2E8F0] bg-white text-xs font-medium text-[#111827] rounded-[8px] focus:outline-none focus:border-[#0A84FF]"
             >
               <option value="all">All Dates</option>
               <option value="today">Today (IST)</option>
@@ -795,7 +742,7 @@ export function ReviewsManagementContent() {
                 setPage(1);
                 setProductFilter(e.target.value);
               }}
-              className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono rounded-sharp"
+              className="px-3 py-2 border border-[#E2E8F0] bg-white text-xs font-medium text-[#111827] rounded-[8px] focus:outline-none focus:border-[#0A84FF]"
             >
               <option value="all">All Products</option>
               {products.map((p) => (
@@ -812,7 +759,7 @@ export function ReviewsManagementContent() {
                 setPage(1);
                 setCategoryFilter(e.target.value as 'all' | GarmentCategory);
               }}
-              className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono rounded-sharp"
+              className="px-3 py-2 border border-[#E2E8F0] bg-white text-xs font-medium text-[#111827] rounded-[8px] focus:outline-none focus:border-[#0A84FF]"
             >
               {CATEGORY_OPTIONS.map((c) => (
                 <option key={c.value} value={c.value}>
@@ -829,7 +776,7 @@ export function ReviewsManagementContent() {
                   setPage(1);
                   setRatingFilter(e.target.value as ReviewFilters['rating']);
                 }}
-                className="px-3 py-2 border border-[var(--border-subtle)] bg-white text-xs font-mono rounded-sharp"
+                className="px-3 py-2 border border-[#E2E8F0] bg-white text-xs font-medium text-[#111827] rounded-[8px] focus:outline-none focus:border-[#0A84FF]"
               >
                 <option value="all">All Star Ratings</option>
                 <option value="5">5 Stars Only</option>
@@ -854,7 +801,7 @@ export function ReviewsManagementContent() {
                         e.target.value as 'all' | ReviewModerationStatus
                       );
                     }}
-                    className="px-3 py-1.5 border border-[var(--border-subtle)] bg-white text-xs font-mono rounded-sharp"
+                    className="px-3 py-1.5 border border-[#E2E8F0] bg-white text-xs font-medium text-[#111827] rounded-[8px]"
                   >
                     <option value="all">All Moderation Statuses</option>
                     <option value="pending">Pending Moderation</option>
@@ -872,10 +819,10 @@ export function ReviewsManagementContent() {
                     setPage(1);
                     setWithPhotosOnly((v) => !v);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono rounded-sharp border cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[8px] border cursor-pointer transition-colors ${
                     withPhotosOnly
-                      ? 'bg-[#134371] text-white border-[#134371]'
-                      : 'bg-white text-[#134371] border-[var(--border-subtle)]'
+                      ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
+                      : 'bg-white text-[#475569] border-[#E2E8F0] hover:text-[#111827]'
                   }`}
                 >
                   <Camera className="w-3.5 h-3.5" /> With Photos
@@ -889,10 +836,10 @@ export function ReviewsManagementContent() {
                       setPage(1);
                       setVerifiedOnly((v) => !v);
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono rounded-sharp border cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[8px] border cursor-pointer transition-colors ${
                       verifiedOnly
-                        ? 'bg-[#134371] text-white border-[#134371]'
-                        : 'bg-white text-[#134371] border-[var(--border-subtle)]'
+                        ? 'bg-[#16A34A] text-white border-[#16A34A]'
+                        : 'bg-white text-[#475569] border-[#E2E8F0] hover:text-[#111827]'
                     }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" /> Verified Purchases Only
@@ -908,7 +855,7 @@ export function ReviewsManagementContent() {
                     setPage(1);
                     setSortOrder(e.target.value as 'newest' | 'oldest');
                   }}
-                  className="px-3 py-1.5 border border-[var(--border-subtle)] bg-white text-xs font-mono rounded-sharp"
+                  className="px-3 py-1.5 border border-[#E2E8F0] bg-white text-xs font-medium text-[#111827] rounded-[8px]"
                 >
                   <option value="newest">Sort: Newest First</option>
                   <option value="oldest">Sort: Oldest First</option>
@@ -916,7 +863,7 @@ export function ReviewsManagementContent() {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="px-3 py-1.5 text-[11px] font-mono uppercase text-[var(--ink-muted)] hover:text-[#DB0D75] cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium text-[#64748B] hover:text-[#111827] cursor-pointer"
                 >
                   Reset
                 </button>
@@ -930,27 +877,27 @@ export function ReviewsManagementContent() {
       {activeTab === 'permissions' && canManagePerms ? (
         <div
           data-testid="moderation-permissions-matrix"
-          className="bg-white border border-[var(--border-subtle)] rounded-arch overflow-hidden card-elevation"
+          className="admin-card overflow-hidden"
         >
-          <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
+          <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <span className="eyebrow-label text-[#DB0D75] font-semibold">
-                OWNER GOVERNANCE
+              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#0A84FF]">
+                Owner Governance
               </span>
-              <h2 className="text-base font-bold text-[#134371] uppercase mt-0.5">
+              <h2 className="text-base font-bold text-[#111827] mt-0.5">
                 Review Moderation RBAC Policy Matrix
               </h2>
             </div>
             <Link
               to="/staff"
-              className="px-3 py-1.5 border border-[#134371] text-[#134371] font-mono text-[10px] uppercase rounded-sharp hover:bg-[#134371] hover:text-white"
+              className="px-3.5 py-2 rounded-[8px] border border-[#E2E8F0] text-xs font-semibold text-[#111827] hover:border-[#0A84FF] hover:text-[#0A84FF]"
             >
               Manage Staff Roles
             </Link>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#134371] text-white font-mono text-[10px] uppercase">
+              <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] font-mono text-[11px] uppercase text-[#64748B]">
                 <tr>
                   <th className="py-3 px-4">Role</th>
                   <th className="py-3 px-3">View Reviews</th>
@@ -960,26 +907,40 @@ export function ReviewsManagementContent() {
                   <th className="py-3 px-4">Audit History</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
+              <tbody className="divide-y divide-[#F1F5F9]">
                 {(Object.keys(ROLE_LABELS) as AdminRole[]).map((rk) => (
-                  <tr key={rk} className="hover:bg-[#D8E2EB]/20">
-                    <td className="py-3 px-4 font-mono font-bold text-[#134371]">
+                  <tr key={rk} className="hover:bg-[#F8FAFC]">
+                    <td className="py-3 px-4 font-mono font-bold text-[#111827]">
                       {rk}
                     </td>
                     <td className="py-3 px-3">
-                      {rk === 'INVENTORY_STAFF' ? 'Denied by default' : rk === 'ORDER_STAFF' ? 'Limited (View Only)' : 'Yes'}
+                      {rk === 'INVENTORY_STAFF'
+                        ? 'Denied by default'
+                        : rk === 'ORDER_STAFF'
+                          ? 'Limited (View Only)'
+                          : 'Yes'}
                     </td>
                     <td className="py-3 px-3">
-                      {rk === 'OWNER' || rk === 'MANAGER' || rk === 'CONTENT_STAFF' ? 'Yes' : 'No'}
+                      {rk === 'OWNER' || rk === 'MANAGER' || rk === 'CONTENT_STAFF'
+                        ? 'Yes'
+                        : 'No'}
                     </td>
                     <td className="py-3 px-3">
-                      {rk === 'OWNER' || rk === 'MANAGER' || rk === 'CONTENT_STAFF' ? 'Yes' : 'No'}
+                      {rk === 'OWNER' || rk === 'MANAGER' || rk === 'CONTENT_STAFF'
+                        ? 'Yes'
+                        : 'No'}
                     </td>
                     <td className="py-3 px-3">
-                      {rk === 'OWNER' ? 'Full Email' : rk === 'INVENTORY_STAFF' ? 'No' : 'Masked Only'}
+                      {rk === 'OWNER'
+                        ? 'Full Email'
+                        : rk === 'INVENTORY_STAFF'
+                          ? 'No'
+                          : 'Masked Only'}
                     </td>
                     <td className="py-3 px-4">
-                      {rk === 'OWNER' || rk === 'MANAGER' || rk === 'CONTENT_STAFF' ? 'Yes' : 'No'}
+                      {rk === 'OWNER' || rk === 'MANAGER' || rk === 'CONTENT_STAFF'
+                        ? 'Yes'
+                        : 'No'}
                     </td>
                   </tr>
                 ))}
@@ -993,19 +954,19 @@ export function ReviewsManagementContent() {
         insightsError ? (
           <div
             data-testid="admin-reviews-insights-offline"
-            className="bg-white border border-l-4 border-l-[#DB0D75] border-[var(--border-strong)] rounded-arch p-6 space-y-3"
+            className="admin-card border-[#DC2626]/30 p-6 space-y-3"
           >
-            <div className="flex items-start gap-2.5 text-sm text-[#134371]">
-              <AlertTriangle className="w-5 h-5 text-[#DB0D75] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 text-sm text-[#111827]">
+              <AlertTriangle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold">Product Review Insights Unavailable</p>
-                <p className="text-xs text-[var(--ink-secondary)] mt-1">{insightsError}</p>
+                <p className="text-xs text-[#64748B] mt-1">{insightsError}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => void loadInsights()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#134371] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] bg-[#101820] hover:bg-[#0A84FF] text-white text-xs font-semibold cursor-pointer"
             >
               <RefreshCcw className="w-3.5 h-3.5" /> Retry
             </button>
@@ -1022,37 +983,30 @@ export function ReviewsManagementContent() {
           />
         )
       ) : loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((n) => (
-            <div
-              key={n}
-              className="h-24 bg-white border border-[var(--border-subtle)] rounded-arch animate-pulse"
-            />
-          ))}
-        </div>
-      ) : queryResult?.source === 'backend_offline' ? (
+        <ModuleLoadingSkeleton rows={5} />
+      ) : isOffline ? (
         <div
           data-testid="admin-reviews-offline"
-          className="bg-white border border-l-4 border-l-[#DB0D75] border-[var(--border-strong)] rounded-arch p-8 text-center space-y-3"
+          className="admin-card border-[#DC2626]/30 p-8 text-center space-y-3"
         >
-          <AlertCircle className="w-7 h-7 text-[#DB0D75] mx-auto" />
-          <h2 className="text-base font-bold text-[#134371] uppercase">
-            {queryResult.errorCategory === 'session_expired'
+          <AlertCircle className="w-7 h-7 text-[#DC2626] mx-auto" />
+          <h2 className="text-base font-bold text-[#111827]">
+            {queryResult?.errorCategory === 'session_expired'
               ? 'Admin Session Expired (401)'
-              : queryResult.errorCategory === 'forbidden'
+              : queryResult?.errorCategory === 'forbidden'
                 ? 'Reviews Access Restricted (403)'
-                : queryResult.errorCategory === 'server'
+                : queryResult?.errorCategory === 'server'
                   ? `Reviews Server Error (${queryResult.httpStatus ?? 500})`
                   : 'Reviews Moderation API Unavailable'}
           </h2>
-          <p className="text-xs text-[var(--ink-secondary)] max-w-md mx-auto">
-            {queryResult.backendMessage ??
+          <p className="text-xs text-[#64748B] max-w-md mx-auto">
+            {queryResult?.backendMessage ??
               'Unable to connect to /api/v1/admin/reviews. Retry once the backend API is live.'}
           </p>
-          {queryResult.errorCategory === 'session_expired' ? (
+          {queryResult?.errorCategory === 'session_expired' ? (
             <Link
               to="/login"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[#DC2626] text-white text-xs font-semibold"
             >
               Sign In Again
             </Link>
@@ -1060,301 +1014,41 @@ export function ReviewsManagementContent() {
             <button
               type="button"
               onClick={() => void loadData()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[#101820] hover:bg-[#0A84FF] text-white text-xs font-semibold cursor-pointer"
             >
               <RefreshCcw className="w-3.5 h-3.5" /> Retry Connection
             </button>
           )}
         </div>
-      ) : reviews.length === 0 ? (
-        <div data-testid="admin-reviews-empty">
-          <EmptyState
-            title="No Reviews in Selected Queue"
-            message="No customer reviews match your active search, date range, status, or report filters."
-            action={
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="px-4 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
-              >
-                Clear All Filters
-              </button>
-            }
-          />
-        </div>
       ) : (
-        <div className="space-y-3">
-          {/* Bulk Moderation Action Bar */}
-          {canModerate && selectedIds.length > 0 && (
-            <div
-              data-testid="bulk-moderation-bar"
-              className="px-4 py-3 rounded-arch bg-[#134371] text-white flex flex-wrap items-center justify-between gap-3 text-xs"
-            >
-              <span className="font-mono font-semibold uppercase tracking-wider">
-                {selectedIds.length} review(s) selected
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDialogState({
-                      mode: 'approve',
-                      reviewIds: selectedIds,
-                      titleLabel: `Bulk Approve ${selectedIds.length} Reviews`,
-                    })
-                  }
-                  className="px-3.5 py-1.5 bg-white text-[#134371] hover:bg-[#D8E2EB] font-mono text-[10px] font-bold uppercase rounded-sharp cursor-pointer"
-                >
-                  Bulk Approve &amp; Publish
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDialogState({
-                      mode: 'reject',
-                      reviewIds: selectedIds,
-                      titleLabel: `Bulk Reject ${selectedIds.length} Reviews`,
-                    })
-                  }
-                  className="px-3.5 py-1.5 bg-[#DB0D75] text-white font-mono text-[10px] font-bold uppercase rounded-sharp cursor-pointer"
-                >
-                  Bulk Reject Selected
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds([])}
-                  className="px-2.5 py-1.5 text-[10px] font-mono uppercase text-[#D8E2EB] hover:text-white cursor-pointer"
-                >
-                  Clear
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Review Moderation Table */}
-          <div className="bg-white border border-[var(--border-subtle)] rounded-arch overflow-hidden card-elevation">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#134371] text-white font-mono text-[10px] uppercase tracking-[0.12em]">
-                  <tr>
-                    {canModerate && (
-                      <th className="py-3 px-3 w-8">
-                        <input
-                          type="checkbox"
-                          aria-label="Select all pending reviews on page"
-                          checked={allSelectableChecked}
-                          disabled={pendingRows.length === 0}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedIds(pendingRows.map((r) => r.id));
-                            } else {
-                              setSelectedIds([]);
-                            }
-                          }}
-                        />
-                      </th>
-                    )}
-                    <th className="py-3 px-3">Review ID</th>
-                    <th className="py-3 px-3">Customer</th>
-                    <th className="py-3 px-3">Product</th>
-                    <th className="py-3 px-3">Rating</th>
-                    <th className="py-3 px-3">Review Title &amp; Excerpt</th>
-                    <th className="py-3 px-3">Photos</th>
-                    <th className="py-3 px-3">Verified</th>
-                    <th className="py-3 px-3">Submitted</th>
-                    <th className="py-3 px-3">Status</th>
-                    <th className="py-3 px-3">Reports</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {reviews.map((rev) => {
-                    const isSelectable =
-                      rev.moderationStatus === 'pending' ||
-                      rev.moderationStatus === 'reported';
-                    const isChecked = selectedIds.includes(rev.id);
-
-                    return (
-                      <tr
-                        key={rev.id}
-                        data-testid={`review-row-${rev.id}`}
-                        className="hover:bg-[#D8E2EB]/25 align-top"
-                      >
-                        {canModerate && (
-                          <td className="py-3 px-3">
-                            <input
-                              type="checkbox"
-                              aria-label={`Select review ${rev.id}`}
-                              disabled={!isSelectable}
-                              checked={isChecked}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedIds((prev) => [...prev, rev.id]);
-                                } else {
-                                  setSelectedIds((prev) =>
-                                    prev.filter((x) => x !== rev.id)
-                                  );
-                                }
-                              }}
-                            />
-                          </td>
-                        )}
-                        <td className="py-3 px-3 font-mono font-bold text-[#134371] whitespace-nowrap">
-                          {rev.id}
-                        </td>
-                        <td className="py-3 px-3 min-w-[130px]">
-                          <p className="font-semibold text-[#134371]">
-                            {rev.customerDisplayName}
-                          </p>
-                          <p className="font-mono text-[10px] text-[var(--ink-muted)]">
-                            {rev.customerId}
-                          </p>
-                        </td>
-                        <td className="py-3 px-3 min-w-[180px]">
-                          <div className="flex items-center gap-2.5">
-                            <img
-                              src={rev.productImageUrl}
-                              alt={rev.productName}
-                              className="w-9 h-11 object-cover rounded-sharp border border-[var(--border-subtle)] shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <p className="font-semibold text-[#134371] truncate max-w-[140px]">
-                                {rev.productName}
-                              </p>
-                              <p className="font-mono text-[10px] text-[var(--ink-muted)]">
-                                {rev.productSku}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <ReviewStarMeter rating={rev.rating} />
-                            <span className="font-mono font-semibold text-[#134371]">
-                              {rev.rating}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 min-w-[200px] max-w-[260px]">
-                          {rev.title && (
-                            <p className="font-semibold text-[#134371] truncate">
-                              {rev.title}
-                            </p>
-                          )}
-                          <p className="text-[11px] text-[var(--ink-secondary)] line-clamp-2">
-                            {rev.comment}
-                          </p>
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          {rev.images.length > 0 ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setLightboxState({
-                                  images: rev.images,
-                                  index: 0,
-                                  productName: rev.productName,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-sharp bg-[#EDF3F8] border border-[var(--border-subtle)] font-mono text-[10px] text-[#134371] hover:border-[#DB0D75] cursor-pointer"
-                            >
-                              <Camera className="w-3 h-3 text-[#DB0D75]" />
-                              {rev.images.length}
-                            </button>
-                          ) : (
-                            <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                              —
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          {rev.verifiedPurchase === true ? (
-                            <StatusBadge label="VERIFIED" tone="navy" />
-                          ) : (
-                            <StatusBadge label="UNVERIFIED" tone="neutral" />
-                          )}
-                        </td>
-                        <td className="py-3 px-3 font-mono text-[10px] text-[var(--ink-muted)] whitespace-nowrap">
-                          {formatReviewIstDate(rev.submittedAt)}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <ReviewModerationBadge status={rev.moderationStatus} />
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          {rev.reportCount > 0 ? (
-                            <StatusBadge
-                              label={`${rev.reportCount} REPORT${rev.reportCount > 1 ? 'S' : ''}`}
-                              tone="fuchsia"
-                            />
-                          ) : (
-                            <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                              0
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedReview(rev)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-[var(--border-strong)] hover:bg-[#134371] hover:text-white font-mono text-[10px] font-semibold uppercase rounded-sharp cursor-pointer"
-                            >
-                              <Eye className="w-3 h-3" /> Inspect
-                            </button>
-                            {canModerate && isSelectable && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDialogState({
-                                    mode: 'approve',
-                                    reviewIds: [rev.id],
-                                    titleLabel: `Approve & Publish ${rev.id}`,
-                                  })
-                                }
-                                title="Approve & Publish"
-                                className="px-2 py-1.5 bg-[#134371] hover:bg-[#0e3459] text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
-                              >
-                                Approve
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination Footer */}
-            <div className="px-4 py-3 bg-[#F8FAFC] border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-              <span className="text-[var(--ink-muted)]">
-                Showing {reviews.length} of {pagination.total} reviews • Page{' '}
-                {pagination.page} of {pagination.totalPages}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={pagination.page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-3 py-1 border border-[var(--border-strong)] rounded-sharp disabled:opacity-45 cursor-pointer"
-                >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  disabled={pagination.page >= pagination.totalPages}
-                  onClick={() =>
-                    setPage((p) => Math.min(pagination.totalPages, p + 1))
-                  }
-                  className="px-3 py-1 border border-[var(--border-strong)] rounded-sharp disabled:opacity-45 cursor-pointer"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ReviewDirectoryTable
+          reviews={reviews}
+          pagination={pagination}
+          canModerate={canModerate}
+          selectedIds={selectedIds}
+          onToggleSelect={(id, checked) => {
+            if (checked) {
+              setSelectedIds((prev) => [...prev, id]);
+            } else {
+              setSelectedIds((prev) => prev.filter((x) => x !== id));
+            }
+          }}
+          onToggleSelectAllPending={(checked) => {
+            if (checked) {
+              setSelectedIds(pendingRows.map((r) => r.id));
+            } else {
+              setSelectedIds([]);
+            }
+          }}
+          onClearSelection={() => setSelectedIds([])}
+          onInspectReview={(rev) => setSelectedReview(rev)}
+          onOpenLightbox={(images, index, productName) =>
+            setLightboxState({ images, index, productName })
+          }
+          onRequestDialog={(dlg) => setDialogState(dlg)}
+          onPageChange={(nextPage) => setPage(nextPage)}
+          onResetFilters={handleResetFilters}
+        />
       )}
 
       {/* Details Drawer */}

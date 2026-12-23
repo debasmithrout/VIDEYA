@@ -90,6 +90,8 @@ export async function adminCrmRoutes(
             .enum(['newest', 'oldest', 'name', 'highest_spend', 'most_orders', 'latest_purchase'])
             .default('newest'),
           tier: z.enum(['Regular', 'Loyal', 'Elite', 'VIP']).optional(),
+          start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
           page: z.coerce.number().int().min(1).default(1),
           limit: z.coerce.number().int().min(1).max(100).default(25),
         }),
@@ -106,6 +108,8 @@ export async function adminCrmRoutes(
         );
 
       if (q.status) query = query.eq('status', q.status);
+      if (q.start) query = query.gte('created_at', `${q.start}T00:00:00+05:30`);
+      if (q.end) query = query.lte('created_at', `${q.end}T23:59:59.999+05:30`);
       if (q.mobileVerified) query = query.eq('mobile_verified', q.mobileVerified === 'true');
       if (q.emailVerified) query = query.eq('email_verified', q.emailVerified === 'true');
       if (q.search) {

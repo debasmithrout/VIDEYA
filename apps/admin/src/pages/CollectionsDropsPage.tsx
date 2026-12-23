@@ -1,34 +1,31 @@
-import { FormEvent, useState } from 'react';
-import { ArrowDown, ArrowUp, Calendar, Eye, Plus, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Calendar, Plus, RefreshCcw, ShieldAlert } from 'lucide-react';
 import { PageHeader, PermissionRequired, StatusBadge } from '@/components/common/AdminPrimitives';
+import {
+  ConfirmationDialog,
+  FilterChipBar,
+  InlineFeedback,
+  ModuleLoadingSkeleton,
+  ModuleUnavailableState,
+  SearchField,
+} from '@/components/common/CommercePrimitives';
+import { CollectionDetailDrawer } from '@/components/collections/CollectionDetailDrawer';
+import { CollectionDirectory } from '@/components/collections/CollectionDirectory';
+import { CollectionEditorDrawer } from '@/components/collections/CollectionEditorDrawer';
+import { CollectionKpiCards } from '@/components/collections/CollectionKpiCards';
+import {
+  type CollectionSortOption,
+  computeCollectionMetrics,
+  computeDropMetrics,
+  filterAndSortCollections,
+} from '@/components/collections/merchandisingHelpers';
+import { DropEditorDrawer } from '@/components/drops/DropEditorDrawer';
+import { DropOverview } from '@/components/drops/DropOverview';
+import { ReleaseTimeline } from '@/components/drops/ReleaseTimeline';
 import { V1_ADMIN_SCOPE } from '@/config/v1Scope';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
-import type {
-  AdminCollection,
-  AdminLookbookOutfit,
-  DropPhase,
-  DropScheduleItem,
-} from '@/types/admin';
-
-const RUNWAY_MODEL_PRESETS = [
-  { label: 'Runway Look 01', cutout: '/images/runway/look-01-cutout.png', portrait: '/images/runway/look-01.jpg' },
-  { label: 'Runway Look 02', cutout: '/images/runway/look-02-cutout.png', portrait: '/images/runway/look-02.jpg' },
-  { label: 'Runway Look 03', cutout: '/images/runway/look-03-cutout.png', portrait: '/images/runway/look-03.jpg' },
-  { label: 'Runway Look 04', cutout: '/images/runway/look-04-cutout.png', portrait: '/images/runway/look-04.jpg' },
-  { label: 'Runway Look 05', cutout: '/images/runway/look-05-cutout.png', portrait: '/images/runway/look-05.jpg' },
-  { label: 'Runway Look 06', cutout: '/images/runway/look-06-cutout.png', portrait: '/images/runway/look-06.jpg' },
-];
-
-function resolveCustomerAssetUrl(path: string): string {
-  if (!path) return '';
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const customerOrigin = (import.meta.env.VITE_CUSTOMER_APP_URL as string | undefined)?.replace(/\/$/, '');
-  if (customerOrigin && path.startsWith('/')) {
-    return `${customerOrigin}${path}`;
-  }
-  return path;
-}
+import type { AdminCollection, DropScheduleItem } from '@/types/admin';
 
 export function CollectionsDropsPage() {
   return (
@@ -42,6 +39,9 @@ export function CollectionsDropsContent() {
   const { hasPermission } = useAdminAuth();
   const {
     usingDevFixtures,
+    loadingLiveModules,
+    liveSyncError,
+    refreshLiveModules,
     collections,
     drops,
     lookbookOutfits,
@@ -49,165 +49,174 @@ export function CollectionsDropsContent() {
     saveCollection,
     toggleCollectionPublished,
     saveDrop,
-    saveLookbookOutfit,
-    toggleLookbookPublished,
+    evaluateDropSchedule,
   } = useAdminStore();
 
   const canWrite = hasPermission('collections:write');
   const [tab, setTab] = useState<'collections' | 'drops' | 'lookbook'>('collections');
-  const [editingCol, setEditingCol] = useState<{ col: AdminCollection; isNew: boolean } | null>(null);
-  const [editingDrop, setEditingDrop] = useState<{ drop: DropScheduleItem; isNew: boolean } | null>(null);
-  const [editingLook, setEditingLook] = useState<{ look: AdminLookbookOutfit; isNew: boolean } | null>(null);
-  const [previewCol, setPreviewCol] = useState<AdminCollection | null>(null);
-  const [previewLook, setPreviewLook] = useState<AdminLookbookOutfit | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [publicationFilter, setPublicationFilter] = useState<
+    'all' | 'published' | 'draft' | 'scheduled'
+  >('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [sort, setSort] = useState<CollectionSortOption>('sortOrder');
 
-  const handleSaveCollection = (e: FormEvent) => {
-    e.preventDefault();
-    if (!editingCol || !canWrite) return;
-    if (!editingCol.col.title.trim()) return;
-    saveCollection(editingCol.col, editingCol.isNew);
-    setFeedback(`Saved collection "${editingCol.col.title}".`);
-    setEditingCol(null);
-  };
+  const [detailColId, setDetailColId] = useState<string | null>(null);
+  const [editingCol, setEditingCol] = useState<{ col: AdminCollection; isNew: boolean } | null>(
+    null
+  );
+  const [editingDrop, setEditingDrop] = useState<{ drop: DropScheduleItem; isNew: boolean } | null>(
+    null
+  );
+  const [confirmPublish, setConfirmPublish] = useState<{
+    col: AdminCollection;
+    nextPublished: boolean;
+  } | null>(null);
 
-  const handleSaveDrop = (e: FormEvent) => {
-    e.preventDefault();
-    if (!editingDrop || !canWrite) return;
-    if (!editingDrop.drop.title.trim()) return;
-    saveDrop(editingDrop.drop, editingDrop.isNew);
-    setFeedback(`Scheduled drop "${editingDrop.drop.code} — ${editingDrop.drop.title}".`);
-    setEditingDrop(null);
-  };
+  const [submitting, setSubmitting] = useState(false);
+  const [evaluatingId, setEvaluatingId] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error' | 'info'; message: string } | null>(
+    null
+  );
 
-  const handleSaveLook = (e: FormEvent) => {
-    e.preventDefault();
-    if (!editingLook || !canWrite) return;
-    if (!editingLook.look.title.trim() || !editingLook.look.lookCode.trim()) return;
-    if (editingLook.look.productIds.length === 0) return;
-    saveLookbookOutfit(editingLook.look, editingLook.isNew);
-    setFeedback(
-      `Saved Lookbook entry "${editingLook.look.lookCode} — ${editingLook.look.title}" to session draft (awaiting backend /api/v1/admin/lookbook sync).`
-    );
-    setEditingLook(null);
-  };
+  const collectionMetrics = useMemo(() => computeCollectionMetrics(collections), [collections]);
+  const dropMetrics = useMemo(() => computeDropMetrics(drops), [drops]);
 
-  const moveLookProduct = (index: number, direction: -1 | 1) => {
-    if (!editingLook) return;
-    const ids = [...editingLook.look.productIds];
-    const target = index + direction;
-    if (target < 0 || target >= ids.length) return;
-    const [moved] = ids.splice(index, 1);
-    ids.splice(target, 0, moved);
-    setEditingLook({
-      ...editingLook,
-      look: { ...editingLook.look, productIds: ids },
-    });
+  const categories = useMemo(
+    () => Array.from(new Set(products.map((p) => p.category))).sort((a, b) => a.localeCompare(b)),
+    [products]
+  );
+
+  const filteredCollections = useMemo(
+    () =>
+      filterAndSortCollections(collections, products, {
+        query,
+        publication: publicationFilter,
+        category: categoryFilter,
+        sort,
+      }),
+    [categoryFilter, collections, products, publicationFilter, query, sort]
+  );
+
+  const detailCol = useMemo(
+    () => (detailColId ? collections.find((c) => c.id === detailColId) ?? null : null),
+    [collections, detailColId]
+  );
+
+  const liveUnavailable =
+    !usingDevFixtures &&
+    !loadingLiveModules &&
+    Boolean(liveSyncError) &&
+    collections.length === 0 &&
+    drops.length === 0;
+
+  const handleResetFilters = () => {
+    setQuery('');
+    setPublicationFilter('all');
+    setCategoryFilter('all');
+    setSort('sortOrder');
   };
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-[1440px] space-y-6">
       <PageHeader
         eyebrow="MERCHANDISING & IST SCHEDULER"
         title="Collections & Drop Scheduler"
-        description="Manage collection taxonomy, product ordering, IST launch/closing windows, and scheduled capsule drops."
+        description="Curate editorial collections, product association ordering (`PUT /admin/collections/:id/products`), publication state, and sequential IST drop windows."
         actions={
-          canWrite && (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setEditingCol({
-                    isNew: true,
-                    col: {
-                      id: `col-${Date.now()}`,
-                      slug: `collection-${Date.now()}`,
-                      title: '',
-                      description: '',
-                      coverImageUrl: '/images/cat-tailoring.jpg',
-                      productIds: [],
-                      sortOrder: collections.length + 1,
-                      published: false,
-                      launchDateIst: '2026-12-12T11:00',
-                      closingDateIst: null,
-                    },
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> New Collection
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setEditingDrop({
-                    isNew: true,
-                    drop: {
-                      id: `drp-${Date.now()}`,
-                      code: `RELEASE 0${drops.length + 4}`,
-                      title: '',
-                      phase: 'upcoming',
-                      launchDateIst: '2026-12-20T12:00',
-                      endDateIst: '2027-01-10T23:59',
-                      campaignBannerUrl: '/images/drop-01.jpg',
-                      productIds: [],
-                      preOrderEnabled: true,
-                      autoPublishBlockedReason:
-                        'Manual approval required until backend IST scheduler cron runs.',
-                    },
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#DB0D75] hover:bg-[#134371] text-white font-mono text-xs uppercase rounded-sharp cursor-pointer"
-              >
-                <Calendar className="w-3.5 h-3.5" /> Schedule Drop
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextNum = lookbookOutfits.length + 1;
-                  const code = `LOOK ${String(nextNum).padStart(2, '0')}`;
-                  setEditingLook({
-                    isNew: true,
-                    look: {
-                      id: `look-${String(nextNum).padStart(2, '0')}-${Date.now()}`,
-                      lookCode: code,
-                      title: '',
-                      subtitle: '',
-                      editorialDescription: '',
-                      modelImage: '/images/runway/look-01.jpg',
-                      modelCutoutImage: '/images/runway/look-01-cutout.png',
-                      productIds: products[0] ? [products[0].id] : [],
-                      displayOrder: nextNum,
-                      published: false,
-                      campaignLabel: 'FW26 SHOWROOM · DRAFT',
-                    },
-                  });
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#134371] bg-white hover:bg-[#134371] hover:text-white text-[#134371] font-mono text-xs uppercase rounded-sharp cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" /> New Look
-              </button>
-            </div>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {canWrite && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalError(null);
+                    setEditingCol({
+                      isNew: true,
+                      col: {
+                        id: `col-${Date.now()}`,
+                        slug: `collection-${Date.now()}`,
+                        title: '',
+                        description: '',
+                        coverImageUrl: '',
+                        productIds: [],
+                        sortOrder: collections.length + 1,
+                        published: false,
+                        launchDateIst: '2026-12-22T11:00',
+                        closingDateIst: null,
+                      },
+                    });
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#0A84FF] px-3.5 text-xs font-semibold text-white hover:bg-[#006FE0] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  New Collection
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalError(null);
+                    setEditingDrop({
+                      isNew: true,
+                      drop: {
+                        id: `drp-${Date.now()}`,
+                        code: `RELEASE 0${drops.length + 4}`,
+                        title: '',
+                        phase: 'upcoming',
+                        launchDateIst: '2026-12-24T12:00',
+                        endDateIst: '2027-01-10T23:59',
+                        campaignBannerUrl: '',
+                        productIds: [],
+                        preOrderEnabled: true,
+                        autoPublishBlockedReason:
+                          'Awaiting authoritative backend evaluate-schedule confirmation.',
+                      },
+                    });
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
+                >
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  Schedule Drop
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => void refreshLiveModules()}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#101820] px-3.5 text-xs font-semibold text-white hover:bg-[#1E293B] cursor-pointer"
+            >
+              <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Refresh
+            </button>
+          </div>
         }
       />
 
-      {feedback && (
-        <div className="bg-white border-l-4 border-[#DB0D75] px-4 py-3 text-xs font-medium flex justify-between">
-          <span>{feedback}</span>
-          <button type="button" onClick={() => setFeedback(null)} className="font-mono text-[10px] text-[#DB0D75]">
-            DISMISS
-          </button>
-        </div>
+      {usingDevFixtures && (
+        <InlineFeedback
+          tone="info"
+          message="DEVELOPMENT PREVIEW DATA: Isolated Merchandising fixtures loaded. Live collection/drop mutations require authenticated write access to /api/v1/admin/collections & /admin/drops."
+        />
       )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3">
+      {liveSyncError && !liveUnavailable && <InlineFeedback tone="warning" message={liveSyncError} />}
+      {feedback && (
+        <InlineFeedback
+          tone={feedback.tone}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] pb-3">
         <button
           type="button"
           onClick={() => setTab('collections')}
-          className={`px-4 py-2 font-mono text-xs uppercase font-semibold rounded-sharp cursor-pointer ${
-            tab === 'collections' ? 'bg-[#134371] text-white' : 'bg-white text-[#134371]'
+          className={`min-h-[38px] rounded-lg px-4 text-xs font-semibold transition-colors cursor-pointer ${
+            tab === 'collections'
+              ? 'bg-[#101820] text-white'
+              : 'border border-[#E2E8F0] bg-white text-[#475569] hover:text-[#111827]'
           }`}
         >
           Collections ({collections.length})
@@ -215,8 +224,10 @@ export function CollectionsDropsContent() {
         <button
           type="button"
           onClick={() => setTab('drops')}
-          className={`px-4 py-2 font-mono text-xs uppercase font-semibold rounded-sharp cursor-pointer ${
-            tab === 'drops' ? 'bg-[#DB0D75] text-white' : 'bg-white text-[#134371]'
+          className={`min-h-[38px] rounded-lg px-4 text-xs font-semibold transition-colors cursor-pointer ${
+            tab === 'drops'
+              ? 'bg-[#0A84FF] text-white'
+              : 'border border-[#E2E8F0] bg-white text-[#475569] hover:text-[#111827]'
           }`}
         >
           Drop Scheduler IST ({drops.length})
@@ -225,8 +236,10 @@ export function CollectionsDropsContent() {
           <button
             type="button"
             onClick={() => setTab('lookbook')}
-            className={`px-4 py-2 font-mono text-xs uppercase font-semibold rounded-sharp cursor-pointer ${
-              tab === 'lookbook' ? 'bg-[#134371] text-white' : 'bg-white text-[#134371]'
+            className={`min-h-[38px] rounded-lg px-4 text-xs font-semibold transition-colors cursor-pointer ${
+              tab === 'lookbook'
+                ? 'bg-[#101820] text-white'
+                : 'border border-[#E2E8F0] bg-white text-[#475569] hover:text-[#111827]'
             }`}
           >
             Editorial Looks ({lookbookOutfits.length})
@@ -234,767 +247,253 @@ export function CollectionsDropsContent() {
         )}
       </div>
 
-      {tab === 'collections' || (!V1_ADMIN_SCOPE.enableLookbookCms && tab === 'lookbook') ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {collections
-            .slice()
-            .sort((a, b) => a.sortOrder - b.sortOrder)
-            .map((col) => (
-              <article
-                key={col.id}
-                className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 flex flex-col justify-between gap-4 card-elevation"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                      ORDER #{col.sortOrder} · /{col.slug}
-                    </span>
-                    <StatusBadge
-                      label={col.published ? 'PUBLISHED' : 'DRAFT'}
-                      tone={col.published ? 'navy' : 'fuchsia'}
-                    />
-                  </div>
-                  <h2 className="text-lg font-bold text-[#134371] uppercase">{col.title}</h2>
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">{col.description}</p>
-                  <p className="font-mono text-[10px] text-[var(--ink-muted)]">
-                    Launch (IST): {col.launchDateIst.replace('T', ' ')} · {col.productIds.length} products
-                  </p>
-                </div>
+      {loadingLiveModules && collections.length === 0 && drops.length === 0 ? (
+        <ModuleLoadingSkeleton rows={5} />
+      ) : liveUnavailable ? (
+        <ModuleUnavailableState
+          title="Merchandising Module Unavailable"
+          message={liveSyncError || 'Unable to load /api/v1/admin/collections and /admin/drops.'}
+          onRetry={() => void refreshLiveModules()}
+        />
+      ) : tab === 'collections' || (!V1_ADMIN_SCOPE.enableLookbookCms && tab === 'lookbook') ? (
+        <div className="space-y-5">
+          <CollectionKpiCards metrics={collectionMetrics} unavailable={Boolean(liveSyncError && collections.length === 0)} />
 
-                <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewCol(col)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--border-subtle)] text-[10px] font-mono uppercase rounded-sharp cursor-pointer"
-                  >
-                    <Eye className="w-3 h-3" /> Preview
-                  </button>
-                  {canWrite && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setEditingCol({ col: { ...col }, isNew: false })}
-                        className="px-2.5 py-1 border border-[var(--border-strong)] text-[10px] font-mono uppercase rounded-sharp cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleCollectionPublished(col.id, !col.published)}
-                        className="px-2.5 py-1 bg-[#134371] text-white text-[10px] font-mono uppercase rounded-sharp cursor-pointer"
-                      >
-                        {col.published ? 'Unpublish' : 'Publish'}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </article>
-            ))}
+          <div className="admin-card space-y-3 p-4">
+            <FilterChipBar
+              ariaLabel="Filter collections by publication status"
+              options={[
+                { id: 'all', label: 'All Collections', count: collections.length },
+                { id: 'published', label: 'Published', count: collectionMetrics.publishedCollections },
+                { id: 'draft', label: 'Drafts', count: collectionMetrics.draftCollections },
+                { id: 'scheduled', label: 'Scheduled IST', count: collectionMetrics.scheduledCollections },
+              ]}
+              value={publicationFilter}
+              onChange={(id) => setPublicationFilter(id as typeof publicationFilter)}
+            />
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+              <div className="md:col-span-6">
+                <SearchField
+                  ariaLabel="Search collections"
+                  value={query}
+                  onChange={setQuery}
+                  placeholder="Search collection title, slug, or description..."
+                />
+              </div>
+              <div className="md:col-span-3">
+                <select
+                  aria-label="Filter by product category"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="min-h-[38px] w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#111827]"
+                >
+                  <option value="all">All Categories</option>
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      Category: {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="md:col-span-3">
+                <select
+                  aria-label="Sort collections"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as CollectionSortOption)}
+                  className="min-h-[38px] w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#111827]"
+                >
+                  <option value="sortOrder">Sort: Display Order</option>
+                  <option value="title">Sort: Title (A-Z)</option>
+                  <option value="productsCount">Sort: SKU Count</option>
+                  <option value="launchDate">Sort: Latest IST Launch</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <CollectionDirectory
+            collections={filteredCollections}
+            canWrite={canWrite}
+            onInspect={(col) => setDetailColId(col.id)}
+            onEdit={(col) => {
+              setModalError(null);
+              setEditingCol({ col: { ...col, productIds: [...col.productIds] }, isNew: false });
+            }}
+            onTogglePublish={(col, nextPublished) => {
+              setModalError(null);
+              setConfirmPublish({ col, nextPublished });
+            }}
+            onResetFilters={handleResetFilters}
+          />
         </div>
       ) : tab === 'drops' ? (
-        <div className="space-y-4">
-          <div className="p-3.5 bg-white border border-[var(--border-subtle)] rounded-arch flex items-start gap-2.5 text-xs">
-            <ShieldAlert className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
+        <div className="space-y-5">
+          <div className="flex items-start gap-2.5 rounded-xl border border-[#E2E8F0] bg-white p-3.5 text-xs text-[#475569]">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#0A84FF]" aria-hidden="true" />
             <span>
-              Safeguard Active: Scheduled drops in IST will <strong>not</strong> flip live automatically on the customer storefront until backend scheduler endpoints & database cron triggers are active.
+              <strong className="text-[#111827]">Sequential Schedule Safety:</strong> Drops never
+              auto-publish on the client when local clocks reach zero. State transitions occur only
+              through backend schedule evaluation (`POST /api/v1/admin/drops/:id/evaluate-schedule`).
             </span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {drops.map((d) => (
-              <div
-                key={d.id}
-                className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 space-y-3 card-elevation"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-[#134371]">{d.code}</span>
-                  <StatusBadge
-                    label={d.phase}
-                    tone={d.phase === 'live' ? 'fuchsia' : d.phase === 'upcoming' ? 'navy' : 'ice'}
-                  />
-                </div>
-                <h3 className="text-lg font-bold text-[#134371] uppercase">{d.title}</h3>
-                <div className="font-mono text-[10px] space-y-0.5 text-[var(--ink-secondary)]">
-                  <div>Launch: {d.launchDateIst.replace('T', ' ')} IST</div>
-                  <div>End: {d.endDateIst.replace('T', ' ')} IST</div>
-                  <div>Included Products: {d.productIds.length}</div>
-                  <div>Pre-Order: {d.preOrderEnabled ? 'Enabled' : 'Disabled'}</div>
-                </div>
-                <p className="text-[11px] p-2 bg-[#D8E2EB]/35 rounded-sharp text-[var(--ink-secondary)]">
-                  {d.autoPublishBlockedReason}
-                </p>
-                {canWrite && (
-                  <button
-                    type="button"
-                    onClick={() => setEditingDrop({ drop: { ...d }, isNew: false })}
-                    className="px-3 py-1.5 bg-[#134371] hover:bg-[#DB0D75] text-white font-mono text-[10px] uppercase rounded-sharp cursor-pointer"
-                  >
-                    Edit Schedule
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
+
+          <DropOverview metrics={dropMetrics} unavailable={Boolean(liveSyncError && drops.length === 0)} />
+
+          <ReleaseTimeline
+            drops={drops}
+            products={products}
+            canWrite={canWrite}
+            evaluatingId={evaluatingId}
+            onEditDrop={(drop) => {
+              setModalError(null);
+              setEditingDrop({ drop: { ...drop, productIds: [...drop.productIds] }, isNew: false });
+            }}
+            onEvaluateSchedule={async (drop) => {
+              setEvaluatingId(drop.id);
+              try {
+                await evaluateDropSchedule(drop.id);
+                setFeedback({
+                  tone: 'success',
+                  message: `Evaluated schedule state for ${drop.code} (${drop.title}).`,
+                });
+              } catch (err) {
+                setFeedback({
+                  tone: 'error',
+                  message: err instanceof Error ? err.message : 'Unable to evaluate drop schedule.',
+                });
+              } finally {
+                setEvaluatingId(null);
+              }
+            }}
+          />
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="p-3.5 bg-white border border-[var(--border-subtle)] rounded-arch flex items-start gap-2.5 text-xs">
-            <ShieldAlert className="w-4 h-4 text-[#DB0D75] shrink-0 mt-0.5" />
-            <span>
-              <strong>{usingDevFixtures ? 'Session Draft Adapter:' : 'Backend Endpoint Pending:'}</strong> Editorial Lookbook curation edits update the local Admin session only until backend endpoints (<code>GET /api/v1/lookbook</code>, <code>POST /api/v1/admin/lookbook</code>, <code>PATCH /api/v1/admin/lookbook/:id</code>) are wired in a future backend release.
-            </span>
+        <div className="admin-card space-y-3 p-5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-[#111827]">
+              v1.1 Editorial Lookbook Curation Preview
+            </h2>
+            <StatusBadge label="v1.1 Gate Active" tone="warning" />
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {lookbookOutfits
-              .slice()
-              .sort((a, b) => a.displayOrder - b.displayOrder)
-              .map((look) => {
-                const resolvedPieces = look.productIds
-                  .map((id) => products.find((p) => p.id === id))
-                  .filter((p): p is NonNullable<typeof p> => Boolean(p));
-                const previewImg = resolveCustomerAssetUrl(look.modelCutoutImage || look.modelImage);
-                return (
-                  <article
-                    key={look.id}
-                    className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 flex flex-col justify-between gap-4 card-elevation"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                          ORDER #{look.displayOrder} · {look.lookCode}
-                        </span>
-                        <StatusBadge
-                          label={look.published ? 'PUBLISHED' : 'DRAFT'}
-                          tone={look.published ? 'navy' : 'fuchsia'}
-                        />
-                      </div>
-
-                      <div className="flex gap-3 items-start">
-                        <div className="w-16 h-24 shrink-0 bg-[#D8E2EB]/40 border border-[var(--border-subtle)] rounded-sharp overflow-hidden flex items-center justify-center">
-                          {previewImg ? (
-                            <img
-                              src={previewImg}
-                              alt={look.title}
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none';
-                              }}
-                              className="w-full h-full object-contain"
-                            />
-                          ) : (
-                            <span className="font-mono text-[9px] text-[var(--ink-muted)] uppercase">Studio</span>
-                          )}
-                        </div>
-                        <div className="min-w-0 space-y-1">
-                          <h3 className="text-base font-bold text-[#134371] uppercase leading-tight">
-                            {look.title}
-                          </h3>
-                          <p className="text-xs text-[var(--ink-secondary)] line-clamp-2">{look.subtitle}</p>
-                          <p className="font-mono text-[10px] text-[#DB0D75] uppercase">
-                            {resolvedPieces.length} pieces attached
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {resolvedPieces.map((piece, idx) => (
-                          <span
-                            key={piece.id}
-                            className="font-mono text-[10px] px-2 py-0.5 bg-[#D8E2EB]/45 text-[#134371] rounded-sharp"
-                          >
-                            {idx + 1}. {piece.name}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewLook(look)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--border-subtle)] text-[10px] font-mono uppercase rounded-sharp cursor-pointer"
-                      >
-                        <Eye className="w-3 h-3" /> Preview
-                      </button>
-                      {canWrite && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setEditingLook({ look: { ...look, productIds: [...look.productIds] }, isNew: false })}
-                            className="px-2.5 py-1 border border-[var(--border-strong)] text-[10px] font-mono uppercase rounded-sharp cursor-pointer"
-                          >
-                            Edit Look
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleLookbookPublished(look.id, !look.published)}
-                            className="px-2.5 py-1 bg-[#134371] text-white text-[10px] font-mono uppercase rounded-sharp cursor-pointer"
-                          >
-                            {look.published ? 'Unpublish' : 'Publish'}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-          </div>
+          <p className="text-[#64748B]">
+            Lookbook CMS endpoints are deferred to v1.1 (`VITE_ENABLE_V1_1_FEATURES=true`). Loaded
+            session looks: {lookbookOutfits.length}.
+          </p>
         </div>
       )}
 
-      {/* Collection Edit Modal */}
+      {detailCol && (
+        <CollectionDetailDrawer
+          collection={detailCol}
+          products={products}
+          canWrite={canWrite}
+          onClose={() => setDetailColId(null)}
+          onEdit={(col) => {
+            setModalError(null);
+            setEditingCol({ col: { ...col, productIds: [...col.productIds] }, isNew: false });
+          }}
+          onTogglePublish={(col, nextPublished) => {
+            setModalError(null);
+            setConfirmPublish({ col, nextPublished });
+          }}
+        />
+      )}
+
       {editingCol && (
-        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveCollection}
-            className="bg-white border border-[#134371] rounded-arch max-w-xl w-full p-6 space-y-4 shadow-xl"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold uppercase text-[#134371]">
-                {editingCol.isNew ? 'Create Collection' : 'Edit Collection'}
-              </h2>
-              <button type="button" onClick={() => setEditingCol(null)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Title *</span>
-                <input
-                  required
-                  value={editingCol.col.title}
-                  onChange={(e) =>
-                    setEditingCol({ ...editingCol, col: { ...editingCol.col, title: e.target.value } })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Sort Order</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={editingCol.col.sortOrder}
-                  onChange={(e) =>
-                    setEditingCol({
-                      ...editingCol,
-                      col: { ...editingCol.col, sortOrder: Number(e.target.value) || 1 },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-              <label className="space-y-1 col-span-2">
-                <span className="font-mono text-[10px] uppercase">Cover Image URL</span>
-                <input
-                  value={editingCol.col.coverImageUrl}
-                  onChange={(e) =>
-                    setEditingCol({
-                      ...editingCol,
-                      col: { ...editingCol.col, coverImageUrl: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-              <label className="space-y-1 col-span-2">
-                <span className="font-mono text-[10px] uppercase">Description</span>
-                <textarea
-                  rows={2}
-                  value={editingCol.col.description}
-                  onChange={(e) =>
-                    setEditingCol({
-                      ...editingCol,
-                      col: { ...editingCol.col, description: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Launch Date (IST)</span>
-                <input
-                  type="datetime-local"
-                  value={editingCol.col.launchDateIst}
-                  onChange={(e) =>
-                    setEditingCol({
-                      ...editingCol,
-                      col: { ...editingCol.col, launchDateIst: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-              <div className="space-y-1 col-span-2">
-                <span className="font-mono text-[10px] uppercase block">Included Products</span>
-                <div className="grid grid-cols-2 gap-1.5 max-h-32 overflow-y-auto border border-[var(--border-subtle)] p-2">
-                  {products.map((p) => {
-                    const checked = editingCol.col.productIds.includes(p.id);
-                    return (
-                      <label key={p.id} className="flex items-center gap-1.5 text-[11px]">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            const nextIds = e.target.checked
-                              ? [...editingCol.col.productIds, p.id]
-                              : editingCol.col.productIds.filter((id) => id !== p.id);
-                            setEditingCol({
-                              ...editingCol,
-                              col: { ...editingCol.col, productIds: nextIds },
-                            });
-                          }}
-                        />
-                        <span className="truncate">{p.name}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingCol(null)}
-                className="px-4 py-2 border border-[var(--border-strong)] font-mono text-xs uppercase rounded-sharp"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-[#DB0D75] text-white font-mono text-xs uppercase font-semibold rounded-sharp"
-              >
-                Save Collection
-              </button>
-            </div>
-          </form>
-        </div>
+        <CollectionEditorDrawer
+          initial={editingCol.col}
+          isNew={editingCol.isNew}
+          products={products}
+          submitting={submitting}
+          errorMessage={modalError}
+          onClose={() => setEditingCol(null)}
+          onSave={async (col, isNew) => {
+            setSubmitting(true);
+            setModalError(null);
+            try {
+              await saveCollection(col, isNew);
+              setEditingCol(null);
+              setFeedback({
+                tone: 'success',
+                message: `Saved collection "${col.title}" (${col.productIds.length} linked products).`,
+              });
+            } catch (err) {
+              setModalError(err instanceof Error ? err.message : 'Unable to save collection.');
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        />
       )}
 
-      {/* Drop Schedule Modal */}
       {editingDrop && (
-        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveDrop}
-            className="bg-white border border-[#134371] rounded-arch max-w-lg w-full p-6 space-y-4 shadow-xl"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold uppercase text-[#134371]">Schedule Drop (IST)</h2>
-              <button type="button" onClick={() => setEditingDrop(null)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Drop Code</span>
-                <input
-                  required
-                  value={editingDrop.drop.code}
-                  onChange={(e) =>
-                    setEditingDrop({ ...editingDrop, drop: { ...editingDrop.drop, code: e.target.value } })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Phase</span>
-                <select
-                  value={editingDrop.drop.phase}
-                  onChange={(e) =>
-                    setEditingDrop({
-                      ...editingDrop,
-                      drop: { ...editingDrop.drop, phase: e.target.value as DropPhase },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp uppercase font-mono"
-                >
-                  <option value="upcoming">Upcoming</option>
-                  <option value="live">Live</option>
-                  <option value="past">Past</option>
-                </select>
-              </label>
-              <label className="space-y-1 col-span-2">
-                <span className="font-mono text-[10px] uppercase">Drop Campaign Title *</span>
-                <input
-                  required
-                  value={editingDrop.drop.title}
-                  onChange={(e) =>
-                    setEditingDrop({ ...editingDrop, drop: { ...editingDrop.drop, title: e.target.value } })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Launch Date & Time (IST)</span>
-                <input
-                  type="datetime-local"
-                  value={editingDrop.drop.launchDateIst}
-                  onChange={(e) =>
-                    setEditingDrop({
-                      ...editingDrop,
-                      drop: { ...editingDrop.drop, launchDateIst: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">End Date & Time (IST)</span>
-                <input
-                  type="datetime-local"
-                  value={editingDrop.drop.endDateIst}
-                  onChange={(e) =>
-                    setEditingDrop({
-                      ...editingDrop,
-                      drop: { ...editingDrop.drop, endDateIst: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingDrop(null)}
-                className="px-4 py-2 border border-[var(--border-strong)] font-mono text-xs uppercase rounded-sharp"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-[#DB0D75] text-white font-mono text-xs uppercase font-semibold rounded-sharp"
-              >
-                Save Drop
-              </button>
-            </div>
-          </form>
-        </div>
+        <DropEditorDrawer
+          initial={editingDrop.drop}
+          isNew={editingDrop.isNew}
+          products={products}
+          submitting={submitting}
+          errorMessage={modalError}
+          onClose={() => setEditingDrop(null)}
+          onSave={async (drop, isNew) => {
+            setSubmitting(true);
+            setModalError(null);
+            try {
+              await saveDrop(drop, isNew);
+              setEditingDrop(null);
+              setFeedback({
+                tone: 'success',
+                message: `Saved release window "${drop.code} — ${drop.title}".`,
+              });
+            } catch (err) {
+              setModalError(err instanceof Error ? err.message : 'Unable to save drop schedule.');
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        />
       )}
 
-      {/* Collection Preview Modal */}
-      {previewCol && (
-        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#134371] rounded-arch max-w-md w-full p-6 space-y-3 shadow-xl">
-            <div className="flex justify-between">
-              <h3 className="text-lg font-bold text-[#134371] uppercase">{previewCol.title}</h3>
-              <button type="button" onClick={() => setPreviewCol(null)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-xs text-[var(--ink-secondary)]">{previewCol.description}</p>
-            <p className="font-mono text-[10px] uppercase text-[#DB0D75]">
-              Route: /collections/{previewCol.slug} · {previewCol.productIds.length} SKUs
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Editorial Look Create / Edit Modal */}
-      {editingLook && (
-        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4 overflow-y-auto">
-          <form
-            onSubmit={handleSaveLook}
-            className="bg-white border border-[#134371] rounded-arch max-w-2xl w-full p-6 space-y-4 shadow-xl my-8"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-widest text-[#DB0D75]">
-                  Editorial Showroom Look
-                </p>
-                <h2 className="text-lg font-bold uppercase text-[#134371]">
-                  {editingLook.isNew ? 'Create Lookbook Outfit' : `Edit ${editingLook.look.lookCode}`}
-                </h2>
-              </div>
-              <button type="button" onClick={() => setEditingLook(null)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Look Code *</span>
-                <input
-                  required
-                  value={editingLook.look.lookCode}
-                  onChange={(e) =>
-                    setEditingLook({ ...editingLook, look: { ...editingLook.look, lookCode: e.target.value } })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono uppercase"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Display Order</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={editingLook.look.displayOrder}
-                  onChange={(e) =>
-                    setEditingLook({
-                      ...editingLook,
-                      look: { ...editingLook.look, displayOrder: Math.max(1, Number(e.target.value) || 1) },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Campaign Label</span>
-                <input
-                  value={editingLook.look.campaignLabel || ''}
-                  onChange={(e) =>
-                    setEditingLook({
-                      ...editingLook,
-                      look: { ...editingLook.look, campaignLabel: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Look Title *</span>
-                <input
-                  required
-                  value={editingLook.look.title}
-                  onChange={(e) =>
-                    setEditingLook({ ...editingLook, look: { ...editingLook.look, title: e.target.value } })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Subtitle *</span>
-                <input
-                  required
-                  value={editingLook.look.subtitle}
-                  onChange={(e) =>
-                    setEditingLook({ ...editingLook, look: { ...editingLook.look, subtitle: e.target.value } })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-                />
-              </label>
-              <label className="space-y-1 sm:col-span-2">
-                <span className="font-mono text-[10px] uppercase">Editorial Description</span>
-                <textarea
-                  rows={2}
-                  value={editingLook.look.editorialDescription}
-                  onChange={(e) =>
-                    setEditingLook({
-                      ...editingLook,
-                      look: { ...editingLook.look, editorialDescription: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Approved Model Cutout URL</span>
-                <input
-                  value={editingLook.look.modelCutoutImage || ''}
-                  onChange={(e) =>
-                    setEditingLook({
-                      ...editingLook,
-                      look: { ...editingLook.look, modelCutoutImage: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase">Fallback Portrait Image URL</span>
-                <input
-                  value={editingLook.look.modelImage}
-                  onChange={(e) =>
-                    setEditingLook({
-                      ...editingLook,
-                      look: { ...editingLook.look, modelImage: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp font-mono"
-                />
-              </label>
-              <div className="sm:col-span-2 flex flex-wrap gap-1.5">
-                {RUNWAY_MODEL_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() =>
-                      setEditingLook({
-                        ...editingLook,
-                        look: {
-                          ...editingLook.look,
-                          modelCutoutImage: preset.cutout,
-                          modelImage: preset.portrait,
-                        },
-                      })
-                    }
-                    className="px-2 py-1 border border-[var(--border-subtle)] hover:border-[#134371] text-[10px] font-mono uppercase rounded-sharp cursor-pointer"
-                  >
-                    Use {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div>
-                <span className="font-mono text-[10px] uppercase block mb-1.5">
-                  Attach Catalog Products *
-                </span>
-                <div className="space-y-1 max-h-40 overflow-y-auto border border-[var(--border-subtle)] p-2">
-                  {products.map((p) => {
-                    const checked = editingLook.look.productIds.includes(p.id);
-                    return (
-                      <label key={p.id} className="flex items-center gap-2 text-[11px]">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            const nextIds = e.target.checked
-                              ? [...editingLook.look.productIds, p.id]
-                              : editingLook.look.productIds.filter((id) => id !== p.id);
-                            setEditingLook({
-                              ...editingLook,
-                              look: { ...editingLook.look, productIds: nextIds },
-                            });
-                          }}
-                        />
-                        <span className="truncate">{p.name}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <span className="font-mono text-[10px] uppercase block mb-1.5">
-                  Piece Order in "In This Look" ({editingLook.look.productIds.length})
-                </span>
-                <div className="space-y-1 max-h-40 overflow-y-auto border border-[var(--border-subtle)] p-2">
-                  {editingLook.look.productIds.length === 0 ? (
-                    <p className="text-[11px] text-[#DB0D75]">Select at least 1 product for this look.</p>
-                  ) : (
-                    editingLook.look.productIds.map((pid, idx) => {
-                      const prod = products.find((item) => item.id === pid);
-                      return (
-                        <div
-                          key={pid}
-                          className="flex items-center justify-between gap-2 px-2 py-1 bg-[#D8E2EB]/30 rounded-sharp"
-                        >
-                          <span className="text-[11px] truncate">
-                            {idx + 1}. {prod?.name ?? pid}
-                          </span>
-                          <span className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveLookProduct(idx, -1)}
-                              aria-label="Move piece up"
-                              className="p-0.5 border border-[var(--border-subtle)] disabled:opacity-40 cursor-pointer"
-                            >
-                              <ArrowUp className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === editingLook.look.productIds.length - 1}
-                              onClick={() => moveLookProduct(idx, 1)}
-                              aria-label="Move piece down"
-                              className="p-0.5 border border-[var(--border-subtle)] disabled:opacity-40 cursor-pointer"
-                            >
-                              <ArrowDown className="w-3 h-3" />
-                            </button>
-                          </span>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
-              <label className="inline-flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={editingLook.look.published}
-                  onChange={(e) =>
-                    setEditingLook({
-                      ...editingLook,
-                      look: { ...editingLook.look, published: e.target.checked },
-                    })
-                  }
-                />
-                <span className="font-mono text-[10px] uppercase">Published on Storefront</span>
-              </label>
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingLook(null)}
-                  className="px-4 py-2 border border-[var(--border-strong)] font-mono text-xs uppercase rounded-sharp"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={editingLook.look.productIds.length === 0}
-                  className="px-4 py-2 bg-[#DB0D75] text-white font-mono text-xs uppercase font-semibold rounded-sharp disabled:opacity-50"
-                >
-                  Save Look Draft
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Editorial Look Preview Modal */}
-      {previewLook && (
-        <div className="fixed inset-0 z-50 bg-[#134371]/60 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#134371] rounded-arch max-w-lg w-full p-6 space-y-4 shadow-xl">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-widest text-[#DB0D75]">
-                  {previewLook.lookCode} · {previewLook.campaignLabel || 'SHOWROOM LOOK'}
-                </p>
-                <h3 className="text-lg font-bold text-[#134371] uppercase">{previewLook.title}</h3>
-              </div>
-              <button type="button" onClick={() => setPreviewLook(null)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-xs text-[var(--ink-secondary)]">{previewLook.editorialDescription || previewLook.subtitle}</p>
-            <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3">
-              <p className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Ordered Garments ({previewLook.productIds.length})
-              </p>
-              {previewLook.productIds.map((pid, idx) => {
-                const prod = products.find((p) => p.id === pid);
-                return (
-                  <div
-                    key={pid}
-                    className="flex items-center justify-between text-xs px-3 py-1.5 bg-[#D8E2EB]/30 rounded-sharp"
-                  >
-                    <span>
-                      0{idx + 1} · {prod?.name ?? pid}
-                    </span>
-                    <span className="font-mono text-[11px] font-semibold text-[#134371]">
-                      {prod
-                        ? `₹${(prod.salePriceInr ?? prod.regularPriceInr).toLocaleString('en-IN')}`
-                        : 'Pending SKU'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmationDialog
+        open={Boolean(confirmPublish)}
+        title={
+          confirmPublish?.nextPublished
+            ? `Publish "${confirmPublish.col.title}"?`
+            : `Archive / Unpublish "${confirmPublish?.col.title ?? ''}"?`
+        }
+        description={
+          confirmPublish?.nextPublished
+            ? `Activates public visibility via POST /api/v1/admin/collections/${confirmPublish.col.id}/activate.`
+            : `Removes public storefront visibility via POST /api/v1/admin/collections/${confirmPublish?.col.id}/archive.`
+        }
+        confirmLabel={confirmPublish?.nextPublished ? 'Confirm Publish' : 'Confirm Archive'}
+        tone={confirmPublish?.nextPublished ? 'primary' : 'danger'}
+        busy={submitting}
+        errorMessage={modalError}
+        onCancel={() => !submitting && setConfirmPublish(null)}
+        onConfirm={async () => {
+          if (!confirmPublish || submitting) return;
+          setSubmitting(true);
+          setModalError(null);
+          try {
+            await toggleCollectionPublished(
+              confirmPublish.col.id,
+              confirmPublish.nextPublished
+            );
+            setFeedback({
+              tone: 'success',
+              message: `${confirmPublish.nextPublished ? 'Published' : 'Archived'} "${confirmPublish.col.title}".`,
+            });
+            setConfirmPublish(null);
+          } catch (err) {
+            setModalError(
+              err instanceof Error ? err.message : 'Collection visibility update failed.'
+            );
+          } finally {
+            setSubmitting(false);
+          }
+        }}
+      />
     </div>
   );
 }

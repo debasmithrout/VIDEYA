@@ -1,7 +1,8 @@
 import type { LookbookOutfit } from '@/components/lookbook/types';
 import { LOOKBOOK_OUTFITS } from '@/components/lookbook/lookbookFixtures';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
-import { apiClient } from '@/lib/apiClient';
+import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import type { Product, ServiceResult } from '@/types/catalog';
 
 interface LookbookApiRecord {
@@ -87,16 +88,23 @@ export async function fetchLookbookOutfits(): Promise<ServiceResult<LookbookOutf
       timeoutMs: 2500,
     });
     const list = Array.isArray(response.data) ? response.data : [];
-    const resolved = resolveLookbookOutfitsFromCatalog(list, PRODUCT_FIXTURES);
-    if (resolved.length > 0) {
-      return { data: resolved, usingFallback: false };
+    const catalogPool = isCustomerQaFixtureModeEnabled() ? PRODUCT_FIXTURES : [];
+    const resolved = resolveLookbookOutfitsFromCatalog(list, catalogPool);
+    return { data: resolved, usingFallback: false, errorMessage: null };
+  } catch (err) {
+    if (isCustomerQaFixtureModeEnabled()) {
+      const validFixtures = LOOKBOOK_OUTFITS.filter(isValidCompleteLook).sort(
+        (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
+      );
+      return { data: validFixtures, usingFallback: true, errorMessage: null };
     }
-  } catch {
-    // Backend lookbook endpoint pending — gracefully serve verified local catalog looks
+    return {
+      data: [],
+      usingFallback: false,
+      errorMessage:
+        err instanceof ApiClientError && err.status !== 0
+          ? err.message
+          : 'Live lookbook pricing and bag actions are currently unavailable.',
+    };
   }
-
-  const validFixtures = LOOKBOOK_OUTFITS.filter(isValidCompleteLook).sort(
-    (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
-  );
-  return { data: validFixtures, usingFallback: true };
 }

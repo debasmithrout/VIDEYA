@@ -10,9 +10,16 @@ import type { DropWindowItem } from '@/types/catalog';
 interface FlipWindowDeckProps {
   windows: DropWindowItem[];
   loading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
 }
 
-export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps) {
+export function FlipWindowDeck({
+  windows,
+  loading = false,
+  errorMessage = null,
+  onRetry,
+}: FlipWindowDeckProps) {
   const { ref, isVisible } = useRevealOnScroll<HTMLElement>();
   const [activeIndex, setActiveIndex] = useState(0);
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev'>('next');
@@ -60,8 +67,62 @@ export function FlipWindowDeck({ windows, loading = false }: FlipWindowDeckProps
     );
   }
 
+  if (errorMessage) {
+    return (
+      <section
+        aria-labelledby="flip-window-heading"
+        className="py-14 sm:py-20 bg-[var(--color-deep-blue)] text-white bg-architectural-grid border-b border-white/15"
+      >
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+          <div className="p-8 sm:p-10 bg-white/10 border border-white/25 rounded-2xl text-center space-y-3">
+            <p className="eyebrow-label text-[var(--color-ice-blue)] font-semibold">
+              SCHEDULE UNAVAILABLE
+            </p>
+            <h2
+              id="flip-window-heading"
+              className="editorial-heading text-2xl sm:text-3xl font-bold text-white uppercase"
+            >
+              Sequential Release Windows
+            </h2>
+            <p className="text-sm text-[var(--color-ice-blue)] max-w-xl mx-auto">
+              {errorMessage}
+            </p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2.5 bg-[var(--color-fuchsia)] hover:bg-white hover:text-[var(--color-deep-blue)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-full transition-colors cursor-pointer"
+              >
+                Retry Schedule
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (total === 0) {
-    return null;
+    return (
+      <section
+        aria-labelledby="flip-window-heading"
+        className="py-12 sm:py-16 bg-[var(--color-deep-blue)] text-white bg-architectural-grid border-b border-white/15"
+      >
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+          <div className="p-8 bg-white/5 border border-white/20 rounded-2xl text-center space-y-2">
+            <h2
+              id="flip-window-heading"
+              className="editorial-heading text-2xl sm:text-3xl font-bold text-white uppercase"
+            >
+              Sequential Release Windows
+            </h2>
+            <p className="text-sm text-[var(--color-ice-blue)]">
+              No upcoming release windows are scheduled right now.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   const activeItem = windows[activeIndex];

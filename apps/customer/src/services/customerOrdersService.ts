@@ -3,6 +3,7 @@ import {
   DEV_CUSTOMER_REVIEWS_FIXTURE,
 } from '@/data/accountDevFixtures';
 import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import type {
   AccountDataResult,
   CustomerOrder,
@@ -100,7 +101,7 @@ export async function fetchCustomerOrders(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<CustomerOrder[]>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: options.simulateEmpty ? [] : DEV_CUSTOMER_ORDERS_FIXTURE,
       source: 'dev_fixture',
@@ -120,7 +121,7 @@ export async function fetchCustomerOrderDetail(
   orderId: string,
   options: { isDevPreview: boolean; simulateEmpty?: boolean }
 ): Promise<AccountDataResult<CustomerOrder | null>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     if (options.simulateEmpty) return { data: null, source: 'dev_fixture' };
     const found =
       DEV_CUSTOMER_ORDERS_FIXTURE.find(
@@ -140,7 +141,7 @@ export async function fetchOrderTrackingTimeline(
   orderId: string,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<OrderTrackingStage[]>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     const found = DEV_CUSTOMER_ORDERS_FIXTURE.find((o) => o.id === orderId);
     return {
       data: buildTrackingTimeline(found?.timeline ?? []),
@@ -159,7 +160,7 @@ export async function fetchCustomerReviews(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<ProductReviewRecord[]>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: options.simulateEmpty ? [] : DEV_CUSTOMER_REVIEWS_FIXTURE,
       source: 'dev_fixture',

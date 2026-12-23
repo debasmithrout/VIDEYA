@@ -21,15 +21,14 @@ export function getAdminApiBaseUrl(): string {
 }
 
 /**
- * Isolated development/preview fixture adapter toggle.
- * Production builds always expect live /api/v1/admin/* endpoints backed by JWT auth + Supabase RLS.
+ * Isolated development/preview fixture adapter toggle (STRICT OPT-IN ONLY).
+ * Production builds ALWAYS return false regardless of query params or localStorage.
+ * Normal local development also defaults to live API mode unless VITE_ADMIN_USE_FIXTURES=true is explicitly set.
  */
 export function isDevFixtureModeEnabled(): boolean {
   if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) return false;
   const explicit = import.meta.env.VITE_ADMIN_USE_FIXTURES?.trim();
-  if (explicit === 'false') return false;
-  if (explicit === 'true') return true;
-  return true;
+  return explicit === 'true';
 }
 
 let adminUnauthorizedHandler: (() => void) | null = null;

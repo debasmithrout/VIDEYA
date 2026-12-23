@@ -3,7 +3,7 @@ import { VideyaLogo } from '@/components/common/VideyaLogo';
 
 export function Footer() {
   return (
-    <footer className="bg-[var(--color-deep-blue)] text-white border-t border-white/15 pb-28 lg:pb-0">
+    <footer className="vd-footer bg-[var(--color-deep-blue)] text-white border-t border-white/15 pb-28 lg:pb-0">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10">
         {/* Brand Column */}
         <div className="lg:col-span-4 space-y-4">
@@ -62,13 +62,16 @@ export function Footer() {
           <p className="eyebrow-label text-white font-semibold">CLIENT POLICIES</p>
           <ul className="space-y-2 text-xs text-[var(--color-ice-blue)]">
             <li>
+              <Link to="/account/support">Help &amp; Support</Link>
+            </li>
+            <li>
               <Link to="/policies#shipping" className="hover:text-white transition-colors">
-                Shipping &amp; 24H Express Dispatch
+                Shipping information
               </Link>
             </li>
             <li>
               <Link to="/policies#returns" className="hover:text-white transition-colors">
-                30-Day Tailored Exchange &amp; Returns
+                Exchanges &amp; returns
               </Link>
             </li>
             <li>
@@ -88,14 +91,14 @@ export function Footer() {
         <div className="lg:col-span-2 space-y-3">
           <p className="eyebrow-label text-white font-semibold">DISPATCH &amp; PAY</p>
           <p className="text-xs text-[var(--color-ice-blue)] leading-relaxed">
-            Pan-India insured express courier via Shiprocket. Payments secured via Cashfree.
+            Check delivery availability on each product page. Review payment options at checkout.
           </p>
           <div className="pt-2 flex flex-wrap gap-2">
             <span className="px-2.5 py-1 border border-[var(--color-ice-blue)]/40 text-[10px] font-mono uppercase tracking-[0.14em] text-[var(--color-ice-blue)]">
               INR PRICING
             </span>
             <span className="px-2.5 py-1 bg-[var(--color-fuchsia)] text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-white">
-              READY 24H
+              AFTER DARK
             </span>
           </div>
         </div>

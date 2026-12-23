@@ -229,7 +229,9 @@ export function OrderDetailDrawer({
 
           <div className="p-5 space-y-4">
             {/* Refund Liability Notice for Cancelled/Late-Captured Orders */}
-            {displayOrder.paymentStatus === 'refund_required' &&
+            {(displayOrder.paymentStatus === 'refund_required' ||
+              (displayOrder.orderStatus === 'cancelled' &&
+                displayOrder.paymentStatus === 'paid')) &&
               displayOrder.refundStatus !== 'completed' && (
                 <div
                   role="alert"

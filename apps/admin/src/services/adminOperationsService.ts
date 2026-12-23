@@ -520,7 +520,8 @@ function deriveShippingStatusFromOrder(
       return 'cancelled';
     case 'returned':
     case 'refunded':
-      return 'rto';
+      // Never invent courier RTO when no shipment delivery status exists.
+      return 'not_shipped';
     default:
       return 'not_shipped';
   }

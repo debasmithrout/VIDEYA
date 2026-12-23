@@ -47,6 +47,8 @@ interface InThisLookPanelProps {
   onInteraction?: () => void;
   dragHintDismissed?: boolean;
   onDismissDragHint?: () => void;
+  unavailableMessage?: string | null;
+  onRetry?: () => void;
   className?: string;
 }
 
@@ -63,6 +65,8 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
   onInteraction,
   dragHintDismissed: controlledHintDismissed,
   onDismissDragHint,
+  unavailableMessage = null,
+  onRetry,
   className = '',
 }) => {
   const { cart, addToCart, openDrawer, cartSyncError } = useStorefront();
@@ -151,9 +155,9 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
   const getChosenColor = (product: Product): string =>
     selectedColors[product.id] || product.available_colors[0]?.name || 'Default';
 
-  const attemptAddSingleProduct = (product: Product, overrideSize?: GarmentSize) => {
+  const attemptAddSingleProduct = async (product: Product, overrideSize?: GarmentSize) => {
     onInteraction?.();
-    if (singleAddLockRef.current[product.id]) return;
+    if (fullLock.current || singleAddLockRef.current[product.id]) return;
 
     const chosenSize = overrideSize ?? selectedSizes[product.id];
     const chosenColor = getChosenColor(product);
@@ -165,11 +169,12 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
       setPanelFeedback({type:'error', message:'All available units of this size and colour are already in your bag.'});
       return;
     }
+    let completion: Promise<boolean> | void = undefined;
     const outcome = evaluateAndAddProductToCart({
       product,
       selectedSize: chosenSize,
       selectedColor: chosenColor,
-      addToCartFn: addToCart,
+      addToCartFn: (...args) => { completion = addToCart(...args); },
     });
 
     if (!outcome.ok) {
@@ -189,6 +194,11 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     }
 
     singleAddLockRef.current[product.id] = true;
+    if (await Promise.resolve<boolean | void>(completion) === false) {
+      singleAddLockRef.current[product.id] = false;
+      setPanelFeedback({type:'error',message:'Bag update failed. Check your bag before retrying.'});
+      return;
+    }
     const labelSummary = outcome.resolvedSize
       ? `${product.title} (${outcome.resolvedSize})`
       : product.title;
@@ -267,7 +277,9 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     }
   }, [invalidDropTrigger, outfit.products]);
 
-  const handleAddFullLook = () => {
+  const fullLock = useRef(false);
+  const handleAddFullLook = async () => {
+    if (fullLock.current || Object.values(singleAddLockRef.current).some(Boolean)) return;
     onInteraction?.();
 
     const missingSizes = outfit.products.filter(
@@ -319,15 +331,18 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
     }
 
     try {
-      toAdd.forEach(({ product, size, color }) => {
-        addToCart(product, size, color);
-      });
+      fullLock.current = true;
+      for (const {product, size, color} of toAdd) {
+        if (await addToCart(product, size, color) === false) throw new Error('Cart sync failed');
+      }
     } catch {
       setPanelFeedback({
         type: 'error',
         message: 'Could not update your shopping bag. Please try again.',
       });
       return;
+    } finally {
+      fullLock.current = false;
     }
 
     setShowFullLookSizePicker(false);
@@ -411,7 +426,30 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
 
       {/* Vertical Product List */}
       <div className="p-4 sm:p-5 space-y-3.5 lg:overflow-y-auto lg:max-h-[450px]">
-        {outfit.products.map((product, index) => {
+        {outfit.products.length === 0 ? (
+          <div
+            role={unavailableMessage ? 'alert' : 'status'}
+            className="p-5 bg-[var(--color-ice-blue)]/30 border border-[var(--border-strong)] rounded-sharp text-center space-y-3"
+          >
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--color-fuchsia)]">
+              {unavailableMessage ? 'LIVE GARMENTS UNAVAILABLE' : 'EDITORIAL PREVIEW'}
+            </p>
+            <p className="text-xs text-[var(--color-deep-blue)] leading-relaxed">
+              {unavailableMessage ??
+                'No live catalog pieces are linked to this look right now.'}
+            </p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold uppercase tracking-[0.14em] rounded-full transition-colors cursor-pointer"
+              >
+                Retry Lookbook
+              </button>
+            )}
+          </div>
+        ) : (
+        outfit.products.map((product, index) => {
           const primaryImg = product.images.find((img) => img.is_primary) ?? product.images[0];
           const chosenSize = selectedSizes[product.id];
           const chosenColor = getChosenColor(product);
@@ -641,7 +679,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
               </div>
             </article>
           );
-        })}
+        }))}
 
         {/* Post-Drop / Post-Click Quick Size Selection Prompt */}
         {pendingSizePromptProduct && (
@@ -792,37 +830,41 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
               {outfit.products.length} Coordinated Catalog Items
             </p>
           </div>
-          <div className="text-right">
-            <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--ink-muted)] block">
-              TOTAL
-            </span>
-            <span className="font-mono text-base sm:text-lg font-bold text-[var(--color-deep-blue)]">
-              {formatInr(totalLookPriceInr)}
-            </span>
-          </div>
+          {outfit.products.length > 0 && (
+            <div className="text-right">
+              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--ink-muted)] block">
+                TOTAL
+              </span>
+              <span className="font-mono text-base sm:text-lg font-bold text-[var(--color-deep-blue)]">
+                {formatInr(totalLookPriceInr)}
+              </span>
+            </div>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleAddFullLook}
-          disabled={addedFullLook}
-          className={`w-full py-3.5 px-4 font-mono text-xs font-semibold uppercase tracking-[0.16em] transition-colors rounded-sharp flex items-center justify-center gap-2 shadow-sm ${
-            addedFullLook
-              ? 'bg-[var(--color-deep-blue)] text-white'
-              : 'bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white cursor-pointer'
-          }`}
-        >
-          {addedFullLook ? (
-            <>
-              <Check className="w-4 h-4" /> ADDED FULL LOOK TO BAG
-            </>
-          ) : (
-            <>
-              <ShoppingBag className="w-4 h-4" /> ADD FULL LOOK TO BAG
-              <ArrowRight className="w-4 h-4" />
-            </>
-          )}
-        </button>
+        {outfit.products.length > 0 && (
+          <button
+            type="button"
+            onClick={handleAddFullLook}
+            disabled={addedFullLook}
+            className={`w-full py-3.5 px-4 font-mono text-xs font-semibold uppercase tracking-[0.16em] transition-colors rounded-sharp flex items-center justify-center gap-2 shadow-sm ${
+              addedFullLook
+                ? 'bg-[var(--color-deep-blue)] text-white'
+                : 'bg-[var(--color-fuchsia)] hover:bg-[var(--color-deep-blue)] text-white cursor-pointer'
+            }`}
+          >
+            {addedFullLook ? (
+              <>
+                <Check className="w-4 h-4" /> ADDED FULL LOOK TO BAG
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="w-4 h-4" /> ADD FULL LOOK TO BAG
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+          </button>
+        )}
       </div>
     </aside>
   );

@@ -237,9 +237,12 @@ export interface PredictiveSearchResult {
   categories: Array<{ value: GarmentCategory; label: string; count: number }>;
   totalMatches: number;
   usingFallback: boolean;
+  errorMessage?: string | null;
 }
 
 export interface ServiceResult<T> {
   data: T;
   usingFallback: boolean;
+  errorMessage?: string | null;
+  notFound?: boolean;
 }

@@ -7,7 +7,8 @@
     "dev": "vite --port 5174 --host",
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 5174 --host",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/tsLoader.mjs --test --test-concurrency=2 \"tests/*.test.tsx\""
   },
   "dependencies": {
     "@rollup/wasm-node": "^4.68.9",

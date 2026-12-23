@@ -1,4 +1,5 @@
 import { ApiClientError, apiClient } from '../lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '../lib/qaFixtureMode';
 import {
   DEV_CUSTOMER_REVIEW_HISTORY,
   DEV_ELIGIBLE_REVIEW_ITEMS,
@@ -176,7 +177,7 @@ export async function getProductReviews(
   const limit = filters.limit ?? 4;
 
   // Explicit Dev / Vercel Preview simulation scenarios (strictly isolated from Production)
-  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
+  if (isCustomerQaFixtureModeEnabled() && ctx.isDevPreview) {
     if (ctx.devScenario === 'api_offline') {
       return {
         reviews: [],
@@ -276,7 +277,7 @@ export async function getProductRatingSummary(
   productId: string,
   ctx: ReviewServiceContext = {}
 ): Promise<ReviewRatingBreakdown> {
-  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
+  if (isCustomerQaFixtureModeEnabled() && ctx.isDevPreview) {
     if (ctx.devScenario === 'empty' || ctx.devScenario === 'api_offline') {
       return computeRatingBreakdown(productId, [], true);
     }
@@ -300,7 +301,7 @@ export async function getProductRatingSummary(
 export async function getEligibleReviewItems(
   ctx: ReviewServiceContext = {}
 ): Promise<EligibleReviewOrderItem[]> {
-  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
+  if (isCustomerQaFixtureModeEnabled() && ctx.isDevPreview) {
     if (ctx.simulateEmpty || ctx.devScenario === 'empty' || ctx.devScenario === 'api_offline') {
       return [];
     }
@@ -475,7 +476,7 @@ export async function submitProductReview(
 export async function getMyReviews(
   ctx: ReviewServiceContext = {}
 ): Promise<CustomerReviewHistoryResponse> {
-  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
+  if (isCustomerQaFixtureModeEnabled() && ctx.isDevPreview) {
     if (ctx.simulateEmpty) {
       return { reviews: [], source: 'dev_preview' };
     }
@@ -510,7 +511,7 @@ export async function getReviewByOrderItem(
   orderItemId: string,
   ctx: ReviewServiceContext = {}
 ): Promise<CustomerReviewHistoryItem | null> {
-  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
+  if (isCustomerQaFixtureModeEnabled() && ctx.isDevPreview) {
     return (
       DEV_CUSTOMER_REVIEW_HISTORY.find((r) => r.orderItemId === orderItemId) ?? null
     );
@@ -542,7 +543,7 @@ export async function voteReviewHelpful(
   reviewId: string,
   ctx: ReviewServiceContext & { currentCount?: number } = {}
 ): Promise<HelpfulVoteResult> {
-  if ((import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && ctx.isDevPreview) {
+  if (isCustomerQaFixtureModeEnabled() && ctx.isDevPreview) {
     return {
       ok: true,
       helpfulCount: (ctx.currentCount ?? 0) + 1,

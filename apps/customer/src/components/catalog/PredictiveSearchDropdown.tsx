@@ -126,6 +126,15 @@ export function PredictiveSearchDropdown({
         <div className="p-5 font-mono text-xs text-[var(--ink-muted)] uppercase tracking-[0.12em]">
           Searching archive for &ldquo;{trimmed}&rdquo;...
         </div>
+      ) : result?.errorMessage ? (
+        <div role="alert" className="p-5 text-center space-y-2">
+          <p className="font-mono text-xs font-semibold uppercase text-[var(--color-fuchsia)]">
+            Search unavailable
+          </p>
+          <p className="text-xs text-[var(--ink-muted)]">
+            {result.errorMessage}
+          </p>
+        </div>
       ) : result && result.products.length === 0 ? (
         <div className="p-5 text-center space-y-2">
           <p className="font-mono text-xs font-semibold uppercase text-[var(--color-fuchsia)]">

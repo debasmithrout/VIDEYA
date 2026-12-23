@@ -376,7 +376,7 @@ export function CustomerDirectoryTable({
             </div>
 
             <PaginationBar
-              totalItems={customers.length}
+              totalItems={isServerPaged ? serverTotalCount : customers.length}
               page={safePage}
               pageSize={pageSize}
               onPageChange={onPageChange}

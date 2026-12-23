@@ -107,6 +107,7 @@ export function DashboardPage() {
     estimatedProfitInr: number | null;
   } | null>(null);
   const [liveCustomerCount, setLiveCustomerCount] = useState<number | null>(null);
+  const [liveOrdersTodayCount, setLiveOrdersTodayCount] = useState<number | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(!usingDevFixtures);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
@@ -125,7 +126,7 @@ export function DashboardPage() {
           ? `preset=custom&start=${encodeURIComponent(customStart)}&end=${encodeURIComponent(customEnd)}&tz=Asia/Kolkata`
           : `preset=${encodeURIComponent(financePreset)}&tz=Asia/Kolkata`;
 
-      const [summaryRes, financeRes, crmRes] = await Promise.allSettled([
+      const [summaryRes, financeRes, crmRes, todaySummaryRes] = await Promise.allSettled([
         fetchAdminDashboardSummary(),
         canReadFinance || canReadAnalytics
           ? adminApiClient.get<{
@@ -138,6 +139,11 @@ export function DashboardPage() {
           : Promise.resolve(null),
         canReadCustomers
           ? adminApiClient.get<{ totalCustomers: number }>('/admin/customers/summary')
+          : Promise.resolve(null),
+        canReadOrders
+          ? adminApiClient.get<{ kpis?: { totalOrders?: number | null } }>(
+              '/admin/dashboard/summary?preset=today&tz=Asia/Kolkata'
+            )
           : Promise.resolve(null),
       ]);
 
@@ -163,6 +169,15 @@ export function DashboardPage() {
       } else {
         setLiveCustomerCount(null);
       }
+
+      if (
+        todaySummaryRes.status === 'fulfilled' &&
+        typeof todaySummaryRes.value?.data?.kpis?.totalOrders === 'number'
+      ) {
+        setLiveOrdersTodayCount(todaySummaryRes.value.data.kpis.totalOrders);
+      } else {
+        setLiveOrdersTodayCount(null);
+      }
     } finally {
       setSummaryLoading(false);
     }
@@ -170,6 +185,7 @@ export function DashboardPage() {
     canReadAnalytics,
     canReadCustomers,
     canReadFinance,
+    canReadOrders,
     customEnd,
     customStart,
     datePreset,
@@ -248,10 +264,9 @@ export function DashboardPage() {
       orders.filter((o) => o.orderStatus === 'payment_pending' || o.orderStatus === 'confirmed')
         .length;
 
-    const istTodayPrefix = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
     const todayOrdersCount = usingDevFixtures
       ? orders.filter((o) => o.orderDateIst.includes('02 Dec 2026')).length
-      : orders.filter((o) => (o.orderDateIst ?? '').startsWith(istTodayPrefix)).length;
+      : liveOrdersTodayCount;
 
     return {
       lowStockVariants: remoteSummary?.kpis?.lowStockVariantsCount ?? lowStockVariants,
@@ -262,7 +277,7 @@ export function DashboardPage() {
       totalCustomers: usingDevFixtures ? customers.length : liveCustomerCount,
       returnsCount: remoteSummary?.kpis?.pendingReturnsCount ?? returns.length,
     };
-  }, [customers.length, liveCustomerCount, orders, products, remoteSummary, returns.length, usingDevFixtures]);
+  }, [customers.length, liveCustomerCount, liveOrdersTodayCount, orders, products, remoteSummary, returns.length, usingDevFixtures]);
 
   const topSellingItems: TopProductItem[] = useMemo(() => {
     if (!usingDevFixtures || !devFinance) return [];

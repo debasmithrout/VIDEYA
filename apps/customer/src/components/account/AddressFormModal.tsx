@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { AlertCircle, Compass, MapPin, Navigation, Search, X } from 'lucide-react';
+import { getGoogleMapsProviderStatus, loadGoogleMapsScript } from '@/lib/googleMapsProvider';
 import { validateCustomerAddress } from '@/services/customerAddressService';
 import type {
   AddressType,
@@ -10,6 +11,7 @@ import type {
 
 interface AddressFormModalProps {
   initialAddress?: CustomerAddress | null;
+  initialMode?: 'manual' | 'maps';
   onSave: (input: CustomerAddressInput) => Promise<void>;
   onClose: () => void;
 }
@@ -18,6 +20,7 @@ const ADDRESS_TYPES: AddressType[] = ['Home', 'Work', 'Other'];
 
 export function AddressFormModal({
   initialAddress,
+  initialMode = 'manual',
   onSave,
   onClose,
 }: AddressFormModalProps) {
@@ -41,8 +44,38 @@ export function AddressFormModal({
     initialAddress?.mapCoordinates ?? null
   );
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+  const [mapsLoading, setMapsLoading] = useState(false);
+  const [mapsLoaded, setMapsLoaded] = useState(false);
+  const [mapsError, setMapsError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const mapsProvider = getGoogleMapsProviderStatus();
+
+  useEffect(() => {
+    if (initialMode !== 'maps' || !mapsProvider.configured || mapsLoaded || mapsLoading) return;
+    let active = true;
+    setMapsLoading(true);
+    setMapsError(null);
+    loadGoogleMapsScript()
+      .then(() => {
+        if (active) setMapsLoaded(true);
+      })
+      .catch((err) => {
+        if (active) {
+          setMapsError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load Google Maps. Continue with manual entry.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setMapsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialMode, mapsLoaded, mapsLoading, mapsProvider.configured]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -69,7 +102,7 @@ export function AddressFormModal({
           lng: Number(pos.coords.longitude.toFixed(6)),
         });
         setGeoStatus(
-          'Coordinates captured from browser permission. Reverse geocoding requires Google Maps API integration (Phase 7) — confirm street/PIN manually below.'
+          'Coordinates captured from browser permission. Automated Google Maps reverse geocoding awaits approved provider configuration — confirm street/PIN manually below.'
         );
       },
       (err) => {
@@ -154,13 +187,15 @@ export function AddressFormModal({
             </div>
           )}
 
-          {/* Google Maps UI Preparation Box */}
+          {/* Google Maps Provider-Safe Address Selector */}
           <div className="p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-strong)] rounded-arch space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[var(--color-fuchsia)]" />
                 <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--color-deep-blue)]">
-                  Location Finder (Google Maps Ready)
+                  {mapsProvider.configured
+                    ? 'Select Location via Google Maps'
+                    : 'Google Maps Picker — Setup Required (BLOCKED_PROVIDER)'}
                 </span>
               </div>
               <button
@@ -179,26 +214,47 @@ export function AddressFormModal({
                 type="text"
                 value={mapSearchQuery}
                 onChange={(e) => setMapSearchQuery(e.target.value)}
-                placeholder="Search area, building, or landmark (Autocomplete connects in Phase 7)"
+                placeholder={
+                  mapsProvider.configured
+                    ? 'Enter location label or landmark'
+                    : 'Optional location label (Places autocomplete requires provider setup)'
+                }
                 className="w-full px-2.5 py-2 text-xs bg-transparent text-[var(--color-deep-blue)] focus:outline-none"
               />
             </div>
 
-            <div className="h-28 bg-white border border-dashed border-[var(--border-strong)] rounded-arch flex flex-col items-center justify-center px-4 text-center">
-              <Compass className="w-5 h-5 text-[var(--color-deep-blue)] mb-1" />
+            <div className="min-h-[108px] bg-white border border-dashed border-[var(--border-strong)] rounded-arch flex flex-col items-center justify-center px-4 py-3 text-center gap-1">
+              <Compass className="w-5 h-5 text-[var(--color-deep-blue)]" />
+              {mapsLoading && (
+                <p className="text-[11px] text-[var(--color-deep-blue)] font-mono uppercase">
+                  Loading Google Maps SDK...
+                </p>
+              )}
+              {mapsError && (
+                <p role="alert" className="text-[11px] text-[var(--color-fuchsia)]">
+                  {mapsError}
+                </p>
+              )}
               {mapCoordinates ? (
                 <p className="font-mono text-[11px] font-semibold text-[var(--color-deep-blue)]">
                   Selected Coordinates: {mapCoordinates.lat}, {mapCoordinates.lng}
                 </p>
               ) : (
-                <p className="text-[11px] text-[var(--ink-muted)]">
-                  Map preview container ready for Google Maps SDK (Phase 7 integration). No fake GPS pins are generated.
+                <p className="text-[11px] text-[var(--ink-muted)] max-w-lg">
+                  {mapsProvider.configured
+                    ? mapsLoaded
+                      ? 'Google Maps script loaded. Confirm your exact street address, PIN code, and serviceability manually below.'
+                      : 'Map picker loads lazily only when explicitly opened. Confirm all fields manually before saving.'
+                    : mapsProvider.message}
                 </p>
               )}
               {geoStatus && (
-                <p className="text-[11px] text-[var(--color-fuchsia)] mt-1">{geoStatus}</p>
+                <p className="text-[11px] text-[var(--color-fuchsia)] mt-0.5">{geoStatus}</p>
               )}
             </div>
+            <p className="text-[10px] text-[var(--ink-muted)]">
+              Coordinates do not guarantee delivery serviceability. Checkout validates PIN eligibility on the backend.
+            </p>
           </div>
 
           {/* Manual Address Entry Fields */}

@@ -106,19 +106,18 @@ test('Phase 1.2: Best Selling sorting honestly flags when backend sales volume i
   assert.ok((realSalesRes.items[0].total_sold_count ?? 0) >= (realSalesRes.items[1].total_sold_count ?? 0));
 });
 
-test('Phase 1.3: Predictive search returns matching products/counts & manages recent searches', async () => {
+test('Phase 1.3: Predictive search fails honestly offline without fixture fallback & manages recent searches', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('offline'); });
   mockStorage.clear();
   saveRecentSearch('merino');
   saveRecentSearch('trench');
   assert.deepEqual(getRecentSearches(), ['trench', 'merino']);
 
-  const hit = await searchCatalogSuggestions('merino', 5);
-  assert.ok(hit.products.length > 0);
-  assert.ok(hit.totalMatches >= hit.products.length);
-
-  const empty = await searchCatalogSuggestions('zzzzunmatched999', 5);
-  assert.equal(empty.products.length, 0);
-  assert.equal(empty.totalMatches, 0);
+  const offlineRes = await searchCatalogSuggestions('merino', 5);
+  assert.equal(offlineRes.usingFallback, false);
+  assert.deepEqual(offlineRes.products, []);
+  assert.equal(offlineRes.totalMatches, 0);
+  assert.ok(offlineRes.errorMessage && offlineRes.errorMessage.includes('unavailable'));
 
   clearRecentSearches();
   assert.deepEqual(getRecentSearches(), []);
@@ -154,4 +153,16 @@ test('Phase 1.4: CollectionPage syncs filter chips from URL parameters cleanly',
   assert.equal(html.includes('Category: outerwear'), true);
   assert.equal(html.includes('In Stock Only'), true);
   assert.equal(html.includes('Clear All'), true);
+});
+
+test('Predictive search respects an empty successful catalog result', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    assert.equal(url.searchParams.get('q'), 'merino');
+    return Response.json({success:true, data:{items:[]}, meta:{total:0}, error:null});
+  });
+  const result = await searchCatalogSuggestions('merino', 5);
+  assert.equal(result.usingFallback, false);
+  assert.equal(result.totalMatches, 0);
+  assert.deepEqual(result.products, []);
 });

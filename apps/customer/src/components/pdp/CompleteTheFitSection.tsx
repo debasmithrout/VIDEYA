@@ -4,7 +4,6 @@ import { Check, Plus, ShoppingBag, Sparkles } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { LOOKBOOK_OUTFITS } from '@/components/lookbook/lookbookFixtures';
 import { useStorefront } from '@/context/StorefrontContext';
-import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import { formatInr, getVariantStock, isProductInStock } from '@/services/catalogService';
 import type { GarmentCategory, GarmentSize, Product } from '@/types/catalog';
 
@@ -25,21 +24,29 @@ export interface CuratedOutfitResult {
 }
 
 /**
- * Resolves curated outfit pairings first from authored LOOKBOOK_OUTFITS, then falls back
- * deterministically to complementary categories from real catalog products (never random picks).
+ * Resolves curated outfit pairings strictly from real provided catalogPool products.
+ * Matches authored LOOKBOOK_OUTFITS only when complementary piece IDs exist in catalogPool
+ * so production never injects stale fixture products, prices, or stock.
  */
 export function resolveCompleteTheFitPieces(
   currentProduct: Product,
-  catalogPool: Product[] = PRODUCT_FIXTURES
+  catalogPool: Product[] = []
 ): CuratedOutfitResult {
+  const poolById = new Map<string, Product>();
+  for (const item of catalogPool) {
+    if (item.id !== currentProduct.id && !poolById.has(item.id) && isProductInStock(item)) {
+      poolById.set(item.id, item);
+    }
+  }
+
   const matchedOutfit = LOOKBOOK_OUTFITS.find((outfit) =>
     outfit.products.some((p) => p.id === currentProduct.id)
   );
 
   if (matchedOutfit) {
-    const pieces = matchedOutfit.products.filter(
-      (p) => p.id !== currentProduct.id && isProductInStock(p)
-    );
+    const pieces = matchedOutfit.products
+      .map((p) => poolById.get(p.id))
+      .filter((p): p is Product => Boolean(p));
     if (pieces.length > 0) {
       return {
         lookCode: matchedOutfit.lookCode,
@@ -54,13 +61,6 @@ export function resolveCompleteTheFitPieces(
     'outerwear',
     'accessories',
   ];
-
-  const poolById = new Map<string, Product>();
-  for (const item of [...catalogPool, ...PRODUCT_FIXTURES]) {
-    if (item.id !== currentProduct.id && !poolById.has(item.id) && isProductInStock(item)) {
-      poolById.set(item.id, item);
-    }
-  }
 
   const availablePool = Array.from(poolById.values());
   const selected: Product[] = [];
@@ -91,7 +91,7 @@ interface CompleteTheFitSectionProps {
 
 export function CompleteTheFitSection({
   product,
-  catalogPool = PRODUCT_FIXTURES,
+  catalogPool = [],
 }: CompleteTheFitSectionProps) {
   const { addToCart } = useStorefront();
 

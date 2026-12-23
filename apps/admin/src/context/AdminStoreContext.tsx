@@ -32,11 +32,13 @@ import {
   cancelAdminOrder,
   createAdminProduct,
   duplicateAdminProduct,
+  evaluateAdminDropSchedule,
   fetchAdminActivityLogs,
   fetchAdminCollections,
   fetchAdminDrops,
   fetchAdminInventoryMovements,
   fetchAdminOrders,
+  fetchAdminPreOrderCustomers,
   fetchAdminPreOrders,
   fetchAdminProducts,
   fetchAdminShipments,
@@ -121,17 +123,17 @@ interface AdminStoreContextValue {
   settings: StoreSettings;
 
   // Actions
-  saveProduct: (product: AdminProduct, isNew: boolean) => void;
-  setProductStatus: (productId: string, status: ProductStatus) => void;
-  duplicateProduct: (productId: string) => AdminProduct | null;
+  saveProduct: (product: AdminProduct, isNew: boolean) => Promise<void>;
+  setProductStatus: (productId: string, status: ProductStatus) => Promise<void>;
+  duplicateProduct: (productId: string) => Promise<AdminProduct | null>;
   adjustVariantStock: (
     productId: string,
     variantId: string,
     newQty: number,
     lowThreshold: number,
     reason: string
-  ) => void;
-  updateOrderStatus: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
+  ) => Promise<void>;
+  updateOrderStatus: (orderId: string, nextStatus: OrderStatus, note?: string) => Promise<void>;
   cancelOrder: (orderId: string, reason: string) => Promise<void>;
   refundOrder: (orderId: string, reason: string, amountPaise?: number) => Promise<void>;
   fulfillOrder: (
@@ -144,12 +146,14 @@ interface AdminStoreContextValue {
     payload?: { preferredCourier?: string; dispatchNow?: boolean }
   ) => Promise<void>;
   inviteStaff: (payload: { name: string; email: string; role: AdminRole }) => Promise<void>;
-  savePreOrder: (campaign: PreOrderCampaign, isNew: boolean) => void;
-  setPreOrderStatus: (id: string, status: PreOrderStatus) => void;
-  togglePreOrderEnabled: (id: string, enabled: boolean) => void;
-  saveCollection: (col: AdminCollection, isNew: boolean) => void;
-  toggleCollectionPublished: (id: string, published: boolean) => void;
-  saveDrop: (drop: DropScheduleItem, isNew: boolean) => void;
+  savePreOrder: (campaign: PreOrderCampaign, isNew: boolean) => Promise<void>;
+  setPreOrderStatus: (id: string, status: PreOrderStatus) => Promise<void>;
+  togglePreOrderEnabled: (id: string, enabled: boolean) => Promise<void>;
+  loadPreOrderCustomers: (preOrderId: string) => Promise<PreOrderCustomerRecord[]>;
+  saveCollection: (col: AdminCollection, isNew: boolean) => Promise<void>;
+  toggleCollectionPublished: (id: string, published: boolean) => Promise<void>;
+  saveDrop: (drop: DropScheduleItem, isNew: boolean) => Promise<void>;
+  evaluateDropSchedule: (dropId: string, atTimeIso?: string) => Promise<void>;
   saveLookbookOutfit: (look: AdminLookbookOutfit, isNew: boolean) => void;
   toggleLookbookPublished: (id: string, published: boolean) => void;
   saveHomepageDraft: (schema: HomepageContentSchema) => void;
@@ -157,7 +161,7 @@ interface AdminStoreContextValue {
   saveDiscount: (offer: DiscountOffer, isNew: boolean) => void;
   toggleDiscountActive: (id: string, active: boolean) => void;
   updateReturnStatus: (id: string, status: ReturnExchangeRequest['status']) => void;
-  updateStaffRole: (staffId: string, role: AdminRole, active: boolean) => void;
+  updateStaffRole: (staffId: string, role: AdminRole, active: boolean) => Promise<void>;
   saveSettings: (next: StoreSettings) => void;
   recordReviewAuditLog: (
     action: string,
@@ -420,24 +424,23 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const saveProduct = useCallback(
-    (product: AdminProduct, isNew: boolean) => {
+    async (product: AdminProduct, isNew: boolean): Promise<void> => {
       requirePermission('products:write');
       const updated = { ...product, updatedAt: new Date().toISOString() };
-      setProducts((prev) => {
-        if (isNew) return [updated, ...prev];
-        return prev.map((p) => (p.id === product.id ? updated : p));
-      });
       if (!usingDevFixtures) {
-        const req = isNew ? createAdminProduct(updated) : updateAdminProduct(updated);
-        void req
-          .then((persisted) => {
-            setProducts((prev) =>
-              prev.map((p) => (p.id === updated.id || p.id === persisted.id ? persisted : p))
-            );
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Product save failed.');
-          });
+        const persisted = isNew
+          ? await createAdminProduct(updated)
+          : await updateAdminProduct(updated);
+        setProducts((prev) => {
+          if (isNew) return [persisted, ...prev];
+          return prev.map((p) => (p.id === updated.id || p.id === persisted.id ? persisted : p));
+        });
+        setLiveSyncError(null);
+      } else {
+        setProducts((prev) => {
+          if (isNew) return [updated, ...prev];
+          return prev.map((p) => (p.id === product.id ? updated : p));
+        });
       }
       appendLog(
         isNew ? 'Product created' : 'Product updated',
@@ -451,8 +454,15 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const setProductStatus = useCallback(
-    (productId: string, status: ProductStatus) => {
+    async (productId: string, status: ProductStatus): Promise<void> => {
       requirePermission('products:write');
+      if (!usingDevFixtures) {
+        const persisted = await updateAdminProductStatus(productId, status);
+        setProducts((prev) => prev.map((p) => (p.id === productId ? persisted : p)));
+        setLiveSyncError(null);
+        appendLog('Product visibility updated', 'product', persisted.name, undefined, status);
+        return;
+      }
       setProducts((prev) =>
         prev.map((p) => {
           if (p.id !== productId) return p;
@@ -460,24 +470,22 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           return { ...p, status, updatedAt: new Date().toISOString() };
         })
       );
-      if (!usingDevFixtures) {
-        void updateAdminProductStatus(productId, status)
-          .then((persisted) => {
-            setProducts((prev) => prev.map((p) => (p.id === productId ? persisted : p)));
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Status update failed.');
-          });
-      }
     },
     [appendLog, requirePermission, usingDevFixtures]
   );
 
   const duplicateProduct = useCallback(
-    (productId: string): AdminProduct | null => {
+    async (productId: string): Promise<AdminProduct | null> => {
       requirePermission('products:write');
       const source = products.find((p) => p.id === productId);
       if (!source) return null;
+      if (!usingDevFixtures) {
+        const persisted = await duplicateAdminProduct(productId);
+        setProducts((prev) => [persisted, ...prev]);
+        setLiveSyncError(null);
+        appendLog('Product duplicated as draft', 'product', persisted.name, source.name, persisted.skuPrefix);
+        return persisted;
+      }
       const suffix = Math.floor(100 + Math.random() * 899);
       const copy: AdminProduct = {
         ...source,
@@ -495,15 +503,6 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
       setProducts((prev) => [copy, ...prev]);
-      if (!usingDevFixtures) {
-        void duplicateAdminProduct(productId)
-          .then((persisted) => {
-            setProducts((prev) => prev.map((p) => (p.id === copy.id ? persisted : p)));
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Product duplicate failed.');
-          });
-      }
       appendLog('Product duplicated as draft', 'product', copy.name, source.name, copy.skuPrefix);
       return copy;
     },
@@ -511,13 +510,13 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const adjustVariantStock = useCallback(
-    (
+    async (
       productId: string,
       variantId: string,
       newQty: number,
       lowThreshold: number,
       reason: string
-    ) => {
+    ): Promise<void> => {
       requirePermission('inventory:write');
       const safeQty = Math.max(0, Math.floor(newQty));
       const cleanReason = reason.trim();
@@ -526,32 +525,26 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       }
 
       if (!usingDevFixtures) {
-        void adjustAdminInventoryVariant(variantId, {
+        const { variant, movement: apiMovement } = await adjustAdminInventoryVariant(variantId, {
           newQty: safeQty,
           lowStockThreshold: Math.max(0, lowThreshold),
           reason: cleanReason,
-        })
-          .then(({ variant, movement: apiMovement }) => {
-            setProducts((prev) =>
-              prev.map((prod) =>
-                prod.id === productId
-                  ? {
-                      ...prod,
-                      variants: prod.variants.map((v) => (v.id === variantId ? variant : v)),
-                      updatedAt: new Date().toISOString(),
-                    }
-                  : prod
-              )
-            );
-            if (apiMovement) {
-              setStockMovements((prev) => [apiMovement, ...prev]);
-            }
-          })
-          .catch((err) => {
-            setLiveSyncError(
-              err instanceof Error ? err.message : 'Inventory adjustment API request failed.'
-            );
-          });
+        });
+        setProducts((prev) =>
+          prev.map((prod) =>
+            prod.id === productId
+              ? {
+                  ...prod,
+                  variants: prod.variants.map((v) => (v.id === variantId ? variant : v)),
+                  updatedAt: new Date().toISOString(),
+                }
+              : prod
+          )
+        );
+        if (apiMovement) {
+          setStockMovements((prev) => [apiMovement, ...prev]);
+        }
+        setLiveSyncError(null);
         return;
       }
 
@@ -594,22 +587,16 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [appendLog, requirePermission, session.adminId, session.name, session.role]
+    [appendLog, requirePermission, session.adminId, session.name, session.role, usingDevFixtures]
   );
 
   const updateOrderStatus = useCallback(
-    (orderId: string, nextStatus: OrderStatus, note?: string) => {
+    async (orderId: string, nextStatus: OrderStatus, note?: string): Promise<void> => {
       requirePermission('orders:write');
       if (!usingDevFixtures) {
-        void updateAdminOrderStatus(orderId, nextStatus, note)
-          .then((updatedOrder) => {
-            setOrders((prev) => prev.map((ord) => (ord.id === orderId ? updatedOrder : ord)));
-          })
-          .catch((err) => {
-            setLiveSyncError(
-              err instanceof Error ? err.message : 'Order status update API failed.'
-            );
-          });
+        const updatedOrder = await updateAdminOrderStatus(orderId, nextStatus, note);
+        setOrders((prev) => prev.map((ord) => (ord.id === orderId ? updatedOrder : ord)));
+        setLiveSyncError(null);
         return;
       }
 
@@ -653,7 +640,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     async (orderId: string, reason: string) => {
       requirePermission('orders:write');
       if (usingDevFixtures) {
-        updateOrderStatus(orderId, 'cancelled', reason);
+        await updateOrderStatus(orderId, 'cancelled', reason);
         return;
       }
       const updated = await cancelAdminOrder(orderId, reason);
@@ -681,7 +668,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     ) => {
       requirePermission('orders:write');
       if (usingDevFixtures) {
-        updateOrderStatus(orderId, 'shipped', 'Dev fixture fulfillment');
+        await updateOrderStatus(orderId, 'shipped', 'Dev fixture fulfillment');
         return;
       }
       const res = await fulfillAdminOrder(orderId, payload);
@@ -730,138 +717,161 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const savePreOrder = useCallback(
-    (campaign: PreOrderCampaign, isNew: boolean) => {
+    async (campaign: PreOrderCampaign, isNew: boolean): Promise<void> => {
       requirePermission('preorders:write');
-      setPreOrders((prev) => (isNew ? [campaign, ...prev] : prev.map((c) => (c.id === campaign.id ? campaign : c))));
-      if (!usingDevFixtures) {
-        void saveAdminPreOrder(campaign, isNew)
-          .then((persisted) => {
-            setPreOrders((prev) =>
-              prev.map((c) => (c.id === campaign.id || c.id === persisted.id ? persisted : c))
-            );
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order save failed.');
-          });
+      if (usingDevFixtures) {
+        setPreOrders((prev) =>
+          isNew ? [campaign, ...prev] : prev.map((c) => (c.id === campaign.id ? campaign : c))
+        );
+        appendLog(
+          isNew ? 'Pre-order campaign created' : 'Pre-order campaign updated',
+          'preorder',
+          campaign.productName,
+          undefined,
+          `${campaign.status} · Limit ${campaign.maxQuantityLimit}`
+        );
+        return;
       }
-      appendLog(
-        isNew ? 'Pre-order campaign created' : 'Pre-order campaign updated',
-        'preorder',
-        campaign.productName,
-        undefined,
-        `${campaign.status} · Limit ${campaign.maxQuantityLimit}`
-      );
+      const persisted = await saveAdminPreOrder(campaign, isNew);
+      setPreOrders((prev) => {
+        const exists = prev.some((c) => c.id === persisted.id || c.id === campaign.id);
+        return exists
+          ? prev.map((c) => (c.id === persisted.id || c.id === campaign.id ? persisted : c))
+          : [persisted, ...prev];
+      });
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const setPreOrderStatus = useCallback(
-    (id: string, status: PreOrderStatus) => {
+    async (id: string, status: PreOrderStatus): Promise<void> => {
       requirePermission('preorders:write');
-      setPreOrders((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c;
-          appendLog('Pre-order status changed', 'preorder', c.productName, c.status, status);
-          return { ...c, status };
-        })
-      );
-      if (!usingDevFixtures) {
-        void updateAdminPreOrderStatus(id, status)
-          .then((persisted) => {
-            setPreOrders((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+      if (usingDevFixtures) {
+        setPreOrders((prev) =>
+          prev.map((c) => {
+            if (c.id !== id) return c;
+            appendLog('Pre-order status changed', 'preorder', c.productName, c.status, status);
+            return { ...c, status };
           })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order status failed.');
-          });
+        );
+        return;
       }
+      const persisted = await updateAdminPreOrderStatus(id, status);
+      setPreOrders((prev) => prev.map((c) => (c.id === id || c.id === persisted.id ? persisted : c)));
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const togglePreOrderEnabled = useCallback(
-    (id: string, enabled: boolean) => {
+    async (id: string, enabled: boolean): Promise<void> => {
       requirePermission('preorders:write');
-      setPreOrders((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c;
-          appendLog('Pre-order toggled', 'preorder', c.productName, String(c.enabled), String(enabled));
-          return { ...c, enabled };
-        })
-      );
-      if (!usingDevFixtures) {
-        void toggleAdminPreOrderEnabled(id, enabled)
-          .then((persisted) => {
-            setPreOrders((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+      if (usingDevFixtures) {
+        setPreOrders((prev) =>
+          prev.map((c) => {
+            if (c.id !== id) return c;
+            appendLog('Pre-order toggled', 'preorder', c.productName, String(c.enabled), String(enabled));
+            return { ...c, enabled };
           })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Pre-order toggle failed.');
-          });
+        );
+        return;
       }
+      const persisted = await toggleAdminPreOrderEnabled(id, enabled);
+      setPreOrders((prev) => prev.map((c) => (c.id === id || c.id === persisted.id ? persisted : c)));
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
+  );
+
+  const loadPreOrderCustomers = useCallback(
+    async (preOrderId: string): Promise<PreOrderCustomerRecord[]> => {
+      requirePermission('preorders:read');
+      if (usingDevFixtures) {
+        return preOrderCustomers.filter((r) => r.preOrderId === preOrderId);
+      }
+      return fetchAdminPreOrderCustomers(preOrderId);
+    },
+    [preOrderCustomers, requirePermission, usingDevFixtures]
   );
 
   const saveCollection = useCallback(
-    (col: AdminCollection, isNew: boolean) => {
+    async (col: AdminCollection, isNew: boolean): Promise<void> => {
       requirePermission('collections:write');
-      setCollections((prev) => (isNew ? [col, ...prev] : prev.map((c) => (c.id === col.id ? col : c))));
-      if (!usingDevFixtures) {
-        void saveAdminCollection(col, isNew)
-          .then((persisted) => {
-            setCollections((prev) =>
-              prev.map((c) => (c.id === col.id || c.id === persisted.id ? persisted : c))
-            );
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Collection save failed.');
-          });
+      if (usingDevFixtures) {
+        setCollections((prev) => (isNew ? [col, ...prev] : prev.map((c) => (c.id === col.id ? col : c))));
+        appendLog(isNew ? 'Collection created' : 'Collection updated', 'collection', col.title);
+        return;
       }
-      appendLog(isNew ? 'Collection created' : 'Collection updated', 'collection', col.title);
+      const persisted = await saveAdminCollection(col, isNew);
+      setCollections((prev) => {
+        const exists = prev.some((c) => c.id === persisted.id || c.id === col.id);
+        return exists
+          ? prev.map((c) => (c.id === persisted.id || c.id === col.id ? persisted : c))
+          : [persisted, ...prev];
+      });
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const toggleCollectionPublished = useCallback(
-    (id: string, published: boolean) => {
+    async (id: string, published: boolean): Promise<void> => {
       requirePermission('collections:write');
-      setCollections((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c;
-          appendLog('Collection visibility updated', 'collection', c.title, String(c.published), String(published));
-          return { ...c, published };
-        })
-      );
-      if (!usingDevFixtures) {
-        void toggleAdminCollectionPublished(id, published)
-          .then((persisted) => {
-            setCollections((prev) => prev.map((c) => (c.id === id ? persisted : c)));
+      if (usingDevFixtures) {
+        setCollections((prev) =>
+          prev.map((c) => {
+            if (c.id !== id) return c;
+            appendLog('Collection visibility updated', 'collection', c.title, String(c.published), String(published));
+            return { ...c, published };
           })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Collection update failed.');
-          });
+        );
+        return;
       }
+      const persisted = await toggleAdminCollectionPublished(id, published);
+      setCollections((prev) => prev.map((c) => (c.id === id || c.id === persisted.id ? persisted : c)));
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const saveDrop = useCallback(
-    (drop: DropScheduleItem, isNew: boolean) => {
+    async (drop: DropScheduleItem, isNew: boolean): Promise<void> => {
       requirePermission('collections:write');
-      setDrops((prev) => (isNew ? [drop, ...prev] : prev.map((d) => (d.id === drop.id ? drop : d))));
-      if (!usingDevFixtures) {
-        void saveAdminDrop(drop, isNew)
-          .then((persisted) => {
-            setDrops((prev) =>
-              prev.map((d) => (d.id === drop.id || d.id === persisted.id ? persisted : d))
-            );
-          })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Drop schedule save failed.');
-          });
+      if (usingDevFixtures) {
+        setDrops((prev) => (isNew ? [drop, ...prev] : prev.map((d) => (d.id === drop.id ? drop : d))));
+        appendLog(isNew ? 'Drop scheduled' : 'Drop updated', 'collection', `${drop.code}: ${drop.title}`);
+        return;
       }
-      appendLog(isNew ? 'Drop scheduled' : 'Drop updated', 'collection', `${drop.code}: ${drop.title}`);
+      const persisted = await saveAdminDrop(drop, isNew);
+      setDrops((prev) => {
+        const exists = prev.some((d) => d.id === persisted.id || d.id === drop.id);
+        return exists
+          ? prev.map((d) => (d.id === persisted.id || d.id === drop.id ? persisted : d))
+          : [persisted, ...prev];
+      });
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
+  );
+
+  const evaluateDropSchedule = useCallback(
+    async (dropId: string, atTimeIso?: string): Promise<void> => {
+      requirePermission('collections:write');
+      if (usingDevFixtures) {
+        const target = drops.find((d) => d.id === dropId);
+        appendLog(
+          'Drop schedule evaluation simulated (dev preview)',
+          'collection',
+          target ? `${target.code}: ${target.title}` : dropId
+        );
+        return;
+      }
+      const persisted = await evaluateAdminDropSchedule(dropId, atTimeIso);
+      setDrops((prev) => prev.map((d) => (d.id === dropId || d.id === persisted.id ? persisted : d)));
+      await refreshLiveModules();
+    },
+    [appendLog, drops, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const saveLookbookOutfit = useCallback(
@@ -967,26 +977,31 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const updateStaffRole = useCallback(
-    (staffId: string, role: AdminRole, active: boolean) => {
+    async (staffId: string, role: AdminRole, active: boolean): Promise<void> => {
       requirePermission('staff:write');
-      setStaff((prev) =>
-        prev.map((s) => {
-          if (s.id !== staffId) return s;
-          appendLog('Staff role/status modified', 'staff', `${s.name} (${s.email})`, `${s.role}/${s.active}`, `${role}/${active}`);
-          return { ...s, role, active };
-        })
-      );
-      if (!usingDevFixtures) {
-        void updateAdminStaffStatus(staffId, active)
-          .then((persisted) => {
-            setStaff((prev) => prev.map((s) => (s.id === staffId ? persisted : s)));
+      if (usingDevFixtures) {
+        setStaff((prev) =>
+          prev.map((s) => {
+            if (s.id !== staffId) return s;
+            appendLog(
+              'Staff role/status modified',
+              'staff',
+              `${s.name} (${s.email})`,
+              `${s.role}/${s.active}`,
+              `${role}/${active}`
+            );
+            return { ...s, role, active };
           })
-          .catch((err) => {
-            setLiveSyncError(err instanceof Error ? err.message : 'Staff status API failed.');
-          });
+        );
+        return;
       }
+
+      // Live mode: wait strictly for confirmed backend persistence before mutating UI state
+      const persisted = await updateAdminStaffStatus(staffId, active);
+      setStaff((prev) => prev.map((s) => (s.id === staffId ? persisted : s)));
+      await refreshLiveModules();
     },
-    [appendLog, requirePermission, usingDevFixtures]
+    [appendLog, refreshLiveModules, requirePermission, usingDevFixtures]
   );
 
   const inviteStaff = useCallback(
@@ -1069,9 +1084,11 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       savePreOrder,
       setPreOrderStatus,
       togglePreOrderEnabled,
+      loadPreOrderCustomers,
       saveCollection,
       toggleCollectionPublished,
       saveDrop,
+      evaluateDropSchedule,
       saveLookbookOutfit,
       toggleLookbookPublished,
       saveHomepageDraft,
@@ -1093,6 +1110,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       discounts,
       drops,
       duplicateProduct,
+      evaluateDropSchedule,
       fulfillOrder,
       globalSearch,
       homepageSchema,
@@ -1100,6 +1118,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       issueDeliveryOtp,
       liveSyncError,
       loadingLiveModules,
+      loadPreOrderCustomers,
       lookbookOutfits,
       manifestShipment,
       orders,

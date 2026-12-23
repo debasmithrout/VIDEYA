@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { galleryMedia } from '@/lib/galleryMedia';
+import { cardMedia, confirmedAdd, needsSelection } from './shopping';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Eye, Heart, Plus } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
@@ -13,57 +15,74 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const { addToCart, toggleWishlist, isWishlisted } = useStorefront();
-  const [isHovered, setIsHovered] = useState(false);
-  const [selectedSize, setSelectedSize] = useState<GarmentSize>(
-    product.available_sizes[0] ?? 'M'
-  );
+  const [hover, setHover] = useState(false);
+  const [alternate, setAlternate] = useState(false);
+  const [loadDetail, setLoadDetail] = useState(false);
+  const [selectedSize, setSelectedSize] = useState<GarmentSize>();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const timer = useRef<number>();
+  const heart = useRef<number>();
+  useEffect(() => () => {
+    window.clearTimeout(timer.current);
+    window.clearTimeout(heart.current);
+  }, []);
   const [justAdded, setJustAdded] = useState(false);
   const [heartAnimated, setHeartAnimated] = useState(false);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
 
   const wishlisted = isWishlisted(product.id);
-  const primaryImage = product.images.find((img) => img.is_primary) ?? product.images[0];
-  const secondaryImage = product.images.find((img) => !img.is_primary) ?? primaryImage;
-  const hasSecondarySwap = Boolean(
-    primaryImage && secondaryImage && secondaryImage.id !== primaryImage.id
-  );
+  const {primaryImage, secondaryImage} = cardMedia(galleryMedia(product));
+  const hasSecondarySwap = Boolean(secondaryImage);
+  const soldOut = Boolean(product.variants?.length) && product.variants.every(variant => variant.stock_qty <= 0);
+  const hasDiscount = product.compare_at_price_inr !== null && product.compare_at_price_inr > product.price_inr;
 
-  const hasDiscount =
-    product.compare_at_price_inr !== null && product.compare_at_price_inr > product.price_inr;
-
-  const handleQuickAdd = (size: GarmentSize) => {
+  const handleQuickAdd = async (size?: GarmentSize) => {
+    if (pending || justAdded) return;
     setSelectedSize(size);
-    addToCart(product, size, product.available_colors[0]?.name);
-    setJustAdded(true);
-    window.setTimeout(() => setJustAdded(false), 1200);
+    setFailed(false);
+    if (needsSelection(product, size)) {
+      setQuickViewOpen(true);
+      return;
+    }
+    setPending(true);
+    try {
+      const ok = await confirmedAdd(() => addToCart(product, size, product.available_colors[0]?.name));
+      setFailed(!ok);
+      setJustAdded(ok);
+      if (ok) timer.current = window.setTimeout(() => setJustAdded(false), 1200);
+    } finally { setPending(false); }
   };
 
   const handleWishlistClick = (e: React.MouseEvent) => {
     e.preventDefault();
     toggleWishlist(product.id, product);
     setHeartAnimated(true);
-    window.setTimeout(() => setHeartAnimated(false), 380);
+    window.clearTimeout(heart.current);
+    heart.current = window.setTimeout(() => setHeartAnimated(false), 380);
   };
 
   return (
     <>
       <article
-        className="group flex flex-col bg-white border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[var(--shadow-card-hover)]"
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
+        className="vd-card group flex flex-col bg-white border border-[var(--border-subtle)] hover:border-[var(--color-fuchsia)] transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[var(--shadow-card-hover)]"
+        onMouseEnter={() => {
+          if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
+            setLoadDetail(true);
+            setHover(true);
+          }
+        }}
+        onMouseLeave={() => { setHover(false); setAlternate(false); }}
       >
-        {/* 4:5 Portrait Image Container with Smooth Hover Swap */}
-        <div className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/35 overflow-hidden">
+        {/* 3:4 Portrait Image Container with Smooth Hover Swap */}
+        <div className="vd-media relative aspect-[3/4] bg-[var(--color-ice-blue)]/35 overflow-hidden">
           <Link to={`/products/${product.slug}`} className="block w-full h-full">
             <CloudinaryImage
               publicId={primaryImage?.public_id ?? ''}
               alt={primaryImage?.alt ?? product.title}
-              transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
-              className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 transition-architectural ${
-                isHovered && hasSecondarySwap
-                  ? 'opacity-0 scale-105'
-                  : 'opacity-100 group-hover:scale-105'
-              }`}
+              sizes="(max-width: 359px) 100vw, (max-width: 1023px) 50vw, 25vw"
+              transforms={{ width: 640, crop: 'fill', aspectRatio: '3:4' }}
+              className="absolute inset-0 w-full h-full object-cover"
               fallbackSpec={{
                 title: product.title,
                 code: product.sku_prefix,
@@ -73,13 +92,14 @@ export function ProductCard({ product }: ProductCardProps) {
               }}
             />
 
-            {hasSecondarySwap && secondaryImage && (
+            {loadDetail && hasSecondarySwap && secondaryImage && (
               <CloudinaryImage
                 publicId={secondaryImage.public_id}
                 alt={secondaryImage.alt}
-                transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
-                className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 transition-architectural ${
-                  isHovered ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
+                sizes="(max-width: 359px) 100vw, (max-width: 1023px) 50vw, 25vw"
+                transforms={{ width: 640, crop: 'fill', aspectRatio: '3:4' }}
+                className={`absolute inset-0 w-full h-full object-cover transition-all duration-300 transition-architectural ${
+                  alternate || hover ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
                 }`}
                 fallbackSpec={{
                   title: product.title,
@@ -91,10 +111,16 @@ export function ProductCard({ product }: ProductCardProps) {
               />
             )}
           </Link>
-
+          {secondaryImage && (
+            <button type="button" className="vd-media-switch" aria-pressed={alternate || hover}
+              aria-label={`Alternate image of ${product.title}`}
+              onClick={() => { setLoadDetail(true); setAlternate(!(alternate || hover)); setHover(false); }}>
+              {alternate || hover ? 'Front' : 'Detail'}
+            </button>
+          )}
           {/* Top Row: Drop / Deal Badge + Touch-Friendly Wishlist & Quick View */}
           <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 z-10 pointer-events-none">
-            {product.badge ? (
+            {soldOut || product.badge ? (
               <span
                 className={`px-2.5 py-1 font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.12em] uppercase rounded-full shadow-xs ${
                   hasDiscount
@@ -102,7 +128,7 @@ export function ProductCard({ product }: ProductCardProps) {
                     : 'bg-[var(--color-deep-blue)] text-white'
                 }`}
               >
-                {product.badge}
+                {soldOut ? 'Sold out' : product.badge}
               </span>
             ) : (
               <span />
@@ -143,16 +169,16 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
 
           {/* Desktop Quick-Size Bar on Hover */}
-          <div className="hidden sm:flex absolute inset-x-0 bottom-0 p-2.5 bg-[var(--color-deep-blue)]/95 backdrop-blur-xs border-t border-white/15 translate-y-full group-hover:translate-y-0 group-focus-within:translate-y-0 transition-transform duration-300 transition-architectural items-center justify-between gap-1.5 z-10">
+          <div className="vd-quick-sizes hidden sm:flex absolute inset-x-0 bottom-0 p-2.5 bg-[var(--color-deep-blue)]/95 backdrop-blur-xs border-t border-white/15 translate-y-full group-hover:translate-y-0 group-focus-within:translate-y-0 transition-transform duration-300 transition-architectural items-center justify-between gap-1.5 z-10">
             <span className="font-mono text-[9px] tracking-[0.14em] text-[var(--color-ice-blue)] uppercase shrink-0">
-              QUICK SIZE
+              Size
             </span>
             <div className="flex items-center gap-1 flex-wrap justify-end">
               {product.available_sizes.map((size) => (
                 <button
                   key={size}
                   type="button"
-                  onClick={() => handleQuickAdd(size)}
+                  disabled={pending || justAdded} onClick={() => handleQuickAdd(size)}
                   className="px-2 py-1 text-[10px] font-mono text-white border border-white/30 hover:bg-[var(--color-fuchsia)] hover:border-[var(--color-fuchsia)] transition-colors rounded-full cursor-pointer"
                   title={`Add size ${size} to bag`}
                 >
@@ -232,7 +258,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
             {/* Rounded Pill Add to Bag Trigger */}
             <button
-              type="button"
+              type="button" disabled={pending || justAdded} aria-busy={pending}
               onClick={() => handleQuickAdd(selectedSize)}
               className={`inline-flex items-center justify-center gap-1 min-h-[44px] px-3 sm:px-3.5 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] rounded-full active:scale-95 transition-all shrink-0 cursor-pointer ${
                 justAdded
@@ -241,7 +267,7 @@ export function ProductCard({ product }: ProductCardProps) {
               }`}
               aria-label={`Add ${product.title} to bag`}
             >
-              {justAdded ? (
+              {pending ? "ADDING…" : justAdded ? (
                 <>
                   <Check className="w-3.5 h-3.5" /> ADDED
                 </>
@@ -254,9 +280,11 @@ export function ProductCard({ product }: ProductCardProps) {
             </button>
           </div>
         </div>
+        {failed && <p role="alert" className="px-3 pb-3">Bag update failed. Check your bag before retrying.</p>}
       </article>
 
       <ProductQuickViewModal
+        initialSize={selectedSize}
         product={quickViewOpen ? product : null}
         onClose={() => setQuickViewOpen(false)}
       />

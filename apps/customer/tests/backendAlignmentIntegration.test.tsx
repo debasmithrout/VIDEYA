@@ -131,7 +131,9 @@ test('normalizeCustomerOverview maps GET /customer/overview backend DTO cleanly'
   assert.equal(mapped.completedOrders, 4);
   assert.equal(mapped.activeOrders, 1);
   assert.equal(mapped.pendingReturns, 1);
-  assert.equal(mapped.vipTier, 'Loyal');
+  // Stage B: Never compute VIP tier client-side when backend overview omits vipTier
+  assert.equal(mapped.vipTier, 'Not Enrolled');
+  assert.equal(mapped.qualifyingOrdersCount, null);
   assert.equal(mapped.savedAddressesCount, 2);
   assert.equal(mapped.recentOrders?.length, 1);
 });

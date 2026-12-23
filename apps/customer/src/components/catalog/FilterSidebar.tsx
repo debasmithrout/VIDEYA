@@ -97,7 +97,7 @@ export function FilterControls({
   };
 
   return (
-    <div className="space-y-4">
+    <div data-glass-filter="" className="space-y-4">
       <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
         <span className="eyebrow-label text-[var(--color-deep-blue)] font-semibold">
           FILTERS {activeCount > 0 ? `(${activeCount})` : ''}

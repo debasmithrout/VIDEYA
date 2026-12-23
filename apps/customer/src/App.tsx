@@ -1,3 +1,4 @@
+import { SupportCenter } from '@/pages/account/SupportCenter';
 import { BrandLoad, Confirmations } from '@/components/common/Feedback';
 import { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useRef } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -7,6 +8,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { StorefrontDrawers } from '@/components/layout/StorefrontDrawers';
 import { CustomerAuthProvider, useCustomerAuth } from '@/context/CustomerAuthContext';
 import { StorefrontProvider, useStorefront } from '@/context/StorefrontContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import {
   CustomerSettingsPage,
   CustomerVipPlaceholderPage,
@@ -238,6 +240,7 @@ function RequireCustomerAuth({ children }: { children: ReactNode }) {
 
 export function App() {
   return (
+    <ThemeProvider>
     <BrowserRouter>
       <CustomerAuthProvider>
         <StorefrontProvider>
@@ -254,7 +257,6 @@ export function App() {
                 <Route path="/login" element={<AuthPage initialMode="customer-login" />} />
                 <Route path="/register" element={<AuthPage initialMode="customer-register" />} />
                 <Route path="/forgot-password" element={<AuthPage initialMode="customer-forgot" />} />
-                <Route path="/admin-access" element={<AuthPage initialMode="admin-gateway" />} />
                 <Route path="/checkout" element={<CheckoutPage />} />
                 <Route path="/checkout/payment-return" element={<CheckoutPage />} />
                 <Route
@@ -266,7 +268,8 @@ export function App() {
                   }
                 />
                 <Route
-                  path="/account/orders"
+                  path="/account/support" element={<RequireCustomerAuth><SupportCenter /></RequireCustomerAuth>} />
+                <Route path="/account/orders"
                   element={
                     <RequireCustomerAuth>
                       <CustomerOrdersPage />
@@ -374,6 +377,7 @@ export function App() {
         </StorefrontProvider>
       </CustomerAuthProvider>
     </BrowserRouter>
+    </ThemeProvider>
   );
 }
 

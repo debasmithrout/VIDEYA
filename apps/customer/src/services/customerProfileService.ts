@@ -3,6 +3,7 @@ import {
   DEV_CUSTOMER_PROFILE_FIXTURE,
 } from '@/data/accountDevFixtures';
 import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import type {
   AccountDataResult,
   BackendCustomerOverviewResponse,
@@ -30,13 +31,16 @@ export function normalizeCustomerOverview(
   }
 
   const completed = payload.ordersSummary.deliveredOrders ?? 0;
+  // Never compute or infer VIP membership client-side; only surface authoritative backend tier if provided.
+  const backendVipTier = payload.vipTier ?? 'Not Enrolled';
   return {
     totalOrders: payload.ordersSummary.totalOrders ?? 0,
     completedOrders: completed,
     activeOrders: payload.ordersSummary.activeOrders ?? 0,
     pendingReturns: payload.ordersSummary.cancelledOrReturnedOrders ?? 0,
-    vipTier: completed >= 10 ? 'VIP' : completed >= 5 ? 'Elite' : completed >= 2 ? 'Loyal' : 'Regular',
-    qualifyingOrdersCount: completed,
+    vipTier: backendVipTier,
+    qualifyingOrdersCount:
+      typeof payload.qualifyingOrdersCount === 'number' ? payload.qualifyingOrdersCount : null,
     recentPurchases: [],
     recentOrders: Array.isArray(payload.recentOrders) ? payload.recentOrders : [],
     savedAddressesCount: payload.savedAddressesCount ?? 0,
@@ -48,7 +52,7 @@ export async function fetchCustomerProfile(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<CustomerProfile>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: { ...DEV_CUSTOMER_PROFILE_FIXTURE },
       source: 'dev_fixture',
@@ -65,7 +69,7 @@ export async function updateCustomerProfile(
   payload: UpdateCustomerProfilePayload,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<CustomerProfile>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: {
         ...DEV_CUSTOMER_PROFILE_FIXTURE,
@@ -93,7 +97,7 @@ export async function fetchCustomerAccountOverview(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<CustomerAccountOverview>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     if (options.simulateEmpty) {
       return {
         data: {
@@ -102,7 +106,7 @@ export async function fetchCustomerAccountOverview(options: {
           activeOrders: 0,
           pendingReturns: 0,
           vipTier: 'Not Enrolled',
-          qualifyingOrdersCount: 0,
+          qualifyingOrdersCount: null,
           recentPurchases: [],
         },
         source: 'dev_fixture',

@@ -3,6 +3,7 @@ import {
   DEV_ORDER_RETURN_ELIGIBILITY_BY_ID,
 } from '@/data/returnsDevFixtures';
 import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import {
   type CreateCustomerReturnInput,
   type OrderReturnEligibilityDto,
@@ -27,7 +28,7 @@ const TRANSIENT_RETRY_STATUSES = new Set([0, 408, 502, 503, 504]);
 let devReturnsSessionStore: ReturnRequestRecord[] | null = null;
 
 function getDevReturnsStore(): ReturnRequestRecord[] {
-  if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) return [];
+  if (!isCustomerQaFixtureModeEnabled()) return [];
   if (!devReturnsSessionStore) {
     devReturnsSessionStore = DEV_CUSTOMER_RETURNS_FIXTURE.map((r) => ({
       ...r,
@@ -174,7 +175,7 @@ export async function getOrderReturnEligibility(
   orderId: string,
   options: ReturnsServiceOptions = {}
 ): Promise<CustomerReturnDataResult<OrderReturnEligibilityDto>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     const match = DEV_ORDER_RETURN_ELIGIBILITY_BY_ID[orderId];
     if (match) {
       return { data: match, source: 'dev_fixture' };
@@ -203,7 +204,7 @@ export async function getOrderReturnEligibility(
 export async function listCustomerReturns(
   options: ReturnsServiceOptions = {}
 ): Promise<CustomerReturnDataResult<ReturnRequestRecord[]>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: options.simulateEmpty ? [] : getDevReturnsStore(),
       source: 'dev_fixture',
@@ -224,7 +225,7 @@ export async function getCustomerReturnDetail(
   returnId: string,
   options: ReturnsServiceOptions = {}
 ): Promise<CustomerReturnDataResult<ReturnRequestRecord>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     const found = getDevReturnsStore().find((r) => r.id === returnId || r.returnNumber === returnId);
     if (!found) {
       throw new ApiClientError(`Return request "${returnId}" was not found.`, 404, 'NOT_FOUND');
@@ -252,7 +253,7 @@ export async function createCustomerReturn(
 }> {
   const idempotencyKey = input.idempotencyKey?.trim() || generateReturnIdempotencyKey();
 
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     const store = getDevReturnsStore();
     const existing = store.find((r) => r.idempotencyKey === idempotencyKey);
     if (existing) {
@@ -372,7 +373,7 @@ export async function cancelCustomerReturn(
   note?: string,
   options: ReturnsServiceOptions = {}
 ): Promise<CustomerReturnDataResult<ReturnRequestRecord>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     const store = getDevReturnsStore();
     const idx = store.findIndex((r) => r.id === returnId);
     if (idx < 0) {

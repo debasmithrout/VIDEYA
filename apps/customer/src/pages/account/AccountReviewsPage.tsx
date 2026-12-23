@@ -18,6 +18,7 @@ import {
   getModerationBadgeStyle,
 } from '@/components/reviews/ReviewStars';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { getMyReviews } from '@/services/reviewsService';
 import type {
   CustomerReviewHistoryItem,
@@ -32,6 +33,7 @@ export function AccountReviewsPage() {
   const [response, setResponse] = useState<CustomerReviewHistoryResponse | null>(
     null
   );
+  const [statusFilter, setStatusFilter] = useState<'All' | CustomerReviewHistoryItem['moderationStatus']>('All');
   const [lightboxImage, setLightboxImage] = useState<ReviewImage | null>(null);
 
   useEffect(() => {
@@ -57,6 +59,18 @@ export function AccountReviewsPage() {
   }, [loadHistory]);
 
   const reviews: CustomerReviewHistoryItem[] = response?.reviews ?? [];
+  const filteredReviews =
+    statusFilter === 'All'
+      ? reviews
+      : reviews.filter((r) => r.moderationStatus === statusFilter);
+  const STATUS_FILTERS: Array<'All' | CustomerReviewHistoryItem['moderationStatus']> = [
+    'All',
+    'Published',
+    'Pending Moderation',
+    'Submitted',
+    'Rejected',
+    'Hidden',
+  ];
 
   return (
     <AccountShellLayout
@@ -64,7 +78,7 @@ export function AccountReviewsPage() {
       title="My Reviews"
       description="Track all submitted product reviews, uploaded fit photos, verified order references, and live moderation status."
     >
-      {(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) &&
+      {(isCustomerQaFixtureModeEnabled()) &&
         isDevPreview &&
         response?.source === 'dev_preview' && (
           <div
@@ -141,7 +155,37 @@ export function AccountReviewsPage() {
       {/* Review History Cards */}
       {!loading && reviews.length > 0 && (
         <div className="space-y-4">
-          {reviews.map((review) => (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter reviews by moderation status">
+            {STATUS_FILTERS.map((status) => {
+              const active = statusFilter === status;
+              const count =
+                status === 'All'
+                  ? reviews.length
+                  : reviews.filter((r) => r.moderationStatus === status).length;
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setStatusFilter(status)}
+                  className={`px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] border rounded-sharp cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[var(--color-deep-blue)] border-[var(--color-deep-blue)] text-white'
+                      : 'bg-white border-[var(--border-strong)] text-[var(--color-deep-blue)] hover:border-[var(--color-fuchsia)]'
+                  }`}
+                >
+                  {status} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredReviews.length === 0 ? (
+            <div className="bg-white border border-dashed border-[var(--border-strong)] rounded-arch p-8 text-center text-xs text-[var(--ink-secondary)]">
+              No reviews match status &ldquo;{statusFilter}&rdquo;.
+            </div>
+          ) : (
+          filteredReviews.map((review) => (
             <article
               key={review.id}
               data-testid={`my-review-card-${review.id}`}
@@ -258,6 +302,25 @@ export function AccountReviewsPage() {
                     </div>
                   )}
 
+                  {review.officialResponse && !review.officialResponse.deletedAt && (
+                    <div
+                      data-testid={`official-response-${review.id}`}
+                      className="p-3.5 bg-[var(--color-ice-blue)]/35 border-l-4 border-[var(--color-deep-blue)] rounded-sharp space-y-1 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--color-deep-blue)]">
+                          Official VIDEYA Response · {review.officialResponse.authorName}
+                        </span>
+                        <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                          {formatReviewDateIST(review.officialResponse.createdAt)}
+                        </span>
+                      </div>
+                      <p className="text-[var(--ink-secondary)] leading-relaxed">
+                        {review.officialResponse.message}
+                      </p>
+                    </div>
+                  )}
+
                   <div className="pt-1 flex flex-wrap items-center gap-4 text-[11px] font-mono">
                     <Link
                       to={`/products/${review.productSlug}#product-reviews`}
@@ -277,7 +340,7 @@ export function AccountReviewsPage() {
                 </div>
               </div>
             </article>
-          ))}
+          )))}
         </div>
       )}
 

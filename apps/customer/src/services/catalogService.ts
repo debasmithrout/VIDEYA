@@ -3,8 +3,9 @@ import {
   FLIP_WINDOW_FIXTURES,
   PRODUCT_FIXTURES,
 } from '@/data/catalogFixtures';
-import { apiClient } from '@/lib/apiClient';
+import { ApiClientError, apiClient } from '@/lib/apiClient';
 import { resolveProductFitProfile } from '@/lib/fitRecommendation';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import type {
   CatalogFacets,
   CatalogFilterState,
@@ -63,6 +64,16 @@ export const PRICE_RANGE_OPTIONS: CatalogFacets['price_ranges'] = [
   { id: '10000-20000', label: '₹10,000 – ₹20,000', min: 10000, max: 20000 },
   { id: 'above-20000', label: 'Above ₹20,000', min: 20001 },
 ];
+
+export const EMPTY_CATALOG_FACETS: CatalogFacets = {
+  categories: [],
+  sizes: [],
+  colors: [],
+  fits: [],
+  styles: [],
+  price_ranges: PRICE_RANGE_OPTIONS,
+  in_stock_count: 0,
+};
 
 export const CATALOG_SORT_OPTIONS: Array<{ value: CatalogSortOption; label: string }> = [
   { value: 'featured', label: 'Featured' },
@@ -475,15 +486,28 @@ export async function fetchCatalogProducts(
       errorMessage: null,
       bestSellingDataAvailable: refined.bestSellingDataAvailable,
     };
-  } catch {
-    const local = applyLocalFiltersAndSort(PRODUCT_FIXTURES, filters);
+  } catch (err) {
+    if (isCustomerQaFixtureModeEnabled()) {
+      const local = applyLocalFiltersAndSort(PRODUCT_FIXTURES, filters);
+      return {
+        products: local.items,
+        total: local.total,
+        facets: local.facets,
+        usingFallback: true,
+        errorMessage: null,
+        bestSellingDataAvailable: local.bestSellingDataAvailable,
+      };
+    }
     return {
-      products: local.items,
-      total: local.total,
-      facets: local.facets,
-      usingFallback: true,
-      errorMessage: null,
-      bestSellingDataAvailable: local.bestSellingDataAvailable,
+      products: [],
+      total: 0,
+      facets: EMPTY_CATALOG_FACETS,
+      usingFallback: false,
+      errorMessage:
+        err instanceof ApiClientError && err.status !== 0
+          ? err.message
+          : 'Live catalog is currently unavailable. Please retry once the server is reachable.',
+      bestSellingDataAvailable: false,
     };
   }
 }
@@ -529,23 +553,37 @@ export async function searchCatalogSuggestions(
       totalMatches: totalFromServer,
       usingFallback: false,
     };
-  } catch {
-    const local = applyLocalFiltersAndSort(PRODUCT_FIXTURES, {
-      categories: [],
-      sizes: [],
-      colors: [],
-      search: trimmed,
-      sort: 'featured',
-      page: 1,
-      limit,
-    });
-    const matchedCats = buildFacetsFromCatalog(local.items).categories;
+  } catch (err) {
+    if (isCustomerQaFixtureModeEnabled()) {
+      const local = applyLocalFiltersAndSort(PRODUCT_FIXTURES, {
+        categories: [],
+        sizes: [],
+        colors: [],
+        search: trimmed,
+        sort: 'featured',
+        page: 1,
+        limit,
+      });
+      const matchedCats = buildFacetsFromCatalog(local.items).categories;
+      return {
+        query: trimmed,
+        products: local.items.slice(0, limit),
+        categories: matchedCats,
+        totalMatches: local.total,
+        usingFallback: true,
+        errorMessage: null,
+      };
+    }
     return {
       query: trimmed,
-      products: local.items.slice(0, limit),
-      categories: matchedCats,
-      totalMatches: local.total,
-      usingFallback: true,
+      products: [],
+      categories: [],
+      totalMatches: 0,
+      usingFallback: false,
+      errorMessage:
+        err instanceof ApiClientError && err.status !== 0
+          ? err.message
+          : 'Live search is currently unavailable. Please try again.',
     };
   }
 }
@@ -673,55 +711,88 @@ export async function fetchDealsPedestal(): Promise<ServiceResult<DealOffer[]>> 
   try {
     const response = await apiClient.get<DealOffer[] | BackendDealsResponse>('/deals');
     const raw = response.data;
-    if (Array.isArray(raw) && raw.length > 0) {
+    if (Array.isArray(raw)) {
       return {
         data: raw,
         usingFallback: false,
+        errorMessage: null,
       };
     }
-    if (raw && !Array.isArray(raw) && Array.isArray(raw.items) && raw.items.length > 0) {
+    if (raw && !Array.isArray(raw) && Array.isArray(raw.items)) {
       return {
         data: raw.items.map(adaptProductToDealOffer),
         usingFallback: false,
+        errorMessage: null,
       };
     }
     return {
-      data: DEALS_PEDESTAL_FIXTURES,
-      usingFallback: true,
+      data: [],
+      usingFallback: false,
+      errorMessage: null,
     };
-  } catch {
+  } catch (err) {
+    if (isCustomerQaFixtureModeEnabled()) {
+      return {
+        data: DEALS_PEDESTAL_FIXTURES,
+        usingFallback: true,
+        errorMessage: null,
+      };
+    }
     return {
-      data: DEALS_PEDESTAL_FIXTURES,
-      usingFallback: true,
+      data: [],
+      usingFallback: false,
+      errorMessage:
+        err instanceof ApiClientError && err.status !== 0
+          ? err.message
+          : 'Live winterwear & drop deals are currently unavailable.',
     };
   }
 }
 
 export async function fetchUpcomingDropWindows(): Promise<ServiceResult<DropWindowItem[]>> {
   const endpoints = ['/drops/upcoming', '/catalog/drops'];
+  let lastError: unknown = null;
   for (const endpoint of endpoints) {
     try {
       const response = await apiClient.get<DropWindowItem[] | BackendDropsResponse>(endpoint);
       const raw = response.data;
-      if (Array.isArray(raw) && raw.length > 0) {
+      if (Array.isArray(raw)) {
         return {
           data: raw,
           usingFallback: false,
+          errorMessage: null,
         };
       }
-      if (raw && !Array.isArray(raw) && Array.isArray(raw.items) && raw.items.length > 0) {
+      if (raw && !Array.isArray(raw) && Array.isArray(raw.items)) {
         return {
           data: raw.items.map(adaptDropRecordToWindow),
           usingFallback: false,
+          errorMessage: null,
         };
       }
-    } catch {
-      // Try next drops endpoint or fixture
+      return {
+        data: [],
+        usingFallback: false,
+        errorMessage: null,
+      };
+    } catch (err) {
+      lastError = err;
     }
   }
+  if (isCustomerQaFixtureModeEnabled()) {
+    return {
+      data: FLIP_WINDOW_FIXTURES,
+      usingFallback: true,
+      errorMessage: null,
+    };
+  }
   return {
-    data: FLIP_WINDOW_FIXTURES,
-    usingFallback: true,
+    data: [],
+    usingFallback: false,
+    errorMessage:
+      lastError instanceof ApiClientError && lastError.status !== 0
+        ? lastError.message
+        : 'Release window schedule is currently unavailable.',
   };
 }
 
@@ -729,14 +800,37 @@ export async function fetchProductBySlug(slug: string): Promise<ServiceResult<Pr
   try {
     const response = await apiClient.get<Product>(`/products/${encodeURIComponent(slug)}`);
     return {
-      data: response.data,
+      data: response.data ?? null,
       usingFallback: false,
+      notFound: !response.data,
+      errorMessage: null,
     };
-  } catch {
-    const match = PRODUCT_FIXTURES.find((item) => item.slug === slug) ?? null;
+  } catch (err) {
+    if (isCustomerQaFixtureModeEnabled()) {
+      const match = PRODUCT_FIXTURES.find((item) => item.slug === slug) ?? null;
+      return {
+        data: match,
+        usingFallback: true,
+        notFound: !match,
+        errorMessage: null,
+      };
+    }
+    if (err instanceof ApiClientError && err.status === 404) {
+      return {
+        data: null,
+        usingFallback: false,
+        notFound: true,
+        errorMessage: null,
+      };
+    }
     return {
-      data: match,
-      usingFallback: true,
+      data: null,
+      usingFallback: false,
+      notFound: false,
+      errorMessage:
+        err instanceof ApiClientError && err.status !== 0
+          ? err.message
+          : 'Unable to load garment details right now. Please retry.',
     };
   }
 }

@@ -22,9 +22,11 @@ import {
   listCustomerReturns,
 } from '@/services/returnsService';
 import {
+  ALL_RETURN_STATUSES,
   RETURN_REASON_OPTIONS,
   type ReturnReason,
   type ReturnRequestRecord,
+  type ReturnStatus,
   canCancelCustomerReturn,
   getReturnStatusMeta,
 } from '@/types/returns';
@@ -65,6 +67,8 @@ export function CustomerReturnsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<ReturnRequestRecord | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | ReturnStatus>('all');
 
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [cancelNote, setCancelNote] = useState('');
@@ -248,9 +252,47 @@ export function CustomerReturnsPage() {
         </div>
       )}
 
-      {!loading && !errorMsg && returnsList.length > 0 && (
+      {!loading && !errorMsg && returnsList.length > 0 && (() => {
+        const q = searchQuery.trim().toLowerCase();
+        const filteredReturns = returnsList.filter((ret) => {
+          if (statusFilter !== 'all' && ret.status !== statusFilter) return false;
+          if (!q) return true;
+          return (
+            ret.returnNumber.toLowerCase().includes(q) ||
+            ret.orderNumber.toLowerCase().includes(q) ||
+            ret.items.some((i) => i.title.toLowerCase().includes(q))
+          );
+        });
+        return (
         <div className="space-y-4">
-          {returnsList.map((ret) => {
+          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-3.5 flex flex-wrap items-center gap-3">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search return number, order #, or item..."
+              aria-label="Search returns"
+              className="flex-1 min-w-[200px] px-3 py-2 text-xs bg-white border border-[var(--border-strong)] rounded-sharp text-[var(--color-deep-blue)] focus:outline-none focus:border-[var(--color-fuchsia)]"
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | ReturnStatus)}
+              aria-label="Filter returns by status"
+              className="px-3 py-2 text-xs font-mono uppercase bg-white border border-[var(--border-strong)] rounded-sharp text-[var(--color-deep-blue)] cursor-pointer"
+            >
+              <option value="all">All Statuses ({returnsList.length})</option>
+              {ALL_RETURN_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+          {filteredReturns.length === 0 ? (
+            <div className="bg-white border border-dashed border-[var(--border-strong)] rounded-arch p-8 text-center text-xs text-[var(--ink-secondary)]">
+              No return requests match your search or selected status filter.
+            </div>
+          ) : filteredReturns.map((ret) => {
             const statusMeta = getReturnStatusMeta(ret.status);
             const isExpanded = selectedId === ret.id;
             const activeRecord = isExpanded && selectedDetail ? selectedDetail : ret;
@@ -461,7 +503,11 @@ export function CustomerReturnsPage() {
                                   Cashfree Refund Settlement
                                 </span>
                                 <span className="font-mono text-[10px] uppercase font-bold text-[var(--color-fuchsia)]">
-                                  {activeRecord.refund.status}
+                                  {activeRecord.refund.status === 'completed'
+                                    ? 'Refund Completed'
+                                    : activeRecord.refund.status === 'failed'
+                                      ? 'Refund Failed'
+                                      : 'Refund Processing'}
                                 </span>
                               </div>
                               <p className="font-mono text-[11px] text-[var(--color-deep-blue)] font-bold">
@@ -473,6 +519,9 @@ export function CustomerReturnsPage() {
                               <p className="font-mono text-[10px] text-[var(--ink-muted)]">
                                 Ref: {activeRecord.refund.refundId}
                                 {activeRecord.refund.cfRefundId ? ` · PG ${activeRecord.refund.cfRefundId}` : ''}
+                                {activeRecord.refund.status === 'completed' && activeRecord.refund.confirmedAtIst
+                                  ? ` · Confirmed ${formatIstDateTime(activeRecord.refund.confirmedAtIst)}`
+                                  : ' · Awaiting gateway confirmation'}
                               </p>
                             </div>
                           )}
@@ -484,30 +533,38 @@ export function CustomerReturnsPage() {
                         <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                           Return Lifecycle Events
                         </p>
-                        <ol className="space-y-2">
-                          {activeRecord.timeline.map((ev) => (
-                            <li
-                              key={ev.id}
-                              className="p-3 border border-[var(--border-subtle)] rounded-sharp flex flex-wrap items-start justify-between gap-2 text-xs"
-                            >
-                              <div className="flex items-start gap-2 min-w-0">
-                                <Clock className="w-3.5 h-3.5 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                                <div>
-                                  <p className="font-semibold text-[var(--color-deep-blue)]">
-                                    {ev.status}{' '}
-                                    <span className="font-mono text-[10px] font-normal text-[var(--ink-muted)]">
-                                      ({ev.actorName})
-                                    </span>
-                                  </p>
-                                  <p className="text-[var(--ink-secondary)]">{ev.note}</p>
+                        {!Array.isArray(activeRecord.timeline) || activeRecord.timeline.length === 0 ? (
+                          <div className="p-3.5 bg-[var(--color-ice-blue)]/25 border border-dashed border-[var(--border-strong)] rounded-sharp text-xs text-[var(--ink-secondary)]">
+                            Detailed timeline event history is currently unavailable for status{' '}
+                            <strong className="text-[var(--color-deep-blue)]">{statusMeta.label}</strong>.
+                            Only verified backend timestamps are shown.
+                          </div>
+                        ) : (
+                          <ol className="space-y-2">
+                            {activeRecord.timeline.map((ev) => (
+                              <li
+                                key={ev.id}
+                                className="p-3 border border-[var(--border-subtle)] rounded-sharp flex flex-wrap items-start justify-between gap-2 text-xs"
+                              >
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <Clock className="w-3.5 h-3.5 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
+                                  <div>
+                                    <p className="font-semibold text-[var(--color-deep-blue)]">
+                                      {ev.status}{' '}
+                                      <span className="font-mono text-[10px] font-normal text-[var(--ink-muted)]">
+                                        ({ev.actorName})
+                                      </span>
+                                    </p>
+                                    <p className="text-[var(--ink-secondary)]">{ev.note}</p>
+                                  </div>
                                 </div>
-                              </div>
-                              <span className="font-mono text-[10px] text-[var(--ink-muted)] shrink-0">
-                                {formatIstDateTime(ev.timestampIst)}
-                              </span>
-                            </li>
-                          ))}
-                        </ol>
+                                <span className="font-mono text-[10px] text-[var(--ink-muted)] shrink-0">
+                                  {formatIstDateTime(ev.timestampIst)}
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
                       </div>
                     </div>
                   )}
@@ -516,7 +573,8 @@ export function CustomerReturnsPage() {
             );
           })}
         </div>
-      )}
+        );
+      })()}
     </AccountShellLayout>
   );
 }

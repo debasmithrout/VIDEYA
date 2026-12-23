@@ -1,5 +1,6 @@
 import { DEV_CUSTOMER_ADDRESSES_FIXTURE } from '@/data/accountDevFixtures';
 import { ApiClientError, apiClient } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { isValidMobile } from '@/services/authService';
 import type {
   AccountDataResult,
@@ -22,6 +23,19 @@ export function validateCustomerAddress(input: CustomerAddressInput): string | n
     return 'Enter a valid 6-digit postal PIN code.';
   }
   if (!input.country.trim()) return 'Country is required.';
+  if (input.mapCoordinates) {
+    const { lat, lng } = input.mapCoordinates;
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      return 'Selected map coordinates are outside valid latitude/longitude bounds.';
+    }
+  }
   return null;
 }
 
@@ -29,7 +43,7 @@ export async function fetchCustomerAddresses(options: {
   isDevPreview: boolean;
   simulateEmpty?: boolean;
 }): Promise<AccountDataResult<CustomerAddress[]>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: options.simulateEmpty
         ? []
@@ -51,7 +65,7 @@ export async function createCustomerAddress(
   input: CustomerAddressInput,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<CustomerAddress>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return {
       data: {
         ...input,
@@ -72,7 +86,7 @@ export async function updateCustomerAddress(
   input: Partial<CustomerAddressInput>,
   options: { isDevPreview: boolean }
 ): Promise<AccountDataResult<CustomerAddress>> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     const existing =
       DEV_CUSTOMER_ADDRESSES_FIXTURE.find((a) => a.id === addressId) ??
       DEV_CUSTOMER_ADDRESSES_FIXTURE[0];
@@ -94,11 +108,37 @@ export async function updateCustomerAddress(
   return { data: res.data, source: 'api' };
 }
 
+export async function setDefaultCustomerAddress(
+  addressId: string,
+  options: { isDevPreview: boolean }
+): Promise<AccountDataResult<CustomerAddress>> {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
+    const existing =
+      DEV_CUSTOMER_ADDRESSES_FIXTURE.find((a) => a.id === addressId) ??
+      DEV_CUSTOMER_ADDRESSES_FIXTURE[0];
+    return {
+      data: {
+        ...existing,
+        id: addressId,
+        isDefault: true,
+      },
+      source: 'dev_fixture',
+    };
+  }
+
+  const res = await apiClient.patch<CustomerAddress>(
+    `/customer/addresses/${encodeURIComponent(addressId)}/default`,
+    {},
+    { credentials: 'include' }
+  );
+  return { data: res.data, source: 'api' };
+}
+
 export async function deleteCustomerAddress(
   addressId: string,
   options: { isDevPreview: boolean }
 ): Promise<{ deletedId: string }> {
-  if (options.isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+  if (options.isDevPreview && isCustomerQaFixtureModeEnabled()) {
     return { deletedId: addressId };
   }
 

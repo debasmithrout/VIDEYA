@@ -53,7 +53,7 @@ interface StorefrontContextValue {
     size?: GarmentSize,
     colorName?: string,
     quantity?: number
-  ) => void;
+  ) => Promise<boolean> | void;
   updateCartQuantity: (
     productId: string,
     size: GarmentSize,
@@ -621,7 +621,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const addToCart = useCallback(
-    (product: Product, size?: GarmentSize, colorName?: string, quantity = 1) => {
+    async (product: Product, size?: GarmentSize, colorName?: string, quantity = 1) => {
       if (product.available_sizes?.length > 0) {
         productSizesCacheRef.current.set(product.id, product.available_sizes);
       }
@@ -636,14 +636,14 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
         setCartSyncError(null);
         applyCartState(addCartVariantItem(cartRef.current, product, resolvedSize, resolvedColor, safeQty));
         setActiveDrawer('cart');
-        return;
+        return true;
       }
 
       setCartSyncError(null);
-      applyCartState(addCartVariantItem(cartRef.current, product, resolvedSize, resolvedColor, safeQty));
-      setActiveDrawer('cart');
-
-      void enqueueCartMutation(async () => {
+      let confirmed = false;
+      const owner = authUserIdRef.current;
+      await enqueueCartMutation(async () => {
+        if (owner !== authUserIdRef.current) return;
         const snapshot = serverSnapshotRef.current;
         try {
           const serverItems = await addServerCartItem({
@@ -652,11 +652,16 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
             colorName: resolvedColor,
             quantity: safeQty,
           });
+          if (owner !== authUserIdRef.current) return;
           applyCartState(serverItems, true);
+          confirmed = true;
+          setActiveDrawer('cart');
         } catch (err) {
+          if (owner !== authUserIdRef.current) return;
           await reconcileFromServerOnFailure(err, snapshot);
         }
       });
+      return confirmed;
     },
     [applyCartState, enqueueCartMutation, reconcileFromServerOnFailure]
   );

@@ -7,6 +7,7 @@ import { V1_CUSTOMER_SCOPE } from '@/config/v1Scope';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { formatInr, getVariantStock } from '@/services/catalogService';
 import {
   addCustomerWishlistItem,
@@ -20,13 +21,14 @@ export function CustomerWishlistPage() {
   const [selectedSizes, setSelectedSizes] = useState<Record<string, GarmentSize>>({});
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const qaFixturesAllowed = isCustomerQaFixtureModeEnabled();
   const resolvedProducts: Product[] = simulateEmpty
     ? []
     : wishlistIds
         .map(
           (id) =>
             wishlistProducts.find((p) => p.id === id) ??
-            PRODUCT_FIXTURES.find((p) => p.id === id)
+            (qaFixturesAllowed ? PRODUCT_FIXTURES.find((p) => p.id === id) : undefined)
         )
         .filter((p): p is Product => Boolean(p));
 
@@ -62,7 +64,7 @@ export function CustomerWishlistPage() {
     <AccountShellLayout
       eyebrow="SAVED ARCHIVE // WISHLIST"
       title="My Saved Wishlist"
-      description="Garments curated for your wardrobe and saved in your browser session (cloud wishlist sync opens in VIDEYA v1.1)."
+      description="Garments saved on this device in browser localStorage. Cloud account-synced wishlist storage awaits backend/database support (public.wishlists)."
     >
       {feedback && (
         <div

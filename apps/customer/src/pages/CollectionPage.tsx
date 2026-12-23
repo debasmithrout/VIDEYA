@@ -126,6 +126,7 @@ export function CollectionPage({
   const [usingFallback, setUsingFallback] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [bestSellingDataAvailable, setBestSellingDataAvailable] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const filters = useMemo<CatalogFilterState>(() => {
     const sortParam = searchParams.get('sort') as CatalogSortOption | null;
@@ -181,7 +182,7 @@ export function CollectionPage({
     return () => {
       active = false;
     };
-  }, [filters]);
+  }, [filters, retryNonce]);
 
   const updateParams = useCallback(
     (mutator: (next: URLSearchParams) => void, resetPage = true) => {
@@ -385,7 +386,7 @@ export function CollectionPage({
   ];
 
   return (
-    <main className="min-h-screen bg-[var(--color-ice-blue)] pb-24 lg:pb-16">
+    <main className="vd-collection min-h-screen bg-[var(--color-ice-blue)] pb-24 lg:pb-16">
       {/* Collection Header Banner */}
       <div className="bg-[var(--color-deep-blue)] text-white border-b border-white/15">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10">
@@ -469,7 +470,7 @@ export function CollectionPage({
             >
               SORT BY
             </label>
-            <select
+            <select data-glass-sort=""
               id="catalog-sort-select"
               value={filters.sort}
               onChange={(e) => handleChangeSort(e.target.value as CatalogSortOption)}
@@ -493,10 +494,19 @@ export function CollectionPage({
         {errorMessage && (
           <div
             role="alert"
-            className="mb-6 p-4 bg-white border border-[var(--color-fuchsia)] rounded-2xl flex items-center gap-3 text-xs text-[var(--color-deep-blue)]"
+            className="mb-6 p-4 bg-white border border-[var(--color-fuchsia)] rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--color-deep-blue)]"
           >
-            <AlertCircle className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0" />
-            <span>{errorMessage}</span>
+            <div className="flex items-center gap-3">
+              <AlertCircle className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRetryNonce((n) => n + 1)}
+              className="min-h-[36px] px-4 py-1.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold uppercase tracking-[0.14em] rounded-full transition-colors cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         )}
 
@@ -525,6 +535,23 @@ export function CollectionPage({
                     className="aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl"
                   />
                 ))}
+              </div>
+            ) : errorMessage && products.length === 0 ? (
+              <div className="py-16 px-6 text-center bg-white border border-[var(--border-strong)] rounded-2xl">
+                <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">CATALOG UNAVAILABLE</p>
+                <h2 className="font-editorial text-2xl font-bold text-[var(--color-deep-blue)] mt-2">
+                  Unable to load live garments
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--ink-muted)] mt-2 max-w-md mx-auto">
+                  {errorMessage}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                  className="mt-6 min-h-[44px] px-6 py-3 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] transition-colors rounded-full cursor-pointer"
+                >
+                  Retry Loading Catalog
+                </button>
               </div>
             ) : products.length === 0 ? (
               <div className="py-16 px-6 text-center bg-white border border-[var(--border-subtle)] rounded-2xl">

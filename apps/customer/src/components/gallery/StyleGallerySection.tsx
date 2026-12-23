@@ -14,6 +14,7 @@ import {
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { useStorefront } from '@/context/StorefrontContext';
 import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { formatInr, getVariantStock } from '@/services/catalogService';
 import {
   fetchApprovedStyleGallery,
@@ -41,7 +42,9 @@ export function StyleGallerySection({ className = '' }: StyleGallerySectionProps
 
   // Authenticated UGC upload modal
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
-  const [selectedProductId, setSelectedProductId] = useState<string>(PRODUCT_FIXTURES[0]?.id ?? '');
+  const qaFixturesAllowed = isCustomerQaFixtureModeEnabled();
+  const availableTagProducts = qaFixturesAllowed ? PRODUCT_FIXTURES : [];
+  const [selectedProductId, setSelectedProductId] = useState<string>(availableTagProducts[0]?.id ?? '');
   const [caption, setCaption] = useState('');
   const [wornSize, setWornSize] = useState<GarmentSize>('M');
   const [consentGranted, setConsentGranted] = useState(false);
@@ -84,9 +87,10 @@ export function StyleGallerySection({ className = '' }: StyleGallerySectionProps
     }
   };
 
-  const matchedProductForModal: Product | undefined = activeStyleItem
-    ? PRODUCT_FIXTURES.find((p) => p.id === activeStyleItem.productId)
-    : undefined;
+  const matchedProductForModal: Product | undefined =
+    activeStyleItem && qaFixturesAllowed
+      ? PRODUCT_FIXTURES.find((p) => p.id === activeStyleItem.productId)
+      : undefined;
 
   return (
     <section
@@ -385,7 +389,7 @@ export function StyleGallerySection({ className = '' }: StyleGallerySectionProps
                 onChange={(e) => setSelectedProductId(e.target.value)}
                 className="w-full px-3 py-2 border border-[var(--border-strong)] rounded-sharp bg-white text-[var(--color-deep-blue)]"
               >
-                {PRODUCT_FIXTURES.map((p) => (
+                {availableTagProducts.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
                   </option>

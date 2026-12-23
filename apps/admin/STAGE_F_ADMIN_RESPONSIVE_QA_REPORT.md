@@ -1,0 +1,9 @@
+# Stage F · Admin responsive QA
+
+22 December 2026 · 7897b6a · Headless Edge 159, isolated loopback builds. API calls were intercepted in the browser. Screens exercise local rendering, never live backend authorization. Baseline screenshots from Antigravity were retained. New evidence uses synthetic accounts and no customer data.
+
+The same 17 profiles were exercised at 320×568, 360×800, 375×667, 390×844, 393×852, 430×932, 768×1024, 820×1180, 844×390, 1180×820, 1024×768, 1280×720, 1440×900, 1920×1080, 2560×1440, 3440×1440 and 3840×2160. Phone, tablet, landscape, laptop, desktop, ultrawide and TV-sized browser viewports used touch emulation and reduced motion. The sweep measured document scroll width against viewport width with a 1 px tolerance. It cannot rule out clipping inside every container or keyboard obstruction. No physical iPhone, Android, TV remote, Safari, screen reader or device keyboard tests.
+
+PASS for measured width on all five dashboards, Orders, Products, Inventory, Reviews, Returns, Staff, Activity Logs and unauthenticated Login. All remained on the requested paths. No page exceptions observed. The earlier sub-360 dashboard overflow did not reproduce. At 320 × 568 the [touch drawer](docs/stage-f/menu.jpg) measured 320 × 568. Escape was exercised. The dashboard remained usable in both themes. See [Stage R](STAGE_R_ROLE_SPECIFIC_WORKSPACES_REPORT.md) for the five paired screenshots, route denials and state checks. The [ultrawide capture](docs/stage-f/dashboard-3440x1440-ultrawide.png) is historical, from the interrupted run.
+
+The route sweeps used empty and unavailable API responses. Real long catalog entries, dense live tables and every destructive confirmation dialog still require staging and physical-device testing. No staff mutation or live operation was attempted.

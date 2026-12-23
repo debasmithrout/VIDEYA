@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { DEV_CUSTOMER_PROFILE_FIXTURE } from '@/data/accountDevFixtures';
-import { setCustomerUnauthorizedHandler } from '@/lib/apiClient';
+import { ApiClientError, setCustomerUnauthorizedHandler } from '@/lib/apiClient';
+import { isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import {
   fetchCustomerSession,
   loginCustomer,
@@ -19,13 +20,16 @@ interface CustomerAuthContextValue {
   isDevPreview: boolean;
   simulateEmpty: boolean;
   isCheckingSession: boolean;
+  isSigningOut: boolean;
+  signOutError: string | null;
   authEndReason?: 'logout' | 'expired' | null;
   signIn: (payload: CustomerLoginPayload) => Promise<CustomerUser>;
   register: (payload: CustomerRegisterPayload) => Promise<{
     user: CustomerUser;
     verificationRequired?: boolean;
   }>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<boolean>;
+  clearSignOutError: () => void;
   refreshSession: () => Promise<void>;
   enterDevCustomerPreview: () => void;
   toggleSimulateEmpty: () => void;
@@ -36,12 +40,16 @@ const CustomerAuthContext = createContext<CustomerAuthContextValue | undefined>(
 /**
  * Stores only verified customer session state in React memory.
  * Passwords are never saved to localStorage, sessionStorage, URL params, analytics, or logs.
+ * Isolated QA fixture preview requires BOTH non-production build AND explicit VITE_CUSTOMER_QA_FIXTURES=true.
  */
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
+  const qaFixturesAllowed = isCustomerQaFixtureModeEnabled();
   const [user, setUser] = useState<CustomerUser | null>(null);
   const [isDevPreview, setIsDevPreview] = useState<boolean>(false);
   const [simulateEmpty, setSimulateEmpty] = useState<boolean>(false);
   const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
+  const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const [authEndReason, setAuthEndReason] = useState<'logout' | 'expired' | null>(null);
 
   const refreshSession = useCallback(async () => {
@@ -52,6 +60,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         setUser(session.user);
         setIsDevPreview(false);
         setAuthEndReason(null);
+        setSignOutError(null);
       } else {
         setUser(null);
       }
@@ -66,19 +75,21 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     setCustomerUnauthorizedHandler(() => {
-      if (isDevPreview) return;
+      if (isDevPreview && qaFixturesAllowed) return;
       setAuthEndReason('expired');
       setUser(null);
       setIsDevPreview(false);
+      setSignOutError(null);
     });
     return () => setCustomerUnauthorizedHandler(null);
-  }, [isDevPreview]);
+  }, [isDevPreview, qaFixturesAllowed]);
 
   const signIn = useCallback(async (payload: CustomerLoginPayload): Promise<CustomerUser> => {
     const res = await loginCustomer(payload);
     setUser(res.user);
     setIsDevPreview(false);
     setAuthEndReason(null);
+    setSignOutError(null);
     return res.user;
   }, []);
 
@@ -88,6 +99,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       setUser(res.user);
       setIsDevPreview(false);
       setAuthEndReason(null);
+      setSignOutError(null);
     }
     return {
       user: res.user,
@@ -95,65 +107,102 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     };
   }, []);
 
-  const signOut = useCallback(async () => {
+  /**
+   * Logs out through the real backend session endpoint with double-submit protection.
+   * Never reports logout success if server termination fails with an unknown/network error.
+   * HTTP 401 confirms the server session is already terminated, so clearing client state is safe.
+   */
+  const signOut = useCallback(async (): Promise<boolean> => {
+    if (isSigningOut) return false;
+    setIsSigningOut(true);
+    setSignOutError(null);
+
     try {
       if (!isDevPreview) {
         await logoutCustomer();
       }
-    } catch {
-      // Clear local session state cleanly even if logout API is unreachable
-    } finally {
       setAuthEndReason('logout');
       setUser(null);
       setIsDevPreview(false);
       setSimulateEmpty(false);
+      return true;
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        setAuthEndReason('logout');
+        setUser(null);
+        setIsDevPreview(false);
+        setSimulateEmpty(false);
+        return true;
+      }
+      setSignOutError(
+        err instanceof Error && err.message
+          ? `Unable to confirm logout with server: ${err.message}`
+          : 'Unable to confirm logout with the authentication service. Please retry.'
+      );
+      return false;
+    } finally {
+      setIsSigningOut(false);
     }
-  }, [isDevPreview]);
+  }, [isDevPreview, isSigningOut]);
+
+  const clearSignOutError = useCallback(() => {
+    setSignOutError(null);
+  }, []);
 
   const enterDevCustomerPreview = useCallback(() => {
-    if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) return;
+    if (!qaFixturesAllowed) return;
     setIsDevPreview(true);
     setSimulateEmpty(false);
+    setSignOutError(null);
     setUser({
       id: DEV_CUSTOMER_PROFILE_FIXTURE.id,
       fullName: DEV_CUSTOMER_PROFILE_FIXTURE.fullName,
       email: DEV_CUSTOMER_PROFILE_FIXTURE.email,
       mobile: DEV_CUSTOMER_PROFILE_FIXTURE.mobile,
+      avatarUrl: null,
+      vipTier: 'Not Enrolled',
       emailVerified: DEV_CUSTOMER_PROFILE_FIXTURE.emailVerified,
       mobileVerified: DEV_CUSTOMER_PROFILE_FIXTURE.mobileVerified,
       role: 'customer',
     });
-  }, []);
+  }, [qaFixturesAllowed]);
 
   const toggleSimulateEmpty = useCallback(() => {
-    if (!(import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) || !isDevPreview) return;
+    if (!qaFixturesAllowed || !isDevPreview) return;
     setSimulateEmpty((prev) => !prev);
-  }, [isDevPreview]);
+  }, [isDevPreview, qaFixturesAllowed]);
 
   const value = useMemo<CustomerAuthContextValue>(
     () => ({
       user,
       isAuthenticated: user !== null,
-      isDevPreview: (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__) && isDevPreview,
+      isDevPreview: qaFixturesAllowed && isDevPreview,
       simulateEmpty,
       isCheckingSession,
+      isSigningOut,
+      signOutError,
       authEndReason,
       signIn,
       register,
       signOut,
+      clearSignOutError,
       refreshSession,
       enterDevCustomerPreview,
       toggleSimulateEmpty,
     }),
     [
       user,
+      qaFixturesAllowed,
       isDevPreview,
       simulateEmpty,
       isCheckingSession,
+      isSigningOut,
+      signOutError,
       authEndReason,
       signIn,
       register,
       signOut,
+      clearSignOutError,
       refreshSession,
       enterDevCustomerPreview,
       toggleSimulateEmpty,

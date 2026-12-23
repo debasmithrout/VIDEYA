@@ -1,0 +1,445 @@
+/*
+ * VIDEYA Stage D — Customer Semantic Theme System (Light Default + Deep Graphite Dark)
+ *
+ * Layering invariants:
+ * - First-time visitors default to Light (`data-theme="light"`) regardless of OS theme.
+ * - `data-theme="dark"` uses deep graphite separation (NOT pure #000000 everywhere).
+ * - Official Electric Blue (#0A84FF) accent is preserved cleanly across both appearances.
+ * - The cinematic AFTER DARK hero (`.campaign`), `.vd-statement`, `.vd-story`, and `footer`
+ *   retain intentional dark editorial framing in both themes.
+ * - The White 3D Lookbook Runway (`#lookbook-studio`) MUST remain crisp white even in Dark mode.
+ * - Zero global CSS inversion filters; product images & campaign video remain untouched.
+ */
+
+:root,
+html[data-theme="light"] {
+  --surface-canvas: #EFF1F4;
+  --surface-card: #FFFFFF;
+  --surface-elevated: #F8FAFC;
+  --surface-muted: #E5E9F0;
+  --surface-input: #FFFFFF;
+  --surface-overlay: rgba(16, 17, 20, 0.56);
+  --surface-tooltip: #101820;
+
+  --text-primary: #101114;
+  --text-secondary: #334155;
+  --text-muted: #526072;
+  --text-inverse: #FFFFFF;
+
+  --theme-border-subtle: rgba(16, 17, 20, 0.14);
+  --theme-border-strong: rgba(16, 17, 20, 0.30);
+  --theme-accent: #1645E9;
+  --theme-accent-electric: #0A84FF;
+  --theme-focus-ring: #0A84FF;
+
+  --theme-success: #16A34A;
+  --theme-warning: #D97706;
+  --theme-error: #DC2626;
+  --theme-info: #0284C7;
+  --theme-skeleton: #E2E8F0;
+  --theme-scrollbar-track: #EFF1F4;
+  --theme-scrollbar-thumb: #CBD5E1;
+
+  --color-ice-blue: #EFF1F4;
+  --color-deep-blue: #101114;
+  --color-fuchsia: #1645E9;
+  --bg-ivory: #EFF1F4;
+  --bg-white: #FFFFFF;
+  --ink-primary: #101114;
+  --ink-secondary: rgba(16, 17, 20, 0.84);
+  --ink-muted: rgba(16, 17, 20, 0.66);
+  --border-subtle: rgba(16, 17, 20, 0.14);
+  --border-strong: rgba(16, 17, 20, 0.30);
+  color-scheme: light;
+}
+
+/* Light mode navbar over interior routes & after scrolling past the dark hero */
+html[data-theme="light"] .vd-header:not([data-cover="true"]) {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(16, 17, 20, 0.12);
+}
+html[data-theme="light"] .vd-header:not([data-cover="true"]) > div:first-child :is(nav a, button[aria-label]:not([aria-label^="Shopping bag"]), a[aria-label], form svg, input) {
+  color: #101114;
+}
+html[data-theme="light"] .vd-header:not([data-cover="true"]) > div:first-child form[role="search"] {
+  background: rgba(239, 241, 244, 0.72);
+  border-color: rgba(16, 17, 20, 0.18);
+}
+html[data-theme="light"] .vd-header:not([data-cover="true"]) input::placeholder {
+  color: #526072;
+}
+html[data-theme="light"] .vd-header:not([data-cover="true"]) button[aria-label^="Shopping bag"] {
+  background: #101114;
+  color: #FFFFFF !important;
+  border-color: #101114;
+}
+html[data-theme="light"] .vd-header:not([data-cover="true"]) button[aria-label^="Shopping bag"]:hover {
+  background: #0A84FF;
+  border-color: #0A84FF;
+  color: #FFFFFF !important;
+}
+html[data-theme="light"] .vd-header:not([data-cover="true"]) > div:first-child button[aria-label]:not([aria-label^="Shopping bag"]):hover {
+  background: rgba(16, 17, 20, 0.06);
+}
+
+/* Keep light mode storefront homepage sections harmonious with crisp white Light appearance */
+html[data-theme="light"] .vd-home {
+  --vd-bg: #FFFFFF;
+  --vd-surface: #F4F6F9;
+  --vd-raised: #FFFFFF;
+  --vd-text: #101114;
+  --vd-muted: #475569;
+  --vd-line: rgba(16, 17, 20, 0.14);
+}
+/* Protect the iconic cinematic AFTER DARK campaign hero in Light mode */
+html[data-theme="light"] .vd-home .campaign,
+.vd-home .campaign {
+  --vd-bg: #08090c;
+  --vd-surface: #111318;
+  --vd-text: #F5F6FA;
+  --vd-muted: #CBD5E1;
+  --vd-line: rgba(255, 255, 255, 0.18);
+  color: #F5F6FA;
+}
+html[data-theme="light"] .vd-home .campaign h1,
+html[data-theme="light"] .vd-home .campaign a,
+html[data-theme="light"] .vd-home .campaign button {
+  color: #F5F6FA;
+}
+html[data-theme="light"] .vd-home .campaign .campaign-actions a:hover {
+  background: #F5F6FA;
+  color: #08090c;
+}
+html[data-theme="light"] .vd-home [aria-labelledby="deals-pedestal-heading"] [role="alert"] p:not(.eyebrow-label),
+html[data-theme="light"] .vd-home [aria-labelledby="deals-pedestal-heading"] .p-8 p:not(.eyebrow-label) {
+  color: #334155;
+}
+html[data-theme="light"] .vd-home .vd-statement {
+  background: linear-gradient(160deg, #08090c 46%, #141e2a);
+  color: #F5F6FA;
+}
+html[data-theme="light"] .vd-home .vd-story {
+  background: #111318;
+  color: #F5F6FA;
+}
+html[data-theme="light"] .vd-home .vd-story p {
+  color: #CCD1DC;
+}
+html[data-theme="light"] .vd-detail {
+  --vd-bg: #F4F6F9;
+  --vd-surface: #FFFFFF;
+  --vd-text: #101114;
+  --vd-muted: #475569;
+  --vd-line: rgba(16, 17, 20, 0.16);
+}
+html[data-theme="light"] .vd-detail .vd-buy-panel,
+html[data-theme="light"] .vd-related,
+html[data-theme="light"] .vd-quick-panel > div:first-child {
+  --color-deep-blue: #101114;
+  --color-ice-blue: #EFF1F4;
+  --ink-primary: #101114;
+  --ink-secondary: #334155;
+  --ink-muted: #526072;
+  --border-subtle: rgba(16, 17, 20, 0.14);
+  --border-strong: rgba(16, 17, 20, 0.30);
+  color: #101114;
+}
+html[data-theme="light"] .vd-detail .vd-buy-panel [class*="text-[var(--color-fuchsia)]"],
+html[data-theme="light"] .vd-related [class*="text-[var(--color-fuchsia)]"] {
+  color: #1645E9;
+}
+html[data-theme="light"] .vd-detail .vd-buy-panel button:not([style]):not(:disabled):not([data-action]):not([aria-pressed="true"]) {
+  background: #FFFFFF;
+  color: #101114;
+  border-color: rgba(16, 17, 20, 0.28);
+}
+html[data-theme="light"] .vd-detail .vd-buy-panel .vd-delivery {
+  background: #EFF1F4;
+}
+html[data-theme="light"] .vd-detail .vd-buy-panel .vd-delivery [role="status"] {
+  background: #FFFFFF;
+  color: #101114;
+}
+html[data-theme="light"] .vd-detail .vd-spec > div {
+  color: #334155;
+}
+html[data-theme="light"] .vd-quick-panel {
+  background: #FFFFFF;
+  color: #101114;
+  border-color: rgba(16, 17, 20, 0.2);
+}
+html[data-theme="light"] .vd-quick-panel > div:first-child {
+  background: rgba(255, 255, 255, 0.96);
+}
+html[data-theme="light"] .vd-quick-panel > div:first-child span {
+  color: #1645E9;
+}
+html[data-theme="light"] .vd-quick-panel .vd-buy-panel {
+  --color-deep-blue: #101114;
+  --color-ice-blue: #EFF1F4;
+  --ink-primary: #101114;
+  --ink-secondary: #334155;
+  --ink-muted: #526072;
+  --border-subtle: rgba(16, 17, 20, 0.14);
+  --border-strong: rgba(16, 17, 20, 0.30);
+  color: #101114;
+}
+html[data-theme="light"] .vd-quick-panel .vd-buy-panel button:not([style]):not(:disabled):not([data-action]):not([aria-pressed="true"]) {
+  background: #FFFFFF;
+  color: #101114;
+  border-color: rgba(16, 17, 20, 0.28);
+}
+html[data-theme="light"] footer.vd-footer {
+  background: #08090c !important;
+  color: #F5F6FA;
+}
+
+/* =========================================================================
+ * DEEP GRAPHITE DARK THEME (`html[data-theme="dark"]`)
+ * Note: keep --color-deep-blue dark (#101820) so bg-[var(--color-deep-blue)]
+ * buttons with text-white ALWAYS preserve high contrast!
+ * ========================================================================= */
+html[data-theme="dark"] {
+  --surface-canvas: #0B0D11;
+  --surface-card: #151922;
+  --surface-elevated: #1C2230;
+  --surface-muted: #222938;
+  --surface-input: #10141C;
+  --surface-overlay: rgba(5, 7, 11, 0.72);
+  --surface-tooltip: #1E2636;
+
+  --text-primary: #F3F6FA;
+  --text-secondary: #CBD5E1;
+  --text-muted: #98A3B3;
+  --text-inverse: #0B0D11;
+
+  --theme-border-subtle: rgba(255, 255, 255, 0.12);
+  --theme-border-strong: rgba(255, 255, 255, 0.24);
+  --theme-accent: #0A84FF;
+  --theme-accent-electric: #38BDF8;
+  --theme-focus-ring: #0A84FF;
+
+  --theme-success: #22C55E;
+  --theme-warning: #F59E0B;
+  --theme-error: #EF4444;
+  --theme-info: #38BDF8;
+  --theme-skeleton: #222938;
+  --theme-scrollbar-track: #0B0D11;
+  --theme-scrollbar-thumb: #334155;
+
+  --vd-bg: #0B0D11;
+  --vd-surface: #151922;
+  --vd-raised: #1C2230;
+  --vd-text: #F3F6FA;
+  --vd-muted: #A9B4C4;
+  --vd-line: rgba(255, 255, 255, 0.14);
+
+  --color-ice-blue: #11151D;
+  --color-deep-blue: #101820;
+  --color-fuchsia: #0A84FF;
+  --bg-ivory: #0B0D11;
+  --bg-white: #151922;
+  --ink-primary: #F3F6FA;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #98A3B3;
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] body {
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+}
+
+/* Header in Dark Mode */
+html[data-theme="dark"] .vd-header:not([data-cover="true"]) {
+  background: rgba(11, 13, 17, 0.92);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="dark"] .vd-header:not([data-cover="true"]) > div:first-child :is(nav a, button[aria-label], a[aria-label], form svg, input) {
+  color: #F3F6FA;
+}
+html[data-theme="dark"] .vd-header:not([data-cover="true"]) > div:first-child form[role="search"] {
+  background: rgba(28, 34, 48, 0.85);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+html[data-theme="dark"] .vd-header button[aria-label^="Shopping bag"] {
+  background: rgba(10, 132, 255, 0.18);
+  border-color: rgba(10, 132, 255, 0.72);
+  color: #FFFFFF;
+}
+html[data-theme="dark"] .vd-header button[aria-label^="Shopping bag"]:hover {
+  background: #0A84FF;
+}
+
+/* Scoped surface & text adaptation for interior Customer pages (Account, Collections, Checkout, Auth, Policies) */
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"], [data-drawer="account-left"], [aria-label="Secondary navigation menu"], [aria-label="Search VIDEYA catalog"], [data-testid="mobile-bottom-nav"]) .bg-white,
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"], [aria-label="Secondary navigation menu"], [aria-label="Search VIDEYA catalog"]) .bg-white\/95,
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"]) .bg-white\/85 {
+  background-color: var(--surface-card) !important;
+  color: var(--text-primary);
+}
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"], [aria-label="Secondary navigation menu"], [aria-label="Search VIDEYA catalog"]) [class*="bg-[var(--color-ice-blue)]"],
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"]) .bg-gray-50,
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"]) .bg-slate-50 {
+  background-color: var(--surface-elevated) !important;
+}
+html[data-theme="dark"] [data-drawer="storefront"] > aside {
+  background-color: var(--surface-canvas) !important;
+  color: var(--text-primary) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+html[data-theme="dark"] [data-drawer="storefront"] > aside > div:first-child {
+  background-color: #10151F !important;
+}
+html[data-theme="dark"] [data-testid="mobile-bottom-nav"] {
+  background-color: rgba(17, 21, 29, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+html[data-theme="dark"] [data-testid="mobile-bottom-nav"] button {
+  color: #CBD5E1;
+}
+html[data-theme="dark"] [data-testid="mobile-bottom-nav"] button[aria-current="page"] {
+  color: #60A5FA;
+}
+
+/* Fix Account Sidebar, Member Drawer header & mobile bar ice-blue text contrast in Dark Mode */
+html[data-theme="dark"] aside[aria-label="Customer account navigation"],
+html[data-theme="dark"] [data-drawer="account-left"] > aside,
+html[data-theme="dark"] [data-drawer="storefront"] > aside > div:first-child,
+html[data-theme="dark"] .lg\:hidden.bg-\[var\(--color-deep-blue\)\] {
+  --color-ice-blue: #CBD5E1;
+  color: #F3F6FA;
+}
+html[data-theme="dark"] aside[aria-label="Customer account navigation"] :is(a, button):not([class*="bg-[var(--color-fuchsia)]"]):not([class*="bg-red-"]),
+html[data-theme="dark"] [data-drawer="account-left"] aside :is(a, button):not([class*="bg-[var(--color-fuchsia)]"]):not([class*="bg-red-"]) {
+  color: #CBD5E1;
+}
+html[data-theme="dark"] aside[aria-label="Customer account navigation"] p,
+html[data-theme="dark"] [data-drawer="storefront"] > aside > div:first-child p {
+  color: #CBD5E1;
+}
+
+/* Fix unselected Theme radio icon boxes & red Logout text in Dark Mode */
+html[data-theme="dark"] .bg-white\/90 {
+  background-color: #1F2736 !important;
+  color: #E2E8F0 !important;
+}
+html[data-theme="dark"] [data-drawer="storefront"] button.text-red-700 {
+  color: #FCA5A5 !important;
+  border-color: rgba(248, 113, 113, 0.45) !important;
+  background-color: rgba(220, 38, 38, 0.14) !important;
+}
+html[data-theme="dark"] [data-drawer="storefront"] button.text-red-700:hover {
+  color: #FFFFFF !important;
+  background-color: #DC2626 !important;
+}
+
+/* Readable dark-mode typography replacing dark ink classes on non-runway surfaces */
+html[data-theme="dark"] :is(main, [data-drawer="storefront"], [aria-label="Secondary navigation menu"], [aria-label="Search VIDEYA catalog"], [role="dialog"]):not(#lookbook-studio) [class*="text-[var(--color-deep-blue)]"] {
+  color: #F3F6FA;
+}
+html[data-theme="dark"] :is(main, [data-drawer="storefront"], [aria-label="Secondary navigation menu"], [aria-label="Search VIDEYA catalog"], [role="dialog"]):not(#lookbook-studio) :is(.text-gray-900, .text-gray-800, .text-gray-700, .text-slate-900, .text-slate-800) {
+  color: #E2E8F0;
+}
+html[data-theme="dark"] :is(main, [data-drawer="storefront"], [aria-label="Secondary navigation menu"], [role="dialog"]):not(#lookbook-studio) :is(.text-gray-600, .text-gray-500, .text-slate-600, .text-slate-500) {
+  color: #98A3B3;
+}
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"], [aria-label="Secondary navigation menu"], [aria-label="Search VIDEYA catalog"]) :is(input, select, textarea) {
+  background-color: var(--surface-input) !important;
+  color: var(--text-primary) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"], [aria-label="Secondary navigation menu"], [aria-label="Search VIDEYA catalog"]) :is(input, textarea)::placeholder {
+  color: #7E8B9E !important;
+}
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"], [role="dialog"]):not(#lookbook-studio) [class*="border-red-200"],
+html[data-theme="dark"] :is(main:not(.vd-home), [data-drawer="storefront"], [role="dialog"]):not(#lookbook-studio) .bg-red-50 {
+  background-color: rgba(220, 38, 38, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.42) !important;
+  color: #FECACA !important;
+}
+html[data-theme="dark"] .store-note {
+  background-color: #161C27;
+  color: #F3F6FA;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Preserve white background on checkout invoice print/preview paper clarity */
+html[data-theme="dark"] [data-invoice-paper="true"] {
+  background-color: #FFFFFF !important;
+  color: #101114 !important;
+}
+
+/* Keep brand logos, product cards & footer clean in Dark mode */
+html[data-theme="dark"] .vd-card > .vd-media {
+  background: #1B2029;
+}
+html[data-theme="dark"] .vd-home [aria-labelledby="deals-pedestal-heading"] [role="alert"] p:not(.eyebrow-label),
+html[data-theme="dark"] .vd-home [aria-labelledby="deals-pedestal-heading"] .p-8 p:not(.eyebrow-label) {
+  color: #CBD5E1;
+}
+html[data-theme="dark"] footer.vd-footer {
+  background: #080A0F !important;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="dark"] :is(main, footer, aside) .bg-white :is(a, button)[class*="border-[var(--color-deep-blue)]"] {
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #F3F6FA;
+}
+
+/* White surfaces inside homepage product/category bands stay crisp & legible in Dark mode */
+html[data-theme="dark"] .vd-home section:not(.campaign):not(#lookbook-studio) .bg-white {
+  background-color: #151922;
+  color: #F3F6FA;
+}
+html[data-theme="dark"] .vd-home section:not(.campaign):not(#lookbook-studio) .text-\[var\(--color-deep-blue\)\] {
+  color: #F3F6FA;
+}
+
+/* =========================================================================
+ * MANDATORY PROTECTION: WHITE 3D LOOKBOOK RUNWAY (#lookbook-studio)
+ * Remains crisp white even when the surrounding website is in Dark mode!
+ * Zero image filters, zero color inversion, exact garment fidelity.
+ * ========================================================================= */
+#lookbook-studio,
+html[data-theme="dark"] #lookbook-studio {
+  background: #f8fafc !important;
+  color: #101114 !important;
+  color-scheme: light !important;
+  --color-ice-blue: #EFF1F4;
+  --color-deep-blue: #101114;
+  --color-fuchsia: #1645E9;
+  --ink-primary: #101114;
+  --ink-secondary: rgba(16, 17, 20, 0.84);
+  --ink-muted: rgba(16, 17, 20, 0.66);
+  --border-subtle: rgba(16, 17, 20, 0.14);
+  --border-strong: rgba(16, 17, 20, 0.30);
+}
+html[data-theme="dark"] #lookbook-studio .bg-white {
+  background-color: #FFFFFF !important;
+  color: #101114 !important;
+}
+html[data-theme="dark"] #lookbook-studio [class*="text-[var(--color-deep-blue)]"],
+html[data-theme="dark"] #lookbook-studio h2,
+html[data-theme="dark"] #lookbook-studio h3 {
+  color: #101114 !important;
+}
+html[data-theme="dark"] #lookbook-studio .look-sheet {
+  background: #FFFFFF !important;
+  color: #101114 !important;
+}
+
+/* Subtle scrollbar polish */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--theme-scrollbar-track);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--theme-scrollbar-thumb);
+  border-radius: 999px;
+}

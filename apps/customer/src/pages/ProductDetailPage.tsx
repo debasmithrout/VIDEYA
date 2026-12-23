@@ -1,3 +1,4 @@
+import { galleryMedia } from '@/lib/galleryMedia';
 import { BrandLoad } from '@/components/common/Feedback';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -16,11 +17,11 @@ import {
   PlayCircle,
   Plus,
   Ruler,
-  ShieldCheck,
+
   ShoppingBag,
   SlidersHorizontal,
   Star,
-  Truck,
+
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -31,9 +32,9 @@ import { CompleteTheFitSection } from '@/components/pdp/CompleteTheFitSection';
 import { BackInStockNotifyCard } from '@/components/catalog/BackInStockNotifyCard';
 
 import { useStorefront } from '@/context/StorefrontContext';
-import { PRODUCT_FIXTURES } from '@/data/catalogFixtures';
 import { resolveProductFitProfile } from '@/lib/fitRecommendation';
 import {
+  fetchCatalogProducts,
   fetchProductBySlug,
   formatInr,
   getProductTotalStock,
@@ -69,12 +70,17 @@ export function ProductDetailPage() {
   const { addToCart, toggleWishlist, isWishlisted, cartSyncError } = useStorefront();
 
   const [product, setProduct] = useState<Product | null>(null);
+  const [relatedCatalog, setRelatedCatalog] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [failedVideo, setFailedVideo] = useState<string>();
   const [viewMode, setViewMode] = useState<'gallery' | '3d' | 'video'>('gallery');
   const [zoomOpen, setZoomOpen] = useState(false);
 
   // Strict explicit customer size selection — NEVER silently auto-selects first size
+  const [adding, setAdding] = useState(false);
   const [selectedSize, setSelectedSize] = useState<GarmentSize | undefined>(undefined);
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
@@ -134,6 +140,7 @@ export function ProductDetailPage() {
     setSelectedSize(undefined);
     setQuantity(1);
     setPurchaseError(null);
+    setErrorMessage(null);
     setRatingSummary(null);
     setDeliveryResult(null);
 
@@ -141,6 +148,7 @@ export function ProductDetailPage() {
       if (!active) return;
       const loaded = res.data;
       setProduct(loaded);
+      setErrorMessage(res.errorMessage ?? null);
       if (loaded) {
         setSelectedColor(loaded.available_colors[0]?.name ?? 'Default');
         getProductRatingSummary(loaded.id)
@@ -152,6 +160,23 @@ export function ProductDetailPage() {
           .catch(() => {
             // Leave rating badge absent if review summary fails
           });
+        fetchCatalogProducts({
+          collection: 'all',
+          categories: [],
+          sizes: [],
+          colors: [],
+          sort: 'featured',
+          page: 1,
+          limit: 12,
+        }).then((catRes) => {
+          if (active && !catRes.errorMessage) {
+            setRelatedCatalog(catRes.products);
+          } else if (active) {
+            setRelatedCatalog([]);
+          }
+        });
+      } else {
+        setRelatedCatalog([]);
       }
       setLoading(false);
     });
@@ -159,18 +184,18 @@ export function ProductDetailPage() {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, retryNonce]);
 
   const relatedProducts = useMemo(() => {
-    if (!product) return PRODUCT_FIXTURES.slice(0, 4);
-    const sameCategory = PRODUCT_FIXTURES.filter(
+    if (!product || relatedCatalog.length === 0) return [];
+    const sameCategory = relatedCatalog.filter(
       (p) => p.id !== product.id && p.category === product.category
     );
-    const others = PRODUCT_FIXTURES.filter(
+    const others = relatedCatalog.filter(
       (p) => p.id !== product.id && p.category !== product.category
     );
     return [...sameCategory, ...others].slice(0, 4);
-  }, [product]);
+  }, [product, relatedCatalog]);
 
   if (loading) {
     return (
@@ -180,6 +205,37 @@ export function ProductDetailPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7 aspect-[4/5] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl" />
             <div className="lg:col-span-5 h-[520px] bg-white border border-[var(--border-subtle)] animate-pulse rounded-2xl" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!product && errorMessage) {
+    return (
+      <main className="min-h-screen bg-[var(--color-ice-blue)] py-20">
+        <div role="alert" className="max-w-xl mx-auto px-4 text-center bg-white border border-[var(--border-strong)] p-10 rounded-2xl space-y-4">
+          <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">CATALOG UNAVAILABLE</p>
+          <h1 className="editorial-heading text-3xl font-bold text-[var(--color-deep-blue)] uppercase">
+            Unable to Load Garment
+          </h1>
+          <p className="text-sm text-[var(--ink-secondary)]">
+            {errorMessage}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setRetryNonce((n) => n + 1)}
+              className="inline-flex items-center gap-2 min-h-[44px] px-6 py-3 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full transition-colors cursor-pointer"
+            >
+              Retry
+            </button>
+            <Link
+              to="/collections/all"
+              className="inline-flex items-center gap-2 min-h-[44px] px-6 py-3 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] rounded-full transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" /> Browse All Garments
+            </Link>
           </div>
         </div>
       </main>
@@ -210,7 +266,7 @@ export function ProductDetailPage() {
 
   const wishlisted = isWishlisted(product.id);
   const resolvedFit = resolveProductFitProfile(product);
-  const images = product.images;
+  const images = galleryMedia(product);
   const activeImage = images[selectedImageIdx] ?? images[0];
   const productVideoUrl = product.assets3d?.productVideo;
   const selectedColorHex =
@@ -243,7 +299,7 @@ export function ProductDetailPage() {
       ? Math.min(10, selectedVariantStock)
       : 10;
 
-  const validateAndAdd = (): boolean => {
+  const validateAndAdd = async (): Promise<boolean> => {
     setPurchaseError(null);
     if (requiresSize && !selectedSize) {
       setPurchaseError('Please select a garment size before adding to bag.');
@@ -255,12 +311,18 @@ export function ProductDetailPage() {
       );
       return false;
     }
-    addToCart(product, selectedSize, selectedColor, quantity);
-    return true;
+    if (adding || quantity > maxPurchasableQty) {
+      setPurchaseError('Check the selected quantity and try again.');
+      return false;
+    }
+    setAdding(true);
+    try {
+      return await addToCart(product, selectedSize, selectedColor, quantity) !== false;
+    } finally { setAdding(false); }
   };
 
-  const handleAddToBag = () => {
-    if (!validateAndAdd()) return;
+  const handleAddToBag = async () => {
+    if (!(await validateAndAdd())) return;
     setAddedFeedback(true);
     if (feedbackTimerRef.current !== null) {
       window.clearTimeout(feedbackTimerRef.current);
@@ -268,9 +330,9 @@ export function ProductDetailPage() {
     feedbackTimerRef.current = window.setTimeout(() => setAddedFeedback(false), 1800);
   };
 
-  const handleBuyNow = () => {
+  const handleBuyNow = async () => {
     if (buyingNow) return;
-    if (!validateAndAdd()) return;
+    if (!(await validateAndAdd())) return;
     setBuyingNow(true);
     navigate('/checkout');
   };
@@ -294,7 +356,7 @@ export function ProductDetailPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] pb-24 lg:pb-12">
+    <main className="vd-detail min-h-screen bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] pb-24 lg:pb-12">
       {/* Top Breadcrumb Bar */}
       <div className="bg-[var(--color-deep-blue)] text-white border-b border-white/15">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex items-center justify-between gap-4">
@@ -331,7 +393,7 @@ export function ProductDetailPage() {
           {/* Left: Product Image Gallery + Video + 360 View */}
           <div className="lg:col-span-7 space-y-4">
             {/* Gallery Mode Switcher */}
-            <div className="flex items-center justify-between gap-2 bg-white border border-[var(--border-subtle)] p-2 rounded-2xl overflow-x-auto no-scrollbar">
+            <div className="vd-gallery-tabs flex items-center justify-between gap-2 bg-white border border-[var(--border-subtle)] p-2 rounded-2xl overflow-x-auto no-scrollbar">
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
@@ -355,7 +417,7 @@ export function ProductDetailPage() {
                 >
                   <Box className="w-3.5 h-3.5" /> 360° 3D View
                 </button>
-                {productVideoUrl && (
+                {productVideoUrl && productVideoUrl !== failedVideo && (
                   <button
                     type="button"
                     onClick={() => setViewMode('video')}
@@ -374,6 +436,10 @@ export function ProductDetailPage() {
               </span>
             </div>
 
+            {productVideoUrl && productVideoUrl === failedVideo && (
+              <p role="status">Fit video unavailable. Showing product images.</p>
+            )}
+            {product.available_colors.length > 1 && <p className="text-xs">Gallery shared across colors.</p>}
             {viewMode === 'gallery' ? (
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-4">
                 {/* Thumbnail Rail */}
@@ -384,6 +450,7 @@ export function ProductDetailPage() {
                       <button
                         key={img.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setSelectedImageIdx(idx)}
                         aria-label={`View angle ${idx + 1}: ${img.alt}`}
                         className={`relative aspect-[4/5] w-16 sm:w-full shrink-0 bg-white border overflow-hidden rounded-xl transition-all cursor-pointer ${
@@ -412,7 +479,7 @@ export function ProductDetailPage() {
                 </div>
 
                 {/* Primary Swipeable & Zoomable Hero Photo Frame */}
-                <div className="order-1 sm:order-2 sm:col-span-10 bg-white border border-[var(--border-subtle)] p-2 sm:p-3 rounded-2xl pedestal-elevation">
+                <div className="vd-gallery-picture order-1 sm:order-2 sm:col-span-10 bg-white border border-[var(--border-subtle)] p-2 sm:p-3 rounded-2xl pedestal-elevation">
                   <div
                     onTouchStart={(e) => {
                       touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -429,6 +496,7 @@ export function ProductDetailPage() {
                   >
                     <CloudinaryImage
                       key={selectedImageIdx}
+                      sizes="(max-width: 767px) 95vw, 50vw"
                       publicId={activeImage?.public_id ?? ''}
                       alt={activeImage?.alt ?? product.title}
                       loading="eager"
@@ -495,6 +563,11 @@ export function ProductDetailPage() {
                 <div className="aspect-[4/5] rounded-xl overflow-hidden bg-black">
                   <video
                     src={productVideoUrl}
+                    aria-label={product.title + ' fit video'}
+                    onError={() => {
+                      setFailedVideo(productVideoUrl);
+                      setViewMode('gallery');
+                    }}
                     controls
                     playsInline
                     muted
@@ -513,7 +586,7 @@ export function ProductDetailPage() {
           </div>
 
           {/* Right: Specification, Size Guide, Delivery Check & Purchase Panel */}
-          <div className="lg:col-span-5 bg-white border border-[var(--border-subtle)] p-5 sm:p-8 rounded-2xl space-y-5 lg:sticky lg:top-24">
+          <div className="vd-purchase vd-buy-panel lg:col-span-5 bg-white border border-[var(--border-subtle)] p-5 sm:p-8 rounded-2xl space-y-5 lg:sticky lg:top-24">
             <div className="space-y-2 pb-4 border-b border-[var(--border-subtle)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
@@ -557,7 +630,7 @@ export function ProductDetailPage() {
 
               {/* Pricing Hierarchy */}
               <div className="flex flex-wrap items-baseline gap-3 pt-1">
-                <span className="font-editorial text-3xl font-bold text-[var(--color-deep-blue)]">
+                <span className="vd-price font-editorial text-3xl font-bold text-[var(--color-deep-blue)]">
                   {formatInr(product.price_inr)}
                 </span>
                 {hasDiscount && product.compare_at_price_inr && (
@@ -590,6 +663,7 @@ export function ProductDetailPage() {
                         setPurchaseError(null);
                       }}
                       title={color.name}
+                      aria-pressed={active}
                       aria-label={`Select colorway ${color.name}`}
                       className={`w-9 h-9 rounded-full border transition-transform cursor-pointer ${
                         active
@@ -620,7 +694,7 @@ export function ProductDetailPage() {
               </div>
 
               {requiresSize && (
-                <div className="grid grid-cols-4 gap-2">
+                <div className="vd-size-grid grid grid-cols-4 gap-2">
                   {product.available_sizes.map((size) => {
                     const active = selectedSize === size;
                     const stock = getVariantStock(product, size, selectedColor);
@@ -746,11 +820,11 @@ export function ProductDetailPage() {
                 />
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="vd-actions grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  disabled={isSelectedSizeOutOfStock || totalStock === 0}
-                  onClick={handleAddToBag}
+                  disabled={adding || isSelectedSizeOutOfStock || totalStock === 0}
+                  data-action="add" onClick={handleAddToBag}
                   className={`min-h-[48px] py-3.5 px-5 font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-all rounded-full shadow-sm ${
                     isSelectedSizeOutOfStock || totalStock === 0
                       ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
@@ -772,8 +846,8 @@ export function ProductDetailPage() {
 
                 <button
                   type="button"
-                  disabled={buyingNow || isSelectedSizeOutOfStock || totalStock === 0}
-                  onClick={handleBuyNow}
+                  disabled={adding || buyingNow || isSelectedSizeOutOfStock || totalStock === 0}
+                  data-action="buy" onClick={handleBuyNow}
                   className="min-h-[48px] py-3.5 px-5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] disabled:opacity-45 text-white font-mono text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-all rounded-full cursor-pointer active:scale-[0.98]"
                 >
                   BUY NOW <ArrowRight className="w-4 h-4" />
@@ -795,7 +869,7 @@ export function ProductDetailPage() {
             </div>
 
             {/* Pincode Delivery & COD Verification (Authoritative Checkout Quote in v1.0) */}
-            <div className="p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-subtle)] rounded-2xl space-y-2.5">
+            <div className="vd-delivery p-4 bg-[var(--color-ice-blue)]/40 border border-[var(--border-subtle)] rounded-2xl space-y-2.5">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0" />
                 <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-deep-blue)]">
@@ -811,7 +885,7 @@ export function ProductDetailPage() {
                   onChange={(e) => setPincodeInput(e.target.value)}
                   placeholder="Enter 6-digit PIN (e.g. 400001)"
                   aria-label="Delivery pincode"
-                  className="flex-1 min-h-[40px] px-3 py-2 text-xs font-mono bg-white border border-[var(--border-strong)] rounded-full text-[var(--color-deep-blue)]"
+                  className="min-w-0 flex-1 min-h-[40px] px-3 py-2 text-xs font-mono bg-white border border-[var(--border-strong)] rounded-full text-[var(--color-deep-blue)]"
                 />
                 <button
                   type="submit"
@@ -847,39 +921,20 @@ export function ProductDetailPage() {
               )}
             </div>
 
-            {/* Product Confidence Summary ("Before You Order") */}
-            <div className="p-4 bg-[var(--color-ice-blue)]/65 border border-[var(--border-subtle)] rounded-2xl space-y-2.5">
-              <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
-                GARMENT ARCHITECTURE &amp; CLIENT CONFIDENCE
-              </p>
-              <ul className="space-y-2 text-xs text-[var(--color-deep-blue)] leading-relaxed">
-                <li>
-                  <strong>Piece &amp; Construction:</strong> {product.subtitle}. {product.fabric_spec}
-                </li>
-                <li>
-                  <strong>Fit &amp; Sizing:</strong> {resolvedFit.fitLabel ?? 'Verified catalog cut'} — check the category-specific size chart or Find My Size assistant above.
-                </li>
-                <li>
-                  <strong>Dispatch &amp; Exchanges:</strong> Backed by Shiprocket insured courier check &amp;{' '}
-                  <Link to="/policies#returns" className="underline text-[var(--color-fuchsia)]">
-                    30-day tailored return &amp; exchange policy
-                  </Link>
-                  .
-                </li>
-              </ul>
-            </div>
-
-            {/* Guarantees */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-start gap-2.5 text-xs text-[var(--ink-secondary)]">
-                <Truck className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                <span>Shiprocket Express Courier Verification</span>
-              </div>
-              <div className="flex items-start gap-2.5 text-xs text-[var(--ink-secondary)]">
-                <ShieldCheck className="w-4 h-4 text-[var(--color-fuchsia)] shrink-0 mt-0.5" />
-                <span>30-Day Tailored Size Exchange Guarantee</span>
-              </div>
-            </div>
+            {product.fabric_spec && (
+              <details className="vd-spec">
+                <summary>Garment details &amp; material</summary>
+                <div>{product.fabric_spec}</div>
+              </details>
+            )}
+            <details className="vd-spec">
+              <summary>Fit &amp; sizing</summary>
+              <div>{resolvedFit.fitLabel} Check the size chart or Find My Size above.</div>
+            </details>
+            <details className="vd-spec">
+              <summary>Delivery &amp; returns</summary>
+              <div>Use the pincode check above for delivery information. <Link to="/policies#returns" className="underline">Read the return policy</Link></div>
+            </details>
           </div>
         </div>
 
@@ -892,30 +947,32 @@ export function ProductDetailPage() {
         </div>
 
         {/* Related Products Section */}
-        <div className="mt-16 pt-12 border-t border-[var(--border-subtle)]">
-          <div className="flex items-end justify-between gap-4 mb-8">
-            <div>
-              <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
-                PAIR WITH THIS SILHOUETTE
-              </p>
-              <h2 className="editorial-heading text-2xl sm:text-3xl font-bold text-[var(--color-deep-blue)] uppercase mt-1">
-                Complementary Collection Pieces
-              </h2>
+        {relatedProducts.length > 0 && (
+          <div className="vd-related mt-16 pt-12 border-t border-[var(--border-subtle)]">
+            <div className="flex items-end justify-between gap-4 mb-8">
+              <div>
+                <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
+                  PAIR WITH THIS SILHOUETTE
+                </p>
+                <h2 className="editorial-heading text-2xl sm:text-3xl font-bold text-[var(--color-deep-blue)] uppercase mt-1">
+                  Complementary Collection Pieces
+                </h2>
+              </div>
+              <Link
+                to="/collections/all"
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-full transition-colors"
+              >
+                View All
+              </Link>
             </div>
-            <Link
-              to="/collections/all"
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-full transition-colors"
-            >
-              View All
-            </Link>
-          </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-            {relatedProducts.map((item) => (
-              <ProductCard key={item.id} product={item} />
-            ))}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+              {relatedProducts.map((item) => (
+                <ProductCard key={item.id} product={item} />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* Enlarged Image Zoom Lightbox */}

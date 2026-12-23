@@ -202,6 +202,12 @@ export async function fetchAdminCustomers(
   if (params.loyaltyTier && params.loyaltyTier !== 'all' && params.loyaltyTier !== 'unassigned') {
     sp.set('tier', params.loyaltyTier);
   }
+  if (params.dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(params.dateFrom)) {
+    sp.set('start', params.dateFrom);
+  }
+  if (params.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(params.dateTo)) {
+    sp.set('end', params.dateTo);
+  }
   const backendSort = mapSortToBackend(params.sort);
   if (backendSort) sp.set('sort', backendSort);
   if (typeof params.page === 'number') sp.set('page', String(params.page));

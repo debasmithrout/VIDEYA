@@ -54,6 +54,7 @@ export const FloatingShoppingBag: React.FC<FloatingShoppingBagProps> = ({
         }
       }}
       data-caught={justDroppedPulse}
+      data-near={isApproaching}
       className={className}
     >
       <button
@@ -64,7 +65,7 @@ export const FloatingShoppingBag: React.FC<FloatingShoppingBagProps> = ({
             ? `Drop product here to add to VIDEYA shopping bag (${cartCount} items)`
             : `Open VIDEYA shopping bag (${cartCount} items)`
         }
-        className={`flex items-center gap-4 px-4 py-2 bg-white text-black border shadow-sm transition-colors
+        className={`flex items-center gap-4 px-4 py-2 ice-pane text-[var(--color-deep-blue)] border shadow-sm transition-colors
           ${compact ? 'w-full justify-between' : ''}
           ${isHighlightedOver ? 'border-[var(--accent-blue)] ring-2 ring-[var(--accent-blue)]'
           : isApproaching || isDraggingProduct ? 'border-[var(--accent-blue)]' : 'border-black/20 hover:border-black'}`}
@@ -72,12 +73,16 @@ export const FloatingShoppingBag: React.FC<FloatingShoppingBagProps> = ({
         <div className="flex items-center gap-4 min-w-0">
           <div className="paper-bag" aria-hidden="true">
             <svg viewBox="0 0 58 64" fill="none">
-              <path d="M19 24V13a9 9 0 0 1 18 0v11" stroke="#656565" strokeWidth="2" />
-              <path d="M6 18l6-3h40l-5 5Z" fill="#58595b" />
-              <path d="M47 18l5-3 4 43-7 4Z" fill="#424348" />
-              <path d="M6 18h41l3 44H2Z" fill="#101114" />
-              <path d="M15 22V14a10 10 0 1 1 20 0v8" stroke="#191a1c" strokeWidth="2.5" />
-              <path d="M6 18h41M2 61h48" stroke="#ffffff" opacity=".24" />
+              <path className="rear-handle" d="M19 23V13a9 9 0 0 1 18 0v10" stroke="#111318" strokeWidth="2.2" />
+              <path className="bag-mouth" d="M6 18l7-4h40l-6 6Z" fill="#0A84FF" />
+              <path d="M47 18l6-4 4 43-8 5Z" fill="#111318" />
+              <path d="M47 18l4 5 6 34-8 5Z" fill="#D8E2EB" opacity=".34" />
+              <path d="M6 18h41l3 44H2Z" fill="#111318" />
+              <path d="M6 18h41L2 62Z" fill="#D8E2EB" opacity=".1" />
+              <path d="M2 61l8-7h32l8 7" stroke="#D8E2EB" strokeOpacity=".25" />
+              <path className="front-handle" d="M15 23V14a10 10 0 1 1 20 0v9" stroke="#111318" strokeWidth="2.5" />
+              <path d="M6 18h41M2 61h48" stroke="#D8E2EB" opacity=".52" />
+              <path d="M14 22h2m18 0h2" stroke="#0A84FF" strokeWidth="3" />
             </svg>
             <img src="/videya-logo-ivory.png" alt="" />
             <span data-testid="lookbook-bag-count">{cartCount}</span>

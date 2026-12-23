@@ -9,6 +9,8 @@ import type { DealOffer } from '@/types/catalog';
 interface DealsPedestalStripProps {
   deals: DealOffer[];
   loading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
 }
 
 function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
@@ -244,8 +246,27 @@ function Winterwear3DCard({ deal, index }: { deal: DealOffer; index: number }) {
   );
 }
 
-export function DealsPedestalStrip({ deals, loading = false }: DealsPedestalStripProps) {
+export function DealsPedestalStrip({
+  deals,
+  loading = false,
+  errorMessage = null,
+  onRetry,
+}: DealsPedestalStripProps) {
   const { ref, isVisible } = useRevealOnScroll<HTMLElement>();
+  const hasVerifiedSaleOffer =
+    !loading &&
+    !errorMessage &&
+    deals.length > 0 &&
+    deals.some(
+      (d) =>
+        /\d+%/.test(d.discount_label || '') ||
+        (typeof d.mrp_inr === 'number' && d.mrp_inr > d.starting_price_inr)
+    );
+  const eyebrowCopy = errorMessage
+    ? 'WINTERWEAR & DROPS // UNAVAILABLE'
+    : hasVerifiedSaleOffer
+      ? 'WINTERWEAR & DEALS // SALE NOW LIVE'
+      : 'WINTERWEAR & LIVE DROPS';
 
   return (
     <section
@@ -262,7 +283,7 @@ export function DealsPedestalStrip({ deals, loading = false }: DealsPedestalStri
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-[var(--color-deep-blue)] text-white rounded-full mb-3">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-fuchsia)]" />
               <span className="eyebrow-label text-white">
-                WINTERWEAR &amp; DEALS // SALE NOW LIVE
+                {eyebrowCopy}
               </span>
             </div>
             <h2
@@ -285,20 +306,60 @@ export function DealsPedestalStrip({ deals, loading = false }: DealsPedestalStri
         </div>
 
         {/* Horizontal Touch-Snap Carousel on Mobile / 2-4 Column Grid on Tablet & Desktop */}
-        <div className="grid grid-flow-col auto-cols-[80%] sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-7 overflow-x-auto sm:overflow-visible no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 sm:pb-0">
-          {loading
-            ? Array.from({ length: 4 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="h-[460px] sm:h-[510px] snap-center bg-[var(--color-ice-blue)]/45 border border-[var(--border-subtle)] animate-pulse rounded-2xl"
-                />
-              ))
-            : deals.slice(0, 4).map((deal, idx) => (
-                <div key={deal.id} className="snap-center">
-                  <Winterwear3DCard deal={deal} index={idx} />
-                </div>
-              ))}
-        </div>
+        {loading ? (
+          <div className="grid grid-flow-col auto-cols-[80%] sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-7 overflow-x-auto sm:overflow-visible no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 sm:pb-0">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-[460px] sm:h-[510px] snap-center bg-[var(--color-ice-blue)]/45 border border-[var(--border-subtle)] animate-pulse rounded-2xl"
+              />
+            ))}
+          </div>
+        ) : errorMessage ? (
+          <div
+            role="alert"
+            className="p-8 sm:p-10 bg-[var(--color-ice-blue)]/35 border border-[var(--border-strong)] rounded-2xl text-center space-y-3"
+          >
+            <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
+              LIVE DROPS UNAVAILABLE
+            </p>
+            <p className="text-sm text-[var(--color-deep-blue)] max-w-xl mx-auto">
+              {errorMessage}
+            </p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2.5 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-full transition-colors cursor-pointer"
+              >
+                Retry Live Drops
+              </button>
+            )}
+          </div>
+        ) : deals.length === 0 ? (
+          <div className="p-8 sm:p-10 bg-[var(--color-ice-blue)]/25 border border-[var(--border-subtle)] rounded-2xl text-center space-y-3">
+            <p className="eyebrow-label text-[var(--color-fuchsia)] font-semibold">
+              WINTERWEAR &amp; DROPS
+            </p>
+            <p className="text-sm text-[var(--color-deep-blue)]">
+              No active winterwear drops or live deal offers are published right now.
+            </p>
+            <Link
+              to="/collections/all"
+              className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2.5 border border-[var(--color-deep-blue)] text-[var(--color-deep-blue)] hover:bg-[var(--color-deep-blue)] hover:text-white font-mono text-xs font-semibold uppercase tracking-[0.14em] rounded-full transition-colors"
+            >
+              Browse Catalog <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-flow-col auto-cols-[80%] sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-7 overflow-x-auto sm:overflow-visible no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 sm:pb-0">
+            {deals.slice(0, 4).map((deal, idx) => (
+              <div key={deal.id} className="snap-center">
+                <Winterwear3DCard deal={deal} index={idx} />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
