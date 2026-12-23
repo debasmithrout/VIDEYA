@@ -59,7 +59,8 @@ function renderAdmin(element: React.ReactElement, route = '/') {
 test('v1.0 Admin Scope: all deferred v1.1 admin flags default to false cleanly', () => {
   assert.equal(V1_ADMIN_SCOPE.enableStyleGalleryModeration, false);
   assert.equal(V1_ADMIN_SCOPE.enableRestockDemand, false);
-  assert.equal(V1_ADMIN_SCOPE.enableCustomersCrm, false);
+  assert.equal(V1_ADMIN_SCOPE.enableCustomersCrm, true);
+  assert.equal(V1_ADMIN_SCOPE.enableVipLoyaltyCenter, false);
   assert.equal(V1_ADMIN_SCOPE.enableDiscountsCrud, false);
   assert.equal(V1_ADMIN_SCOPE.enableStaffRoleReassignment, false);
   assert.equal(V1_ADMIN_SCOPE.enableBrowserSettingsCrud, false);
@@ -77,7 +78,7 @@ test('v1.0 Admin Layout: sidebar hides deferred Customers, Discounts, Homepage E
   assert.equal(paths.includes('/reviews'), true);
   assert.equal(paths.includes('/inventory'), true);
   assert.equal(paths.includes('/collections'), true);
-  assert.equal(paths.includes('/customers'), false);
+  assert.equal(paths.includes('/customers'), true);
   assert.equal(paths.includes('/discounts'), false);
   assert.equal(paths.includes('/homepage-editor'), false);
   assert.equal(paths.includes('/settings'), false);

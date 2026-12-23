@@ -17,6 +17,7 @@ import { ReturnInitiationModal } from '@/components/account/ReturnInitiationModa
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { OrderItemReviewAction } from '@/components/reviews/OrderItemReviewAction';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import { apiClient } from '@/lib/apiClient';
 import { launchCashfreeCheckout } from '@/lib/cashfreeSdk';
 import { formatInr } from '@/services/catalogService';
 import {
@@ -69,6 +70,8 @@ export function CustomerOrderDetailPage() {
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+  const [cancelOrderError, setCancelOrderError] = useState<string | null>(null);
 
   const [eligibility, setEligibility] = useState<OrderReturnEligibilityDto | null>(null);
   const [eligibilityLoading, setEligibilityLoading] = useState(false);
@@ -469,6 +472,40 @@ export function CustomerOrderDetailPage() {
                     </span>
                   )}
                 </div>
+                {['placed', 'payment_confirmed', 'processing'].includes(order.orderStatus) && (
+                  <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
+                    {cancelOrderError && (
+                      <p role="alert" className="text-[11px] text-rose-700 font-mono">
+                        {cancelOrderError}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      disabled={cancellingOrder}
+                      onClick={async () => {
+                        if (!window.confirm(`Cancel order #${order.orderNumber}?`)) return;
+                        setCancellingOrder(true);
+                        setCancelOrderError(null);
+                        try {
+                          await apiClient.post(
+                            `/customer/orders/${encodeURIComponent(order.id)}/cancel`,
+                            {}
+                          );
+                          await loadOrder();
+                        } catch (err) {
+                          setCancelOrderError(
+                            err instanceof Error ? err.message : 'Unable to cancel order.'
+                          );
+                        } finally {
+                          setCancellingOrder(false);
+                        }
+                      }}
+                      className="w-full py-2 border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-sharp cursor-pointer disabled:opacity-60 transition-colors"
+                    >
+                      {cancellingOrder ? 'Cancelling Order...' : 'Cancel Order'}
+                    </button>
+                  </div>
+                )}
               </section>
             </div>
 

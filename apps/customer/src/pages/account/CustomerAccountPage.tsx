@@ -14,6 +14,8 @@ import {
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import { getCustomerInitials, isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
+import { apiClient } from '@/lib/apiClient';
 import {
   formatAuthError,
   isValidMobile,
@@ -119,12 +121,7 @@ export function CustomerAccountPage() {
     }
   };
 
-  const initials = (profile?.fullName ?? user?.fullName ?? 'V')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('');
+  const initials = getCustomerInitials(profile?.fullName ?? user?.fullName);
 
   return (
     <AccountShellLayout
@@ -380,7 +377,7 @@ export function CustomerAccountPage() {
                     setVerifyOtpError('Enter the verification code sent to your contact.');
                     return;
                   }
-                  if (isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) {
+                  if (isDevPreview && isCustomerQaFixtureModeEnabled()) {
                     setVerifyOtpError(
                       'Contact OTP verification requires the live backend API (POST /api/v1/auth/verify-contact).'
                     );
@@ -388,26 +385,53 @@ export function CustomerAccountPage() {
                   }
                   setVerifyingOtp(true);
                   try {
-                    const res = await verifyContactOtp({
-                      identifier,
-                      verificationCode,
-                    });
-                    setProfile((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            emailVerified: res.emailVerified,
-                            mobileVerified: res.mobileVerified,
-                          }
-                        : prev
-                    );
-                    setVerifyingChannel(null);
-                    setVerificationCode('');
-                    setSaveFeedback(res.message || 'Contact verified successfully.');
-                    void refreshSession();
+                    if (verifyingChannel === 'mobile') {
+                      const mobileRes = await apiClient.post<{
+                        emailVerified: boolean;
+                        mobileVerified: boolean;
+                      }>('/customer/profile/mobile/verify-otp', {
+                        verificationCode: verificationCode.trim(),
+                      });
+                      setProfile((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              emailVerified: mobileRes.data.emailVerified,
+                              mobileVerified: mobileRes.data.mobileVerified,
+                            }
+                          : prev
+                      );
+                      setVerifyingChannel(null);
+                      setVerificationCode('');
+                      setSaveFeedback('Mobile number verified successfully.');
+                      void refreshSession();
+                    } else {
+                      const res = await verifyContactOtp({
+                        identifier,
+                        verificationCode,
+                      });
+                      setProfile((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              emailVerified: res.emailVerified,
+                              mobileVerified: res.mobileVerified,
+                            }
+                          : prev
+                      );
+                      setVerifyingChannel(null);
+                      setVerificationCode('');
+                      setSaveFeedback(res.message || 'Contact verified successfully.');
+                      void refreshSession();
+                    }
                   } catch (err) {
                     setVerifyOtpError(
-                      formatAuthError(err, 'POST /api/v1/auth/verify-contact')
+                      formatAuthError(
+                        err,
+                        verifyingChannel === 'mobile'
+                          ? 'POST /api/v1/customer/profile/mobile/verify-otp'
+                          : 'POST /api/v1/auth/verify-contact'
+                      )
                     );
                   } finally {
                     setVerifyingOtp(false);
@@ -436,6 +460,30 @@ export function CustomerAccountPage() {
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
+                  {verifyingChannel === 'mobile' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setVerifyOtpError(null);
+                        try {
+                          const sentRes = await apiClient.post<{ maskedMobile: string; channel: string }>(
+                            '/customer/profile/mobile/send-otp',
+                            {}
+                          );
+                          setSaveFeedback(
+                            `Verification code sent for ${sentRes.data.maskedMobile} (${sentRes.data.channel === 'local_mailpit' ? 'check local Mailpit at http://127.0.0.1:54324' : 'SMS'}).`
+                          );
+                        } catch (err) {
+                          setVerifyOtpError(
+                            formatAuthError(err, 'POST /api/v1/customer/profile/mobile/send-otp')
+                          );
+                        }
+                      }}
+                      className="px-3.5 py-2 border border-[var(--color-deep-blue)] bg-white hover:bg-[var(--color-ice-blue)] text-[var(--color-deep-blue)] font-mono text-[10px] font-bold uppercase tracking-[0.12em] rounded-arch cursor-pointer transition-colors"
+                    >
+                      Send Code
+                    </button>
+                  )}
                   <input
                     type="text"
                     value={verificationCode}
@@ -493,7 +541,14 @@ export function CustomerAccountPage() {
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-ice-blue)] inline-flex items-center gap-1">
                 <Award className="w-3 h-3 text-[var(--color-fuchsia)]" /> VIP Pass
               </p>
-              <p className="font-editorial text-xl font-bold mt-1">{overview.vipTier}</p>
+              <p className="font-editorial text-lg font-bold mt-1">
+                {overview.vipTier === 'Not Enrolled' ? 'Standard Member' : overview.vipTier}
+              </p>
+              {overview.vipTier === 'Not Enrolled' && (
+                <p className="text-[10px] text-[var(--color-ice-blue)]/75 mt-0.5">
+                  Tier status pending backend
+                </p>
+              )}
             </div>
           </section>
 
@@ -629,7 +684,7 @@ export function CustomerAccountPage() {
             )}
 
             <p className="text-[11px] text-[var(--ink-muted)]">
-              Order counts and pricing displayed in overview reconcile cleanly against backend records in {formatInr(0).replace('0', 'INR')}.
+              All amounts are displayed in INR and reconciled from authoritative backend order records.
             </p>
           </section>
         </div>

@@ -16,8 +16,10 @@ export const V1_ADMIN_SCOPE = {
   enableStyleGalleryModeration: ENABLE_V1_1,
   /** Defer Back-in-Stock Restock Demand (/admin/inventory/restock-demand) to v1.1 */
   enableRestockDemand: ENABLE_V1_1,
-  /** Defer Admin Customers CRM directory (/customers) to v1.1 */
-  enableCustomersCrm: ENABLE_V1_1,
+  /** Admin Customers CRM directory (/customers) — enabled for OWNER with live backend API */
+  enableCustomersCrm: true,
+  /** Defer VIP & Loyalty Center (/loyalty) to v1.1 */
+  enableVipLoyaltyCenter: ENABLE_V1_1,
   /** Defer Admin Discounts/Coupon CRUD (/discounts) to v1.1 */
   enableDiscountsCrud: ENABLE_V1_1,
   /** Defer Admin staff role reassignment in UI to v1.1 (Invite + Activate/Suspend remain enabled) */
