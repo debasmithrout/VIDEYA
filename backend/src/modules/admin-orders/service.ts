@@ -16,6 +16,8 @@ import { assertValidOrderTransition } from '../orders/stateMachine.js';
 import type { InternalOrderStatus, OrderRecord, OrderTrackingStageKey } from '../orders/types.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from '../payments/ports.js';
 import type { ShippingProviderPort } from '../shipping/ports.js';
+import type { CreditNoteLifecyclePort } from '../credit-notes/service.js';
+import type { LoyaltyLifecyclePort } from '../loyalty/service.js';
 import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { AdminOrdersRepositoryPort } from './ports.js';
 import type {
@@ -87,7 +89,9 @@ export class AdminOrdersService {
     private readonly paymentProvider: PaymentProviderPort,
     private readonly paymentRepo: PaymentRepositoryPort,
     private readonly auditRepo: AdminAuditLogRepositoryPort,
-    private readonly transactionalEmail?: TransactionalEmailService
+    private readonly transactionalEmail?: TransactionalEmailService,
+    private readonly loyalty?: LoyaltyLifecyclePort,
+    private readonly creditNotes?: CreditNoteLifecyclePort
   ) {}
 
   async listOrders(filter: AdminOrderFilter): Promise<{
@@ -524,6 +528,21 @@ export class AdminOrdersService {
         reason,
       },
     });
+
+    if (isConfirmed) {
+      await this.creditNotes
+        ?.issueForRefund({
+          order: updatedOrder,
+          refundId: refundRecord.refundId,
+          refundAmountPaise: refundRecord.amountPaise,
+        })
+        .catch(() => undefined);
+      if (isFullyRefundedOrder) {
+        await this.loyalty
+          ?.excludeRefundedOrder(order.id, 'full_order_refund')
+          .catch(() => undefined);
+      }
+    }
 
     await this.transactionalEmail
       ?.notifyRefundStatus({

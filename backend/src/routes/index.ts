@@ -59,6 +59,8 @@ import {
 } from '../modules/outbox/ports.js';
 import { SupabaseOutboxRepository } from '../modules/outbox/supabaseRepository.js';
 import { OutboxRelayWorker } from '../modules/outbox/worker.js';
+import { SupabaseCreditNoteLifecycleService } from '../modules/credit-notes/service.js';
+import { SupabaseLoyaltyLifecycleService } from '../modules/loyalty/service.js';
 import { TransactionalEmailService } from '../modules/notifications/transactionalEmailService.js';
 import { CashfreeHttpAdapter } from '../modules/payments/cashfreeAdapter.js';
 import { LocalPaymentSimulatorAdapter } from '../modules/payments/localSimulatorAdapter.js';
@@ -442,6 +444,14 @@ export async function registerApiRoutes(
     phase6Deps.reviewsRepo,
     transactionalEmail
   );
+  const supabaseClientsForLifecycle = createSupabaseClients(env);
+  const loyaltyLifecycle = new SupabaseLoyaltyLifecycleService(
+    supabaseClientsForLifecycle?.adminClient ?? null
+  );
+  const creditNoteLifecycle = new SupabaseCreditNoteLifecycleService(
+    supabaseClientsForLifecycle?.adminClient ?? null
+  );
+
   const adminOrdersService = new AdminOrdersService(
     phase5Deps.adminOrdersRepo,
     phase4Deps.orderRepo,
@@ -449,7 +459,9 @@ export async function registerApiRoutes(
     phase4Deps.paymentProvider,
     phase4Deps.paymentRepo,
     authDeps.adminAuditLogs,
-    transactionalEmail
+    transactionalEmail,
+    loyaltyLifecycle,
+    creditNoteLifecycle
   );
   const adminCollectionsService = new AdminCollectionsService(
     phase5Deps.adminCollectionsRepo,
@@ -475,7 +487,9 @@ export async function registerApiRoutes(
     phase4Deps.paymentProvider,
     phase4Deps.paymentRepo,
     authDeps.adminAuditLogs,
-    transactionalEmail
+    transactionalEmail,
+    loyaltyLifecycle,
+    creditNoteLifecycle
   );
   const deliveryOtpService = new DeliveryOtpService(
     env,
@@ -485,7 +499,8 @@ export async function registerApiRoutes(
     authDeps.notifications,
     phase4Deps.shippingProvider,
     authDeps.adminAuditLogs,
-    transactionalEmail
+    transactionalEmail,
+    loyaltyLifecycle
   );
   const reviewsService = new ReviewsService(
     phase6Deps.reviewsRepo,

@@ -15,6 +15,7 @@ import type { AdminStaffRecord } from '../auth/types.js';
 import type { OrderRepositoryPort } from '../orders/ports.js';
 import { assertValidOrderTransition } from '../orders/stateMachine.js';
 import type { ShippingProviderPort } from '../shipping/ports.js';
+import type { LoyaltyLifecyclePort } from '../loyalty/service.js';
 import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import type { DeliveryOtpRepositoryPort } from './ports.js';
 import type { CustomerDeliveryOtpStatusDto } from './types.js';
@@ -32,7 +33,8 @@ export class DeliveryOtpService {
     private readonly notifications: NotificationDispatcherPort,
     private readonly shippingProvider: ShippingProviderPort,
     private readonly auditRepo: AdminAuditLogRepositoryPort,
-    private readonly transactionalEmail?: TransactionalEmailService
+    private readonly transactionalEmail?: TransactionalEmailService,
+    private readonly loyalty?: LoyaltyLifecyclePort
   ) {}
 
   private requireOtpHashSecret(): string {
@@ -456,6 +458,8 @@ export class DeliveryOtpService {
         // Post-delivery notice failure must not revert or 500 an already committed delivery.
       }
     }
+
+    await this.loyalty?.recordDeliveredOrder(order.id).catch(() => undefined);
 
     await this.transactionalEmail
       ?.notifyOrderDelivered({

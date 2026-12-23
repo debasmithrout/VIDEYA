@@ -452,4 +452,92 @@ export async function adminCrmRoutes(
       return reply.code(200).send(buildSuccessEnvelope({ items: data ?? [] }));
     }
   );
+
+  // ---------------------------------------------------------------------------
+  // 7. QA-131: Personalized Customer Notifications Producer (OWNER / MANAGER)
+  // ---------------------------------------------------------------------------
+  typed.post(
+    '/admin/notifications/send',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminRole('OWNER', 'MANAGER'),
+      ],
+      schema: {
+        body: z.object({
+          customerIds: z.array(z.string().trim().min(1).max(120)).max(200).optional(),
+          tier: z.enum(['Regular', 'Loyal', 'Elite', 'VIP']).optional(),
+          eventType: z.string().trim().min(2).max(80).default('personalized_message'),
+          title: z.string().trim().min(2).max(160),
+          body: z.string().trim().min(2).max(1200),
+          dryRun: z.boolean().default(false),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const db = requireDb(options.supabaseAdminClient);
+      const { customerIds, tier, eventType, title, body, dryRun } = request.body;
+
+      let targetIds: string[] = [];
+      if (customerIds && customerIds.length > 0) {
+        targetIds = Array.from(new Set(customerIds));
+      } else if (tier) {
+        const { data: loyaltyRows, error } = await db
+          .from('loyalty_accounts')
+          .select('customer_id')
+          .eq('tier', tier);
+        if (error) throw new InternalServerError('Failed to resolve tier recipients.');
+        targetIds = (loyaltyRows ?? []).map((r) => String(r.customer_id));
+      } else {
+        const { data: activeRows, error } = await db
+          .from('customers')
+          .select('id')
+          .eq('status', 'active')
+          .limit(500);
+        if (error) throw new InternalServerError('Failed to resolve active customer recipients.');
+        targetIds = (activeRows ?? []).map((r) => String(r.id));
+      }
+
+      if (dryRun || targetIds.length === 0) {
+        return reply.code(200).send(
+          buildSuccessEnvelope({
+            dryRun,
+            recipientCount: targetIds.length,
+            sentCount: 0,
+            preview: { eventType, title, body },
+          })
+        );
+      }
+
+      const rows = targetIds.map((recipientId) => ({
+        recipient_type: 'customer',
+        recipient_id: recipientId,
+        event_type: eventType,
+        title,
+        body,
+        metadata_json: { sentByAdminId: request.adminAuth!.staff.id },
+      }));
+
+      const { error: insertErr } = await db.from('notifications').insert(rows);
+      if (insertErr) throw new InternalServerError('Failed to persist customer notifications.');
+
+      await recordAdminMutationLog({
+        auditRepo: options.auditRepo,
+        staff: request.adminAuth!.staff,
+        action: 'notification.personalized_sent',
+        resourceType: 'notification',
+        resourceLabel: `${eventType}:${targetIds.length}`,
+        requestId: request.id,
+        afterValue: { eventType, recipientCount: targetIds.length, tier: tier ?? null },
+      });
+
+      return reply.code(201).send(
+        buildSuccessEnvelope({
+          dryRun: false,
+          recipientCount: targetIds.length,
+          sentCount: targetIds.length,
+        })
+      );
+    }
+  );
 }

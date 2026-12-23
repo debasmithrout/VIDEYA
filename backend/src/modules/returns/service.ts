@@ -19,6 +19,8 @@ import type { OrderRepositoryPort } from '../orders/ports.js';
 import type { OrderRecord } from '../orders/types.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from '../payments/ports.js';
 import type { ShippingProviderPort } from '../shipping/ports.js';
+import type { CreditNoteLifecyclePort } from '../credit-notes/service.js';
+import type { LoyaltyLifecyclePort } from '../loyalty/service.js';
 import type { TransactionalEmailService } from '../notifications/transactionalEmailService.js';
 import { ACTIVE_NON_TERMINAL_RETURN_STATUSES, assertValidReturnTransition } from './stateMachine.js';
 import type { ReturnListFilter, ReturnPolicyPort, ReturnRepositoryPort } from './ports.js';
@@ -61,7 +63,9 @@ export class ReturnsService {
     private readonly paymentProvider: PaymentProviderPort,
     private readonly paymentRepo: PaymentRepositoryPort,
     private readonly auditRepo: AdminAuditLogRepositoryPort,
-    private readonly transactionalEmail?: TransactionalEmailService
+    private readonly transactionalEmail?: TransactionalEmailService,
+    private readonly loyalty?: LoyaltyLifecyclePort,
+    private readonly creditNotes?: CreditNoteLifecyclePort
   ) {}
 
   private async requireConfiguredPolicy(): Promise<ReturnPolicyConfig> {
@@ -1239,6 +1243,19 @@ export class ReturnsService {
         nextOrderStatus: isFullOrderRefunded ? 'returned' : order.orderStatus,
         nextPaymentStatus: isFullOrderRefunded ? 'refunded' : order.paymentStatus,
       });
+      await this.creditNotes
+        ?.issueForRefund({
+          order,
+          returnId: ret.id,
+          refundId: gatewayRes.refundId,
+          refundAmountPaise: gatewayRes.refundAmountPaise || totalRefundPaise,
+        })
+        .catch(() => undefined);
+      if (isFullOrderRefunded) {
+        await this.loyalty
+          ?.excludeRefundedOrder(order.id, 'full_return_refund')
+          .catch(() => undefined);
+      }
     }
 
     await recordAdminMutationLog({
@@ -1393,6 +1410,20 @@ export class ReturnsService {
       requestId: actor.requestId,
       afterValue: { refundId: ret.refund.refundId, status: 'completed' },
     });
+
+    await this.creditNotes
+      ?.issueForRefund({
+        order,
+        returnId: ret.id,
+        refundId: ret.refund.refundId,
+        refundAmountPaise: ret.refund.totalRefundPaise,
+      })
+      .catch(() => undefined);
+    if (isFullOrderRefunded) {
+      await this.loyalty
+        ?.excludeRefundedOrder(order.id, 'full_return_refund')
+        .catch(() => undefined);
+    }
 
     await this.transactionalEmail
       ?.notifyRefundStatus({
