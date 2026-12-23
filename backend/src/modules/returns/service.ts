@@ -268,9 +268,12 @@ export class ReturnsService {
           .map((it) => `${it.orderItemId}:${it.requestedQty}:${it.requestedExchangeSize ?? ''}`)
           .sort()
           .join('|');
+        const normalizedRequestedNote = (params.customerNote ?? '').trim();
+        const normalizedExistingNote = (existingMatch.customerNote ?? '').trim();
         if (
           existingMatch.requestType !== params.requestType ||
           existingMatch.reason !== params.reason ||
+          normalizedExistingNote !== normalizedRequestedNote ||
           canonicalRequested !== canonicalExisting
         ) {
           throw new ConflictError(

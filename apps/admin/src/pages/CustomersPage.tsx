@@ -426,8 +426,9 @@ export function CustomersContent({
           </div>
 
           <CustomerDirectoryTable
-            customers={filteredCustomers}
+            customers={usingDevFixtures ? filteredCustomers : activeCustomers}
             totalLoadedCount={activeCustomers.length}
+            serverTotalCount={!usingDevFixtures ? liveTotalCount : null}
             criteria={{ ...criteria, query: searchInput }}
             onCriteriaChange={updateCriteria}
             onResetFilters={resetFilters}

@@ -228,6 +228,20 @@ export function OrderDetailDrawer({
           </div>
 
           <div className="p-5 space-y-4">
+            {/* Refund Liability Notice for Cancelled/Late-Captured Orders */}
+            {displayOrder.paymentStatus === 'refund_required' &&
+              displayOrder.refundStatus !== 'completed' && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 bg-[#FEF3C7] border border-[#D97706]/40 rounded-[10px] p-3 text-xs text-[#92400E]"
+                >
+                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+                  <p className="leading-relaxed">
+                    <strong>Refund Liability Open:</strong> Payment was captured for an order that requires reimbursement. Review and initiate refund via authorized <strong>OWNER</strong> controls below.
+                  </p>
+                </div>
+              )}
+
             {/* Operational Guardrail */}
             <div className="flex items-start gap-2.5 bg-[#0A84FF]/8 border border-[#0A84FF]/25 rounded-[10px] p-3 text-xs text-[#0369A1]">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#0A84FF]" />

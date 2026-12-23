@@ -286,7 +286,13 @@ export class AdminFinanceService {
       };
 
       for (const order of dataset.orders) {
-        if (order.orderStatus === 'failed' || order.orderStatus === 'cancelled') continue;
+        if (
+          order.orderStatus === 'failed' ||
+          order.orderStatus === 'cancelled' ||
+          order.paymentStatus !== 'paid'
+        ) {
+          continue;
+        }
         const key = getKey(order.createdAt);
         const cur = map.get(key) ?? {
           grossSalesPaise: 0,
@@ -599,7 +605,8 @@ export class AdminFinanceService {
       if (
         order.orderStatus === 'cancelled' ||
         order.orderStatus === 'failed' ||
-        order.orderStatus === 'refunded'
+        order.orderStatus === 'refunded' ||
+        order.paymentStatus !== 'paid'
       ) {
         continue;
       }

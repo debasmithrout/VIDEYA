@@ -86,7 +86,10 @@ export async function adminCrmRoutes(
           status: z.enum(['active', 'suspended']).optional(),
           mobileVerified: z.enum(['true', 'false']).optional(),
           emailVerified: z.enum(['true', 'false']).optional(),
-          sort: z.enum(['newest', 'oldest', 'name']).default('newest'),
+          sort: z
+            .enum(['newest', 'oldest', 'name', 'highest_spend', 'most_orders', 'latest_purchase'])
+            .default('newest'),
+          tier: z.enum(['Regular', 'Loyal', 'Elite', 'VIP']).optional(),
           page: z.coerce.number().int().min(1).default(1),
           limit: z.coerce.number().int().min(1).max(100).default(25),
         }),
@@ -118,9 +121,25 @@ export async function adminCrmRoutes(
         query = query.order('created_at', { ascending: false });
       }
 
-      const from = (q.page - 1) * q.limit;
-      const to = from + q.limit - 1;
-      const { data: customers, error, count } = await query.range(from, to);
+      const isGlobalAggregateSort =
+        q.sort === 'highest_spend' || q.sort === 'most_orders' || q.sort === 'latest_purchase' || Boolean(q.tier);
+
+      let customers;
+      let error;
+      let count;
+      if (isGlobalAggregateSort) {
+        const res = await query;
+        customers = res.data;
+        error = res.error;
+        count = res.count;
+      } else {
+        const from = (q.page - 1) * q.limit;
+        const to = from + q.limit - 1;
+        const res = await query.range(from, to);
+        customers = res.data;
+        error = res.error;
+        count = res.count;
+      }
       if (error) throw new InternalServerError('Failed to list customers.');
 
       const items = customers ?? [];
@@ -129,7 +148,13 @@ export async function adminCrmRoutes(
       const loyaltyMap = new Map<string, { qualifyingOrderCount: number; tier: string }>();
       const orderStatsMap = new Map<
         string,
-        { totalOrders: number; deliveredOrders: number; cancelledOrders: number; paidPaise: number }
+        {
+          totalOrders: number;
+          deliveredOrders: number;
+          cancelledOrders: number;
+          paidPaise: number;
+          lastOrderAt: string | null;
+        }
       >();
 
       if (customerIds.length > 0) {
@@ -140,7 +165,7 @@ export async function adminCrmRoutes(
             .in('customer_id', customerIds),
           db
             .from('orders')
-            .select('id, customer_id, order_status, payment_status')
+            .select('id, customer_id, order_status, payment_status, created_at')
             .in('customer_id', customerIds),
         ]);
 
@@ -170,6 +195,7 @@ export async function adminCrmRoutes(
             deliveredOrders: 0,
             cancelledOrders: 0,
             paidPaise: 0,
+            lastOrderAt: null,
           };
           stat.totalOrders += 1;
           if (o.order_status === 'delivered') stat.deliveredOrders += 1;
@@ -177,17 +203,22 @@ export async function adminCrmRoutes(
           if (o.payment_status === 'paid') {
             stat.paidPaise += payableByOrder.get(String(o.id)) ?? 0;
           }
+          const createdAt = o.created_at ? String(o.created_at) : null;
+          if (createdAt && (!stat.lastOrderAt || createdAt > stat.lastOrderAt)) {
+            stat.lastOrderAt = createdAt;
+          }
           orderStatsMap.set(cid, stat);
         }
       }
 
-      const enriched = items.map((c) => {
+      let enriched = items.map((c) => {
         const cid = String(c.id);
         const stats = orderStatsMap.get(cid) ?? {
           totalOrders: 0,
           deliveredOrders: 0,
           cancelledOrders: 0,
           paidPaise: 0,
+          lastOrderAt: null,
         };
         const loyalty = loyaltyMap.get(cid) ?? { qualifyingOrderCount: 0, tier: 'Regular' };
         return {
@@ -200,6 +231,7 @@ export async function adminCrmRoutes(
           status: String(c.status),
           createdAt: String(c.created_at),
           updatedAt: String(c.updated_at),
+          lastOrderAt: stats.lastOrderAt,
           ordersSummary: {
             totalOrders: stats.totalOrders,
             deliveredOrders: stats.deliveredOrders,
@@ -210,13 +242,31 @@ export async function adminCrmRoutes(
         };
       });
 
-      const total = count ?? enriched.length;
+      if (q.tier) {
+        enriched = enriched.filter((c) => c.loyalty.tier === q.tier);
+      }
+
+      if (q.sort === 'highest_spend') {
+        enriched.sort(
+          (a, b) => b.ordersSummary.capturedPaymentsPaise - a.ordersSummary.capturedPaymentsPaise
+        );
+      } else if (q.sort === 'most_orders') {
+        enriched.sort((a, b) => b.ordersSummary.totalOrders - a.ordersSummary.totalOrders);
+      } else if (q.sort === 'latest_purchase') {
+        enriched.sort((a, b) => (b.lastOrderAt ?? '').localeCompare(a.lastOrderAt ?? ''));
+      }
+
+      const total = isGlobalAggregateSort ? enriched.length : (count ?? enriched.length);
+      if (isGlobalAggregateSort) {
+        const from = (q.page - 1) * q.limit;
+        enriched = enriched.slice(from, from + q.limit);
+      }
       return reply.code(200).send(
         buildSuccessEnvelope({ items: enriched }, {
           page: q.page,
           limit: q.limit,
           total,
-          total_pages: Math.ceil(total / q.limit),
+          total_pages: Math.max(1, Math.ceil(total / q.limit)),
         })
       );
     }

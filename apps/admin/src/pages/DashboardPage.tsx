@@ -35,6 +35,7 @@ import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
 import { FINANCIAL_BREAKDOWN_BY_RANGE } from '@/fixtures/adminFixtures';
 import { buildDevSellingGstDashboard } from '@/fixtures/sellingGstFixtures';
+import { adminApiClient } from '@/services/adminApiClient';
 import {
   fetchAdminDashboardSummary,
   type AdminDashboardSummaryDto,
@@ -98,6 +99,14 @@ export function DashboardPage() {
     return d.toISOString().slice(0, 10);
   });
   const [remoteSummary, setRemoteSummary] = useState<AdminDashboardSummaryDto | null>(null);
+  const [liveFinance, setLiveFinance] = useState<{
+    grossProductSalesInr: number;
+    totalDiscountsInr: number;
+    totalRefundsInr: number;
+    netRevenueInr: number;
+    estimatedProfitInr: number | null;
+  } | null>(null);
+  const [liveCustomerCount, setLiveCustomerCount] = useState<number | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(!usingDevFixtures);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
@@ -110,19 +119,63 @@ export function DashboardPage() {
     setSummaryLoading(true);
     setSummaryError(null);
     try {
-      const dto = await fetchAdminDashboardSummary();
-      setRemoteSummary(dto);
-    } catch (err) {
-      setRemoteSummary(null);
-      setSummaryError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to reach /api/v1/admin/dashboard/summary.'
-      );
+      const financePreset = PRESET_TO_FINANCE[datePreset];
+      const financeQs =
+        financePreset === 'custom'
+          ? `preset=custom&start=${encodeURIComponent(customStart)}&end=${encodeURIComponent(customEnd)}&tz=Asia/Kolkata`
+          : `preset=${encodeURIComponent(financePreset)}&tz=Asia/Kolkata`;
+
+      const [summaryRes, financeRes, crmRes] = await Promise.allSettled([
+        fetchAdminDashboardSummary(),
+        canReadFinance || canReadAnalytics
+          ? adminApiClient.get<{
+              grossProductSalesInr: number;
+              totalDiscountsInr: number;
+              totalRefundsInr: number;
+              netRevenueInr: number;
+              estimatedProfitInr: number | null;
+            }>(`/admin/finance/overview?${financeQs}`)
+          : Promise.resolve(null),
+        canReadCustomers
+          ? adminApiClient.get<{ totalCustomers: number }>('/admin/customers/summary')
+          : Promise.resolve(null),
+      ]);
+
+      if (summaryRes.status === 'fulfilled') {
+        setRemoteSummary(summaryRes.value);
+      } else {
+        setRemoteSummary(null);
+        setSummaryError(
+          summaryRes.reason instanceof Error
+            ? summaryRes.reason.message
+            : 'Unable to reach /api/v1/admin/dashboard/summary.'
+        );
+      }
+
+      if (financeRes.status === 'fulfilled' && financeRes.value?.data) {
+        setLiveFinance(financeRes.value.data);
+      } else {
+        setLiveFinance(null);
+      }
+
+      if (crmRes.status === 'fulfilled' && typeof crmRes.value?.data?.totalCustomers === 'number') {
+        setLiveCustomerCount(crmRes.value.data.totalCustomers);
+      } else {
+        setLiveCustomerCount(null);
+      }
     } finally {
       setSummaryLoading(false);
     }
-  }, [usingDevFixtures, hasPermission]);
+  }, [
+    canReadAnalytics,
+    canReadCustomers,
+    canReadFinance,
+    customEnd,
+    customStart,
+    datePreset,
+    hasPermission,
+    usingDevFixtures,
+  ]);
 
   useEffect(() => {
     void loadSummary();
@@ -140,7 +193,27 @@ export function DashboardPage() {
   }, [customEnd, customStart, datePreset, usingDevFixtures]);
 
   const financialRange = useMemo(() => {
-    if (!usingDevFixtures) return null;
+    if (!usingDevFixtures) {
+      if (!liveFinance) return null;
+      return {
+        periodLabel:
+          datePreset === 'custom'
+            ? `Custom (${customStart} to ${customEnd} IST)`
+            : `${datePreset.toUpperCase()} (IST)`,
+        grossSalesInr: liveFinance.grossProductSalesInr,
+        discountsInr: liveFinance.totalDiscountsInr,
+        refundsInr: liveFinance.totalRefundsInr,
+        netRevenueInr: liveFinance.netRevenueInr,
+        productCostInr: null,
+        shippingCostInr: null,
+        otherExpensesInr: null,
+        estimatedGrossProfitInr: liveFinance.estimatedProfitInr,
+        costCoverageNote:
+          liveFinance.estimatedProfitInr !== null
+            ? 'Computed from live COGS & expense ledger.'
+            : 'COGS or operating expenses incomplete for selected range.',
+      };
+    }
     if (datePreset === 'custom') {
       return {
         periodLabel: `Custom (${customStart} to ${customEnd} IST)`,
@@ -175,10 +248,10 @@ export function DashboardPage() {
       orders.filter((o) => o.orderStatus === 'payment_pending' || o.orderStatus === 'confirmed')
         .length;
 
-    // Count orders placed on the latest calendar day present in loaded orders when today preset or dashboard summary
+    const istTodayPrefix = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
     const todayOrdersCount = usingDevFixtures
       ? orders.filter((o) => o.orderDateIst.includes('02 Dec 2026')).length
-      : null;
+      : orders.filter((o) => (o.orderDateIst ?? '').startsWith(istTodayPrefix)).length;
 
     return {
       lowStockVariants: remoteSummary?.kpis?.lowStockVariantsCount ?? lowStockVariants,
@@ -186,10 +259,10 @@ export function DashboardPage() {
       pendingOrders,
       totalOrders: orders.length,
       todayOrdersCount,
-      totalCustomers: usingDevFixtures ? customers.length : null,
+      totalCustomers: usingDevFixtures ? customers.length : liveCustomerCount,
       returnsCount: remoteSummary?.kpis?.pendingReturnsCount ?? returns.length,
     };
-  }, [customers.length, orders, products, remoteSummary, returns.length, usingDevFixtures]);
+  }, [customers.length, liveCustomerCount, orders, products, remoteSummary, returns.length, usingDevFixtures]);
 
   const topSellingItems: TopProductItem[] = useMemo(() => {
     if (!usingDevFixtures || !devFinance) return [];
@@ -406,14 +479,10 @@ export function DashboardPage() {
             label="Orders Today"
             loading={isLoading}
             value={
-              usingDevFixtures && kpis.todayOrdersCount !== null
-                ? kpis.todayOrdersCount
-                : 'Awaiting API'
+              kpis.todayOrdersCount !== null ? kpis.todayOrdersCount : 'Awaiting API'
             }
             subtext={
-              usingDevFixtures
-                ? `${kpis.totalOrders} total orders loaded`
-                : 'Live today count requires /admin/dashboard/summary'
+              `${kpis.totalOrders} total orders loaded`
             }
             delta={
               devFinance?.overview.deltasPercent?.totalOrders !== undefined
@@ -451,14 +520,12 @@ export function DashboardPage() {
             label="Total Customers"
             loading={isLoading}
             value={
-              usingDevFixtures && kpis.totalCustomers !== null
-                ? kpis.totalCustomers
-                : 'Awaiting API'
+              kpis.totalCustomers !== null ? kpis.totalCustomers : 'Awaiting API'
             }
             subtext={
-              usingDevFixtures
-                ? 'Active profiles (masked PII)'
-                : 'Connect /api/v1/admin/customers'
+              kpis.totalCustomers !== null
+                ? 'Active profiles (authoritative CRM summary)'
+                : 'Connect /api/v1/admin/customers/summary'
             }
             icon={<Users className="w-4 h-4" />}
           />

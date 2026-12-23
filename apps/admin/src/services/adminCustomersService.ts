@@ -35,6 +35,7 @@ interface RawBackendCustomer {
   accountStatus?: string;
   createdAt?: string;
   joinedAtIst?: string;
+  lastOrderAt?: string | null;
   ordersSummary?: {
     totalOrders?: number;
     deliveredOrders?: number;
@@ -83,7 +84,12 @@ function normalizeCustomerRow(raw: AdminCustomer | RawBackendCustomer): AdminCus
     city: typeof rec.city === 'string' ? rec.city : '',
     accountStatus,
     joinedAtIst,
-    lastOrderAtIst: typeof rec.lastOrderAtIst === 'string' ? rec.lastOrderAtIst : '',
+    lastOrderAtIst:
+      typeof rec.lastOrderAt === 'string' && rec.lastOrderAt
+        ? new Date(rec.lastOrderAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+        : typeof rec.lastOrderAtIst === 'string'
+          ? rec.lastOrderAtIst
+          : '',
     totalOrders: rec.ordersSummary?.totalOrders ?? 0,
     deliveredOrdersCount: rec.ordersSummary?.deliveredOrders ?? 0,
     cancelledOrdersCount: rec.ordersSummary?.cancelledOrders ?? 0,
@@ -99,12 +105,20 @@ function normalizeCustomerRow(raw: AdminCustomer | RawBackendCustomer): AdminCus
 
 function mapSortToBackend(sort?: string): string | undefined {
   if (!sort) return undefined;
-  if (sort === 'newest' || sort === 'oldest' || sort === 'name') return sort;
+  if (
+    sort === 'newest' ||
+    sort === 'oldest' ||
+    sort === 'name' ||
+    sort === 'highest_spend' ||
+    sort === 'most_orders' ||
+    sort === 'latest_purchase'
+  ) {
+    return sort;
+  }
   if (sort === 'alphabetical' || sort === 'name_asc') return 'name';
   if (sort === 'recently_joined') return 'newest';
   if (sort === 'oldest_joined') return 'oldest';
-  // Backend supports authoritative sort options; fall back to 'newest' for unsupported UI values
-  // while keeping client-side sorting intact for the loaded page.
+  if (sort === 'latest_order' || sort === 'recent_purchase') return 'latest_purchase';
   return 'newest';
 }
 
@@ -184,6 +198,9 @@ export async function fetchAdminCustomers(
     if (params.accountStatus === 'active' || params.accountStatus === 'restricted') {
       sp.set('status', params.accountStatus === 'restricted' ? 'suspended' : 'active');
     }
+  }
+  if (params.loyaltyTier && params.loyaltyTier !== 'all' && params.loyaltyTier !== 'unassigned') {
+    sp.set('tier', params.loyaltyTier);
   }
   const backendSort = mapSortToBackend(params.sort);
   if (backendSort) sp.set('sort', backendSort);

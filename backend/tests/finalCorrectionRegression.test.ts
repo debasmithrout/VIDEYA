@@ -149,6 +149,19 @@ describe('Final Comprehensive Functional Correction Regressions', () => {
     expect(overview.grossProductSalesInr).toBe(5000);
     expect(overview.deliveryFeesCollectedInr).toBe(0);
     expect(overview.netRevenueInr).toBe(5000);
+
+    // Sales trends (daily/weekly/monthly/yearly) MUST agree with overview and exclude unpaid COD.
+    const trends = await svc.getSalesTrends(['finance:read', 'analytics:financial_details'], {
+      preset: 'today',
+    });
+    for (const granularity of ['daily', 'weekly', 'monthly', 'yearly'] as const) {
+      const totalGross = trends[granularity].reduce((s, p) => s + p.grossSalesInr, 0);
+      const totalDelivery = trends[granularity].reduce((s, p) => s + p.deliveryCollectedInr, 0);
+      const totalNet = trends[granularity].reduce((s, p) => s + p.netRevenueInr, 0);
+      expect(totalGross).toBe(5000);
+      expect(totalDelivery).toBe(0);
+      expect(totalNet).toBe(5000);
+    }
   });
 
   it('QA-129: suspended customer cannot obtain a new session via loginCustomer', async () => {
