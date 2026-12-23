@@ -7,6 +7,7 @@ const INVITABLE_STAFF_ROLES = [
   'INVENTORY_STAFF',
   'ORDER_STAFF',
   'CONTENT_STAFF',
+  'CUSTOMER_SUPPORT',
 ] as const;
 
 export function normalizeEmail(value: string): string {
@@ -212,6 +213,7 @@ export const ALL_ADMIN_ROLES = [
   'INVENTORY_STAFF',
   'ORDER_STAFF',
   'CONTENT_STAFF',
+  'CUSTOMER_SUPPORT',
 ] as const;
 
 export const AdminStaffRoleUpdateBodySchema = z.object({

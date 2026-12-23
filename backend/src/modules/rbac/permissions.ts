@@ -6,6 +6,7 @@ export const ALL_ADMIN_ROLES: readonly AdminRole[] = [
   'INVENTORY_STAFF',
   'ORDER_STAFF',
   'CONTENT_STAFF',
+  'CUSTOMER_SUPPORT',
 ] as const;
 
 export const ALL_ADMIN_PERMISSIONS: readonly AdminPermission[] = [
@@ -45,6 +46,8 @@ export const ALL_ADMIN_PERMISSIONS: readonly AdminPermission[] = [
   'logs:read',
   'settings:read',
   'settings:write',
+  'support:read',
+  'support:write',
 ] as const;
 
 /**
@@ -89,6 +92,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPermissi
     'logs:read',
     'settings:read',
     'settings:write',
+    'support:read',
+    'support:write',
   ],
   MANAGER: [
     'dashboard:view',
@@ -119,6 +124,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPermissi
     'finance:read',
     'finance:export',
     'logs:read',
+    'support:read',
+    'support:write',
   ],
   INVENTORY_STAFF: [
     'dashboard:view',
@@ -157,6 +164,15 @@ export const ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPermissi
     'reviews:respond',
     'reviews:analytics',
   ],
+  CUSTOMER_SUPPORT: [
+    'dashboard:view',
+    'orders:read',
+    'customers:read',
+    'returns:read',
+    'shipping:read',
+    'support:read',
+    'support:write',
+  ],
 };
 
 const ROLE_PERMISSION_SETS: Record<AdminRole, ReadonlySet<AdminPermission>> = {
@@ -165,6 +181,7 @@ const ROLE_PERMISSION_SETS: Record<AdminRole, ReadonlySet<AdminPermission>> = {
   INVENTORY_STAFF: new Set(ROLE_PERMISSIONS.INVENTORY_STAFF),
   ORDER_STAFF: new Set(ROLE_PERMISSIONS.ORDER_STAFF),
   CONTENT_STAFF: new Set(ROLE_PERMISSIONS.CONTENT_STAFF),
+  CUSTOMER_SUPPORT: new Set(ROLE_PERMISSIONS.CUSTOMER_SUPPORT),
 };
 
 export function isValidAdminRole(value: unknown): value is AdminRole {

@@ -18,13 +18,15 @@ describe('Admin RBAC Permission Matrix', () => {
       'INVENTORY_STAFF',
       'ORDER_STAFF',
       'CONTENT_STAFF',
+      'CUSTOMER_SUPPORT',
     ]);
-    expect(ALL_ADMIN_PERMISSIONS).toHaveLength(36);
-    expect(ROLE_PERMISSIONS.OWNER).toHaveLength(36);
-    expect(ROLE_PERMISSIONS.MANAGER).toHaveLength(28);
+    expect(ALL_ADMIN_PERMISSIONS).toHaveLength(38);
+    expect(ROLE_PERMISSIONS.OWNER).toHaveLength(38);
+    expect(ROLE_PERMISSIONS.MANAGER).toHaveLength(30);
     expect(ROLE_PERMISSIONS.INVENTORY_STAFF).toHaveLength(7);
     expect(ROLE_PERMISSIONS.ORDER_STAFF).toHaveLength(12);
     expect(ROLE_PERMISSIONS.CONTENT_STAFF).toHaveLength(12);
+    expect(ROLE_PERMISSIONS.CUSTOMER_SUPPORT).toHaveLength(7);
   });
 
   it('restricts high-privilege permissions strictly to OWNER', () => {

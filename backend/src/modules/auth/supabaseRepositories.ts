@@ -3,6 +3,7 @@ import type { SupabaseClients } from '../../config/supabase.js';
 import {
   ConflictError,
   InternalServerError,
+  ServiceUnavailableError,
   UnprocessableEntityError,
 } from '../../utils/errors.js';
 import type {
@@ -511,33 +512,61 @@ export class SupabaseAdminStaffRepository implements AdminStaffRepositoryPort {
   }
 
   public async setStaffActive(adminId: string, active: boolean): Promise<AdminStaffRecord | null> {
-    const { data, error } = await this.client
-      .from('admin_staff')
-      .update({
-        active,
-        updated_at: new Date().toISOString(),
+    const rpcRes = await this.client
+      .rpc('set_admin_staff_active_atomic', {
+        p_staff_id: adminId,
+        p_active: active,
       })
-      .eq('id', adminId)
-      .select('*')
       .maybeSingle<DbAdminStaffRow>();
 
-    if (error) throw new InternalServerError('Failed to update admin staff status.');
-    return data ? mapAdminStaffRow(data) : null;
+    if (!rpcRes.error) {
+      return rpcRes.data ? mapAdminStaffRow(rpcRes.data) : null;
+    }
+
+    const rpcCode = (rpcRes.error as { code?: string }).code ?? '';
+    const rpcMsg = rpcRes.error.message ?? '';
+    if (/LAST_OWNER_PROTECTED/i.test(rpcMsg)) {
+      throw new ConflictError(
+        'Cannot remove, demote, or deactivate the final active OWNER account.',
+        'LAST_OWNER_PROTECTED'
+      );
+    }
+    if (rpcCode === 'PGRST202' || rpcCode === '42883') {
+      throw new ServiceUnavailableError(
+        'Atomic final-OWNER protection RPC (set_admin_staff_active_atomic) is required and unavailable.',
+        'DATABASE_PROTECTION_UNAVAILABLE'
+      );
+    }
+    throw new InternalServerError('Failed to update admin staff status.');
   }
 
   public async setStaffRole(adminId: string, role: AdminRole): Promise<AdminStaffRecord | null> {
-    const { data, error } = await this.client
-      .from('admin_staff')
-      .update({
-        role,
-        updated_at: new Date().toISOString(),
+    const rpcRes = await this.client
+      .rpc('set_admin_staff_role_atomic', {
+        p_staff_id: adminId,
+        p_role: role,
       })
-      .eq('id', adminId)
-      .select('*')
       .maybeSingle<DbAdminStaffRow>();
 
-    if (error) throw new InternalServerError('Failed to update admin staff role.');
-    return data ? mapAdminStaffRow(data) : null;
+    if (!rpcRes.error) {
+      return rpcRes.data ? mapAdminStaffRow(rpcRes.data) : null;
+    }
+
+    const rpcCode = (rpcRes.error as { code?: string }).code ?? '';
+    const rpcMsg = rpcRes.error.message ?? '';
+    if (/LAST_OWNER_PROTECTED/i.test(rpcMsg)) {
+      throw new ConflictError(
+        'Cannot remove, demote, or deactivate the final active OWNER account.',
+        'LAST_OWNER_PROTECTED'
+      );
+    }
+    if (rpcCode === 'PGRST202' || rpcCode === '42883') {
+      throw new ServiceUnavailableError(
+        'Atomic final-OWNER protection RPC (set_admin_staff_role_atomic) is required and unavailable.',
+        'DATABASE_PROTECTION_UNAVAILABLE'
+      );
+    }
+    throw new InternalServerError('Failed to update admin staff role.');
   }
 
   public async recordFailedLogin(

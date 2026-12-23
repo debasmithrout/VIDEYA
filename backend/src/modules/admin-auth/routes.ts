@@ -30,6 +30,7 @@ const AdminRoleSchema = z.enum([
   'INVENTORY_STAFF',
   'ORDER_STAFF',
   'CONTENT_STAFF',
+  'CUSTOMER_SUPPORT',
 ]);
 
 const AdminSessionDataSchema = z.object({
