@@ -917,6 +917,9 @@ export class AdminOrdersService {
     eventTimestamp: string,
     location?: string
   ): Promise<void> {
+    if (event === 'delivered') {
+      await this.loyalty?.recordDeliveredOrder(order.id).catch(() => undefined);
+    }
     if (!this.transactionalEmail) return;
     if (event === 'in_transit') {
       await this.transactionalEmail
@@ -940,7 +943,6 @@ export class AdminOrdersService {
         })
         .catch(() => undefined);
     } else if (event === 'delivered') {
-      await this.loyalty?.recordDeliveredOrder(order.id).catch(() => undefined);
       await this.transactionalEmail
         .notifyOrderDelivered({
           order,

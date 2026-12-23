@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import {
+  AdminApiError,
   isDevFixtureModeEnabled,
   setAdminUnauthorizedHandler,
 } from '@/services/adminApiClient';
@@ -25,6 +26,7 @@ export const ROLE_LABELS: Record<AdminRole, string> = {
   INVENTORY_STAFF: 'Inventory Specialist',
   ORDER_STAFF: 'Orders & Fulfillment Staff',
   CONTENT_STAFF: 'Content & Drop Merchandiser',
+  CUSTOMER_SUPPORT: 'Customer Support Specialist',
 };
 
 export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
@@ -65,6 +67,8 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     'logs:read',
     'settings:read',
     'settings:write',
+    'support:read',
+    'support:write',
   ],
   MANAGER: [
     'dashboard:view',
@@ -95,6 +99,8 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     'finance:read',
     'finance:export',
     'logs:read',
+    'support:read',
+    'support:write',
   ],
   INVENTORY_STAFF: [
     'dashboard:view',
@@ -133,6 +139,15 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     'reviews:respond',
     'reviews:analytics',
   ],
+  CUSTOMER_SUPPORT: [
+    'dashboard:view',
+    'orders:read',
+    'customers:read',
+    'returns:read',
+    'shipping:read',
+    'support:read',
+    'support:write',
+  ],
 };
 
 export interface ActiveAdminSession {
@@ -148,11 +163,14 @@ interface AdminAuthContextValue {
   authStatus: AdminAuthStatus;
   isAuthenticatedOrDevPreview: boolean;
   isCheckingSession: boolean;
+  isSigningOut: boolean;
+  signOutError: string | null;
   permissions: AdminPermission[];
   hasPermission: (permission: AdminPermission) => boolean;
   hasAnyPermission: (required: AdminPermission[]) => boolean;
   signInWithBackend: (payload: AdminLoginPayload) => Promise<AdminSessionPayload>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<boolean>;
+  clearSignOutError: () => void;
   switchDevRole: (role: AdminRole) => void;
   enterDevFixturePreview: () => void;
 }
@@ -196,6 +214,13 @@ const DEV_ACCOUNTS_BY_ROLE: Record<AdminRole, ActiveAdminSession> | null = (
         role: 'CONTENT_STAFF',
         isDevSimulatedSession: true,
       },
+      CUSTOMER_SUPPORT: {
+        adminId: 'adm-sup-06',
+        name: 'Ananya Sen (Support — Dev Fixture)',
+        email: 'support@videya.in',
+        role: 'CUSTOMER_SUPPORT',
+        isDevSimulatedSession: true,
+      },
     }
   : null;
 
@@ -217,6 +242,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [backendSession, setBackendSession] = useState<AdminSessionPayload | null>(null);
   const [devPreviewActive, setDevPreviewActive] = useState<boolean>(canUseDevPreview);
   const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
+  const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -253,15 +280,36 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     return verified;
   }, []);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (): Promise<boolean> => {
+    if (isSigningOut) return false;
+    setIsSigningOut(true);
+    setSignOutError(null);
     try {
-      await logoutAdmin();
-    } catch {
-      // Clear runtime session state cleanly even if backend logout route is offline
-    } finally {
+      if (authStatus === 'authenticated') {
+        await logoutAdmin();
+      }
       setBackendSession(null);
       setDevPreviewActive(false);
+      return true;
+    } catch (err) {
+      if (err instanceof AdminApiError && err.status === 401) {
+        setBackendSession(null);
+        setDevPreviewActive(false);
+        return true;
+      }
+      setSignOutError(
+        err instanceof Error && err.message
+          ? `Unable to confirm Admin logout: ${err.message}`
+          : 'Unable to confirm Admin logout with backend. Please retry.'
+      );
+      return false;
+    } finally {
+      setIsSigningOut(false);
     }
+  }, [authStatus, isSigningOut]);
+
+  const clearSignOutError = useCallback(() => {
+    setSignOutError(null);
   }, []);
 
   const switchDevRole = useCallback(
@@ -303,23 +351,29 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       authStatus,
       isAuthenticatedOrDevPreview: authStatus !== 'unauthenticated',
       isCheckingSession,
+      isSigningOut,
+      signOutError,
       permissions,
       hasPermission: (permission) => permSet.has(permission),
       hasAnyPermission: (required) =>
         required.length === 0 || required.some((perm) => permSet.has(perm)),
       signInWithBackend,
       signOut,
+      clearSignOutError,
       switchDevRole,
       enterDevFixturePreview,
     };
   }, [
     authStatus,
     backendSession,
+    clearSignOutError,
     devRole,
     enterDevFixturePreview,
     isCheckingSession,
+    isSigningOut,
     signInWithBackend,
     signOut,
+    signOutError,
     switchDevRole,
   ]);
 

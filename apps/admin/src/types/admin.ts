@@ -78,7 +78,8 @@ export type AdminRole =
   | 'MANAGER'
   | 'INVENTORY_STAFF'
   | 'ORDER_STAFF'
-  | 'CONTENT_STAFF';
+  | 'CONTENT_STAFF'
+  | 'CUSTOMER_SUPPORT';
 
 export type AdminPermission =
   | 'dashboard:view'
@@ -116,7 +117,9 @@ export type AdminPermission =
   | 'staff:write'
   | 'logs:read'
   | 'settings:read'
-  | 'settings:write';
+  | 'settings:write'
+  | 'support:read'
+  | 'support:write';
 
 export interface ApiEnvelope<T> {
   success: boolean;

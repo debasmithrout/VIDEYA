@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { AccountShellLayout } from '@/components/account/AccountShellLayout';
+import { CustomerNotificationsSection } from '@/components/account/CustomerNotificationsSection';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { getCustomerInitials, isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
@@ -687,6 +688,8 @@ export function CustomerAccountPage() {
               All amounts are displayed in INR and reconciled from authoritative backend order records.
             </p>
           </section>
+
+          <CustomerNotificationsSection />
         </div>
       )}
     </AccountShellLayout>
