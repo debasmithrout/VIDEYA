@@ -13,6 +13,7 @@ export interface CustomerUser {
 export interface CustomerRecord extends CustomerUser {
   authUserId: string;
   avatarUrl: string | null;
+  status?: 'active' | 'suspended';
   acceptedTermsAt: string;
   failedLoginAttempts: number;
   lockedUntil: string | null;

@@ -72,6 +72,14 @@ export function createAuthGuards(env: AppEnv, deps: AuthModuleDependencies): Aut
       throw new UnauthorizedError('Customer session is no longer valid.', null, 'UNAUTHORIZED');
     }
 
+    if (customer.status === 'suspended') {
+      await deps.sessions.revokeAllForPrincipal('customer', customer.id);
+      throw new ForbiddenError(
+        'Your account has been suspended. Please contact VIDEYA support.',
+        'ACCOUNT_SUSPENDED'
+      );
+    }
+
     assertAccountNotLocked(customer.lockedUntil);
 
     request.customerAuth = { customer, session };

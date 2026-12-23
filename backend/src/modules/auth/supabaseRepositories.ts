@@ -40,6 +40,7 @@ interface DbCustomerRow {
   email: string;
   mobile: string;
   avatar_url?: string | null;
+  status?: 'active' | 'suspended' | null;
   email_verified: boolean;
   mobile_verified: boolean;
   accepted_terms_at: string;
@@ -112,6 +113,7 @@ function mapCustomerRow(row: DbCustomerRow): CustomerRecord {
     email: row.email,
     mobile: row.mobile,
     avatarUrl: row.avatar_url ?? null,
+    status: row.status === 'suspended' ? 'suspended' : 'active',
     emailVerified: row.email_verified,
     mobileVerified: row.mobile_verified,
     role: 'customer',

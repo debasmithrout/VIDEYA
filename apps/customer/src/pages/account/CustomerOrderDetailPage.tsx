@@ -305,6 +305,7 @@ export function CustomerOrderDetailPage() {
           </section>
 
           {/* 7-Stage Order Tracking Timeline + Delivery OTP Verification */}
+          <Link className="inline-block py-3 underline text-sm" to={'/account/support?order=' + encodeURIComponent(order.id)}>Get Help With This Order</Link>
           <OrderTrackingTimeline
             stages={buildTrackingTimeline(order.timeline)}
             orderStatus={order.orderStatus}
@@ -453,9 +454,20 @@ export function CustomerOrderDetailPage() {
                     <FileText className="w-3.5 h-3.5 text-[var(--color-fuchsia)]" />
                     <span>{order.billing.invoiceNumber ?? 'Invoice pending backend'}</span>
                   </div>
-                  <span className="px-2 py-0.5 bg-[var(--color-ice-blue)] font-mono text-[10px] uppercase rounded-sharp">
-                    PDF Invoice in Phase 3/8
-                  </span>
+                  {order.billing.invoiceAvailable ? (
+                    <a
+                      href={`${(import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:5000/api/v1').replace(/\/+$/, '')}/customer/orders/${encodeURIComponent(order.id)}/invoice/pdf`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1 bg-[var(--color-deep-blue)] hover:bg-[var(--color-fuchsia)] text-white font-mono text-[10px] font-semibold uppercase rounded-sharp transition-colors"
+                    >
+                      Download PDF
+                    </a>
+                  ) : (
+                    <span className="px-2 py-0.5 bg-[var(--color-ice-blue)] font-mono text-[10px] uppercase rounded-sharp">
+                      Invoice Pending
+                    </span>
+                  )}
                 </div>
               </section>
             </div>

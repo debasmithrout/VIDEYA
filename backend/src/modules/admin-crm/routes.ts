@@ -342,6 +342,15 @@ export async function adminCrmRoutes(
         .single();
       if (error) throw new InternalServerError('Failed to update customer status.');
 
+      if (request.body.status === 'suspended') {
+        await db
+          .from('user_sessions')
+          .update({ revoked_at: new Date().toISOString() })
+          .eq('principal_type', 'customer')
+          .eq('principal_id', cid)
+          .is('revoked_at', null);
+      }
+
       await recordAdminMutationLog({
         auditRepo: options.auditRepo,
         staff: request.adminAuth!.staff,
