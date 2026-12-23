@@ -1,117 +1,149 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { getV1VisibleAdminNavItems } from '@/components/layout/AdminLayout';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import {
   AlertTriangle,
-  ArrowUpRight,
-  Boxes,
   Calendar,
   Clock,
   IndianRupee,
-  PackageCheck,
   RefreshCcw,
   ShoppingBag,
   TrendingUp,
-  Truck,
   Users,
+  Wallet,
 } from 'lucide-react';
-import { EmptyState, PageHeader, StatCard, StatusBadge } from '@/components/common/AdminPrimitives';
+import { PageHeader, SectionCard, StatCard, StatusBadge } from '@/components/common/AdminPrimitives';
+import { InventoryStatusCard } from '@/components/dashboard/InventoryStatusCard';
+import {
+  ContentStaffWorkspace,
+  InventoryStaffWorkspace,
+  ManagerWorkspace,
+  OrderStaffWorkspace,
+} from '@/components/dashboard/RoleWorkspaces';
+import { RecentOrdersCard } from '@/components/dashboard/RecentOrdersCard';
+import { SalesOverviewChart } from '@/components/dashboard/SalesOverviewChart';
+import {
+  CustomerActivityCard,
+  MarketingPerformanceCard,
+} from '@/components/dashboard/SecondaryInsightsRow';
+import { ShipmentStatusChart } from '@/components/dashboard/ShipmentStatusChart';
+import {
+  type TopProductItem,
+  TopSellingProductsCard,
+} from '@/components/dashboard/TopSellingProductsCard';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useAdminStore } from '@/context/AdminStoreContext';
-import {
-  FINANCIAL_BREAKDOWN_BY_RANGE,
-  REVENUE_TRENDS_30D,
-} from '@/fixtures/adminFixtures';
+import { FINANCIAL_BREAKDOWN_BY_RANGE } from '@/fixtures/adminFixtures';
+import { buildDevSellingGstDashboard } from '@/fixtures/sellingGstFixtures';
 import {
   fetchAdminDashboardSummary,
   type AdminDashboardSummaryDto,
 } from '@/services/adminOperationsService';
+import type { FinanceDatePreset, FinanceTrendGranularity, SalesTrendPoint } from '@/types/sellingGst';
 import { formatInr } from '@/utils/format';
 
 type DatePreset = 'today' | '7d' | '30d' | 'month' | 'custom';
 
+const PRESET_TO_FINANCE: Record<DatePreset, FinanceDatePreset> = {
+  today: 'today',
+  '7d': '7d',
+  '30d': '30d',
+  month: 'this_month',
+  custom: 'custom',
+};
+
+const EMPTY_TRENDS: Record<FinanceTrendGranularity, SalesTrendPoint[]> = {
+  daily: [],
+  weekly: [],
+  monthly: [],
+  yearly: [],
+};
+
 export function DashboardPage() {
   const { session, hasPermission } = useAdminAuth();
-  const { usingDevFixtures, orders, products, customers, preOrders, drops, returns, activityLogs } =
-    useAdminStore();
+  const {
+    usingDevFixtures,
+    loadingLiveModules,
+    liveSyncError,
+    refreshLiveModules,
+    orders,
+    products,
+    customers,
+    collections,
+    discounts,
+    drops,
+    shipments,
+    returns,
+    activityLogs,
+  } = useAdminStore();
 
   const canReadAnalytics = hasPermission('analytics:read');
+  const canReadFinance = hasPermission('finance:read');
   const canSeeFinancialDetails = hasPermission('analytics:financial_details');
   const canReadOrders = hasPermission('orders:read');
   const canReadCustomers = hasPermission('customers:read');
   const canReadInventory = hasPermission('inventory:read') || hasPermission('products:read');
-  const canReadPreOrders = hasPermission('preorders:read');
+  const canReadShipping = hasPermission('shipping:read');
   const canReadCollections = hasPermission('collections:read');
   const canReadReturns = hasPermission('returns:read');
   const canReadLogs = hasPermission('logs:read');
 
   const [datePreset, setDatePreset] = useState<DatePreset>('30d');
-  const [customStart, setCustomStart] = useState('2026-11-15');
-  const [customEnd, setCustomEnd] = useState('2026-12-02');
+  const [customStart, setCustomStart] = useState(() => {
+    const d = new Date(Date.now() + 5.5 * 3600 * 1000 - 29 * 86400 * 1000);
+    return d.toISOString().slice(0, 10);
+  });
+  const [customEnd, setCustomEnd] = useState(() => {
+    const d = new Date(Date.now() + 5.5 * 3600 * 1000);
+    return d.toISOString().slice(0, 10);
+  });
   const [remoteSummary, setRemoteSummary] = useState<AdminDashboardSummaryDto | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(!usingDevFixtures);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+
+  const loadSummary = useCallback(async () => {
+    if (usingDevFixtures || !hasPermission('dashboard:view')) {
+      setSummaryLoading(false);
+      setSummaryError(null);
+      return;
+    }
+    setSummaryLoading(true);
+    setSummaryError(null);
+    try {
+      const dto = await fetchAdminDashboardSummary();
+      setRemoteSummary(dto);
+    } catch (err) {
+      setRemoteSummary(null);
+      setSummaryError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach /api/v1/admin/dashboard/summary.'
+      );
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [usingDevFixtures, hasPermission]);
 
   useEffect(() => {
-    if (usingDevFixtures) return;
-    let active = true;
-    void fetchAdminDashboardSummary()
-      .then((dto) => {
-        if (active) setRemoteSummary(dto);
-      })
-      .catch(() => {
-        if (active) setRemoteSummary(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [usingDevFixtures]);
+    void loadSummary();
+  }, [loadSummary]);
 
-  const kpis = useMemo(() => {
-    const pendingOrders =
-      remoteSummary?.kpis?.pendingOrdersCount ??
-      orders.filter((o) => o.orderStatus === 'payment_pending' || o.orderStatus === 'confirmed')
-        .length;
-    const shippedOrders =
-      remoteSummary?.kpis?.shippedOrdersCount ??
-      orders.filter((o) => o.orderStatus === 'shipped' || o.orderStatus === 'out_for_delivery')
-        .length;
-    const deliveredOrders =
-      remoteSummary?.kpis?.deliveredOrdersCount ??
-      orders.filter((o) => o.orderStatus === 'delivered').length;
+  // Fixture telemetry derived consistently from official Admin & Finance fixture builders
+  const devFinance = useMemo(() => {
+    if (!usingDevFixtures) return null;
+    return buildDevSellingGstDashboard(
+      PRESET_TO_FINANCE[datePreset],
+      customStart,
+      customEnd,
+      datePreset === '7d' ? 'partial_missing_cogs' : 'complete'
+    );
+  }, [customEnd, customStart, datePreset, usingDevFixtures]);
 
-    let lowStockProducts = 0;
-    let outOfStockProducts = 0;
-    products.forEach((p) => {
-      const hasOos = p.variants.some((v) => v.stockQty === 0);
-      const hasLow = p.variants.some((v) => v.stockQty > 0 && v.stockQty <= v.lowStockThreshold);
-      if (hasOos) outOfStockProducts += 1;
-      if (hasLow) lowStockProducts += 1;
-    });
-
-    const activePreOrders = preOrders.filter(
-      (p) => p.status === 'Open' || p.status === 'Fulfillment'
-    ).length;
-    const upcomingDrops = drops.filter((d) => d.phase === 'upcoming').length;
-
-    return {
-      totalOrders: orders.length,
-      pendingOrders,
-      shippedOrders,
-      deliveredOrders,
-      totalCustomers: customers.length,
-      lowStockProducts,
-      outOfStockProducts,
-      activePreOrders,
-      upcomingDrops,
-      refundsAndReturns: returns.length,
-    };
-  }, [customers.length, drops, orders, preOrders, products, returns.length]);
-
-  const financial = useMemo(() => {
-    if (!usingDevFixtures) {
-      return null;
-    }
+  const financialRange = useMemo(() => {
+    if (!usingDevFixtures) return null;
     if (datePreset === 'custom') {
       return {
-        periodLabel: `Custom Range (${customStart} to ${customEnd} IST)`,
+        periodLabel: `Custom (${customStart} to ${customEnd} IST)`,
         grossSalesInr: 412600,
         discountsInr: 18400,
         refundsInr: 11490,
@@ -121,516 +153,573 @@ export function DashboardPage() {
         otherExpensesInr: null,
         estimatedGrossProfitInr: null,
         costCoverageNote:
-          'Custom range financial reconciliation requires backend COGS & ledger query (`/api/v1/admin/analytics/profit`). Profit cannot yet be calculated from revenue alone.',
+          'Custom range profit requires backend COGS & expense ledger query (`/api/v1/admin/analytics/profit`).',
       };
     }
     return FINANCIAL_BREAKDOWN_BY_RANGE[datePreset];
   }, [customEnd, customStart, datePreset, usingDevFixtures]);
 
-  const lowStockAlerts = useMemo(() => {
-    return products
-      .flatMap((p) =>
-        p.variants
-          .filter((v) => v.stockQty <= v.lowStockThreshold)
-          .map((v) => ({
-            productId: p.id,
-            productName: p.name,
-            sku: v.sku,
-            size: v.size,
-            stockQty: v.stockQty,
-            threshold: v.lowStockThreshold,
-          }))
-      )
-      .slice(0, 6);
-  }, [products]);
+  const kpis = useMemo(() => {
+    const lowStockVariants = products.reduce(
+      (sum, p) =>
+        sum +
+        p.variants.filter((v) => v.stockQty > 0 && v.stockQty <= v.lowStockThreshold).length,
+      0
+    );
+    const outOfStockVariants = products.reduce(
+      (sum, p) => sum + p.variants.filter((v) => v.stockQty <= 0).length,
+      0
+    );
+    const pendingOrders =
+      remoteSummary?.kpis?.pendingOrdersCount ??
+      orders.filter((o) => o.orderStatus === 'payment_pending' || o.orderStatus === 'confirmed')
+        .length;
 
-  const bestSelling = useMemo(() => {
-    if (!usingDevFixtures) return [];
-    return [
-      { id: 'prod-vdy-16', name: 'Kuro Fisherman Ribbed Sweater', units: 28, revenueInr: 321720 },
-      { id: 'prod-vdy-15', name: 'Vortex Insulated Puffer Jacket', units: 19, revenueInr: 417810 },
-      { id: 'prod-vdy-01', name: 'Kuro Architectural Blazer', units: 14, revenueInr: 265860 },
-      { id: 'prod-vdy-07', name: 'Apex Structured Interlock Hoodie', units: 24, revenueInr: 167760 },
-    ];
-  }, [usingDevFixtures]);
+    // Count orders placed on the latest calendar day present in loaded orders when today preset or dashboard summary
+    const todayOrdersCount = usingDevFixtures
+      ? orders.filter((o) => o.orderDateIst.includes('02 Dec 2026')).length
+      : null;
 
-  const trendsData = usingDevFixtures ? REVENUE_TRENDS_30D : [];
-  const maxRev = Math.max(...trendsData.map((t) => t.revenueInr), 1);
-  const maxOrd = Math.max(...trendsData.map((t) => t.ordersCount), 1);
+    return {
+      lowStockVariants: remoteSummary?.kpis?.lowStockVariantsCount ?? lowStockVariants,
+      outOfStockVariants: remoteSummary?.kpis?.outOfStockVariantsCount ?? outOfStockVariants,
+      pendingOrders,
+      totalOrders: orders.length,
+      todayOrdersCount,
+      totalCustomers: usingDevFixtures ? customers.length : null,
+      returnsCount: remoteSummary?.kpis?.pendingReturnsCount ?? returns.length,
+    };
+  }, [customers.length, orders, products, remoteSummary, returns.length, usingDevFixtures]);
+
+  const topSellingItems: TopProductItem[] = useMemo(() => {
+    if (!usingDevFixtures || !devFinance) return [];
+    return [...devFinance.productRows]
+      .sort((a, b) => b.netSalesInr - a.netSalesInr)
+      .slice(0, 5)
+      .map((row) => ({
+        productId: row.productId,
+        name: row.name,
+        sku: row.sku,
+        unitsSold: row.unitsSold,
+        revenueInr: row.netSalesInr,
+        availableStock: null,
+      }));
+  }, [devFinance, usingDevFixtures]);
+
+  const activeLogs =
+    remoteSummary?.recentLogs && remoteSummary.recentLogs.length > 0
+      ? remoteSummary.recentLogs
+      : activityLogs;
+
+  const isLoading = !usingDevFixtures && (summaryLoading || loadingLiveModules);
+
+  if (!hasPermission('dashboard:view')) return <p role="alert">Dashboard access unavailable.</p>;
+
+  // Stage R — One shared Admin app, role-tailored operational landing views ("Jaisa naam, waisa kaam")
+  if (session.role !== 'OWNER') {
+    const sharedWorkspaceProps = {
+      loading: isLoading,
+      usingDevFixtures,
+      hasBackendError: Boolean(summaryError || liveSyncError),
+      errorMessage: summaryError || liveSyncError,
+      onRefresh: () => {
+        void Promise.all([loadSummary(), refreshLiveModules()]);
+      },
+      orders,
+      products,
+      collections,
+      drops,
+      shipments,
+      returns,
+      activityLogs: activeLogs,
+      pendingOrdersCount: kpis.pendingOrders,
+      lowStockCount: kpis.lowStockVariants,
+      outOfStockCount: kpis.outOfStockVariants,
+      allowedPaths: new Set(getV1VisibleAdminNavItems(hasPermission).map(item => item.to)),
+      canManageInventory: hasPermission('inventory:write'),
+      pendingReturnsCount: usingDevFixtures ? kpis.returnsCount : remoteSummary?.kpis?.pendingReturnsCount,
+      canReadFinance,
+    };
+
+    if (session.role === 'MANAGER') {
+      return <ManagerWorkspace {...sharedWorkspaceProps} />;
+    }
+    if (session.role === 'ORDER_STAFF') {
+      return <OrderStaffWorkspace {...sharedWorkspaceProps} />;
+    }
+    if (session.role === 'CONTENT_STAFF') {
+      return <ContentStaffWorkspace {...sharedWorkspaceProps} />;
+    }
+    if (session.role === 'INVENTORY_STAFF') {
+      return <InventoryStaffWorkspace {...sharedWorkspaceProps} />;
+    }
+    if (session.role === 'CUSTOMER_SUPPORT') {
+      return <Navigate to="/support" replace />;
+    }
+    return <p role="alert">Workspace unavailable.</p>;
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={`OPERATIONS OVERVIEW · ${session.role}`}
-        title="Executive Dashboard"
-        description="Live operational overview across VIDEYA orders, size-wise inventory, pre-orders, drops, and separated revenue vs cost telemetry."
+        eyebrow={`COMMAND CENTER · ${session.role}`}
+        title="Executive Command Center"
+        description="Unified telemetry across VIDEYA revenue, IST order fulfillment, SKU inventory health, shipments, and collection performance."
         actions={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ['today', 'Today'],
-                ['7d', 'Last 7 Days'],
-                ['30d', 'Last 30 Days'],
-                ['month', 'This Month'],
-                ['custom', 'Custom Range'],
-              ] as Array<[DatePreset, string]>
-            ).map(([key, label]) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Dashboard date range"
+              className="inline-flex flex-wrap bg-white border border-[#E2E8F0] rounded-[10px] p-1 gap-0.5 shadow-sm"
+            >
+              {(
+                [
+                  ['today', 'Today'],
+                  ['7d', 'Last 7D'],
+                  ['30d', 'Last 30D'],
+                  ['month', 'This Month'],
+                  ['custom', 'Custom'],
+                ] as Array<[DatePreset, string]>
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setDatePreset(key)}
+                  aria-pressed={datePreset === key}
+                  className={`min-h-[34px] px-3 py-1 text-xs font-medium rounded-[7px] transition-colors cursor-pointer ${
+                    datePreset === key
+                      ? 'bg-[#0A84FF] text-white font-semibold shadow-sm'
+                      : 'text-[#64748B] hover:text-[#111827] hover:bg-[#F5F7FA]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {!usingDevFixtures && (
               <button
-                key={key}
                 type="button"
-                onClick={() => setDatePreset(key)}
-                className={`px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] border rounded-sharp transition-colors cursor-pointer ${
-                  datePreset === key
-                    ? 'bg-[#DB0D75] border-[#DB0D75] text-white'
-                    : 'bg-white border-[var(--border-subtle)] text-[#134371] hover:border-[#DB0D75]'
-                }`}
+                onClick={() => {
+                  void Promise.all([loadSummary(), refreshLiveModules()]);
+                }}
+                className="min-h-[40px] px-3.5 py-2 bg-white border border-[#E2E8F0] hover:border-[#0A84FF] text-[#111827] hover:text-[#0A84FF] rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                {label}
+                <RefreshCcw className="w-3.5 h-3.5" /> Refresh
               </button>
-            ))}
+            )}
           </div>
         }
       />
 
       {datePreset === 'custom' && (
-        <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-3.5 flex flex-wrap items-center gap-3 text-xs">
-          <Calendar className="w-4 h-4 text-[#DB0D75]" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] font-semibold">
-            IST DATE WINDOW:
+        <div className="bg-white border border-[#E2E8F0] rounded-[12px] p-4 flex flex-wrap items-center gap-3 text-xs shadow-sm">
+          <Calendar className="w-4 h-4 text-[#0A84FF]" />
+          <span className="font-mono text-[11px] uppercase tracking-[0.1em] font-semibold text-[#111827]">
+            IST Window:
           </span>
           <input
             type="date"
             aria-label="Custom start date"
             value={customStart}
             onChange={(e) => setCustomStart(e.target.value)}
-            className="px-2.5 py-1 border border-[var(--border-strong)] rounded-sharp font-mono text-xs"
+            className="min-h-[36px] px-2.5 py-1 border border-[#E2E8F0] focus:border-[#0A84FF] focus:outline-none rounded-[8px] font-mono text-xs text-[#111827]"
           />
-          <span className="font-mono text-xs">to</span>
+          <span className="text-[#64748B]">to</span>
           <input
             type="date"
             aria-label="Custom end date"
             value={customEnd}
             onChange={(e) => setCustomEnd(e.target.value)}
-            className="px-2.5 py-1 border border-[var(--border-strong)] rounded-sharp font-mono text-xs"
+            className="min-h-[36px] px-2.5 py-1 border border-[#E2E8F0] focus:border-[#0A84FF] focus:outline-none rounded-[8px] font-mono text-xs text-[#111827]"
           />
         </div>
       )}
 
-      {/* Permission-Scoped Business KPI Cards */}
-      <section aria-label="Key Business Metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {canReadAnalytics && (
-          <StatCard
-            label="Total Revenue (Net)"
-            value={financial ? formatInr(financial.netRevenueInr) : 'AWAITING API'}
-            subtext={
-              financial
-                ? `Gross: ${formatInr(financial.grossSalesInr)} · Not profit`
-                : 'Live revenue requires /api/v1/admin/dashboard/summary'
-            }
-            accent
-            icon={<IndianRupee className="w-4 h-4" />}
-          />
-        )}
-        {canReadOrders && (
-          <>
-            <StatCard
-              label="Total Orders"
-              value={usingDevFixtures ? kpis.totalOrders : 'AWAITING API'}
-              subtext={
-                usingDevFixtures
-                  ? `${kpis.pendingOrders} pending confirmation`
-                  : 'Connect /api/v1/admin/orders'
-              }
-              icon={<ShoppingBag className="w-4 h-4" />}
-            />
-            <StatCard
-              label="Pending Orders"
-              value={usingDevFixtures ? kpis.pendingOrders : 'AWAITING API'}
-              subtext={usingDevFixtures ? 'Awaiting confirmation' : 'Connect /api/v1/admin/orders'}
-              accent={kpis.pendingOrders > 0}
-              icon={<Clock className="w-4 h-4" />}
-            />
-            <StatCard
-              label="Orders Shipped"
-              value={usingDevFixtures ? kpis.shippedOrders : 'AWAITING API'}
-              subtext={usingDevFixtures ? 'In courier transit' : 'Connect /api/v1/admin/orders'}
-              icon={<Truck className="w-4 h-4" />}
-            />
-            <StatCard
-              label="Orders Delivered"
-              value={usingDevFixtures ? kpis.deliveredOrders : 'AWAITING API'}
-              subtext={usingDevFixtures ? 'Completed fulfillments' : 'Connect /api/v1/admin/orders'}
-              icon={<PackageCheck className="w-4 h-4" />}
-            />
-          </>
-        )}
-        {canReadCustomers && (
-          <StatCard
-            label="Total Customers"
-            value={usingDevFixtures ? kpis.totalCustomers : 'AWAITING API'}
-            subtext={usingDevFixtures ? 'Registered profiles (masked PII)' : 'Connect /api/v1/admin/customers'}
-            icon={<Users className="w-4 h-4" />}
-          />
-        )}
-        {canReadInventory && (
-          <>
-            <StatCard
-              label="Low-Stock Products"
-              value={usingDevFixtures ? kpis.lowStockProducts : 'AWAITING API'}
-              subtext={usingDevFixtures ? 'At or below threshold' : 'Connect /api/v1/admin/inventory'}
-              accent={kpis.lowStockProducts > 0}
-              icon={<AlertTriangle className="w-4 h-4" />}
-            />
-            <StatCard
-              label="Out-of-Stock Products"
-              value={usingDevFixtures ? kpis.outOfStockProducts : 'AWAITING API'}
-              subtext={usingDevFixtures ? 'Products with zero-qty sizes' : 'Connect /api/v1/admin/inventory'}
-              accent={kpis.outOfStockProducts > 0}
-              icon={<Boxes className="w-4 h-4" />}
-            />
-          </>
-        )}
-        {canReadPreOrders && (
-          <StatCard
-            label="Active Pre-Orders"
-            value={usingDevFixtures ? kpis.activePreOrders : 'AWAITING API'}
-            subtext={usingDevFixtures ? 'Open or in production' : 'Connect /api/v1/admin/pre-orders'}
-            icon={<TrendingUp className="w-4 h-4" />}
-          />
-        )}
-        {canReadCollections && (
-          <StatCard
-            label="Upcoming Drops"
-            value={usingDevFixtures ? kpis.upcomingDrops : 'AWAITING API'}
-            subtext={usingDevFixtures ? 'Scheduled in IST' : 'Connect /api/v1/admin/collections'}
-            icon={<Calendar className="w-4 h-4" />}
-          />
-        )}
-        {canReadReturns && (
-          <StatCard
-            label="Refunds & Returns"
-            value={usingDevFixtures ? kpis.refundsAndReturns : 'AWAITING API'}
-            subtext={usingDevFixtures ? 'Active exchange / refund queue' : 'Connect /api/v1/admin/returns'}
-            icon={<RefreshCcw className="w-4 h-4" />}
-          />
-        )}
-        {canReadAnalytics && (
-          <div className="bg-[#134371] text-white border border-[#134371] rounded-arch p-4 flex flex-col justify-between gap-2 card-elevation">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[10px] tracking-[0.16em] uppercase text-[#D8E2EB] font-semibold">
-                PROFIT DISCLOSURE ({financial?.periodLabel ?? 'LIVE'})
-              </span>
-              <StatusBadge label="REVENUE ≠ PROFIT" tone="fuchsia" />
-            </div>
+      {/* Truthful API Notice Banner when Live Backend Fails */}
+      {!usingDevFixtures && (summaryError || liveSyncError) && (
+        <div
+          role="alert"
+          className="bg-[#DC2626]/[0.06] border border-[#DC2626]/25 rounded-[12px] p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
             <div>
-              <p className="font-editorial text-xl font-bold">
-                {financial && financial.estimatedGrossProfitInr !== null && canSeeFinancialDetails
-                  ? `Est. ${formatInr(financial.estimatedGrossProfitInr)}`
-                  : canSeeFinancialDetails
-                    ? 'Awaiting Financial Ledger'
-                    : 'Restricted (OWNER ONLY)'}
+              <p className="font-semibold text-[#111827]">
+                Backend Telemetry Temporarily Unavailable
               </p>
-              <p className="text-[11px] text-[#D8E2EB] mt-1 leading-snug">
-                {canSeeFinancialDetails
-                  ? financial?.costCoverageNote ?? 'See Selling & GST Count for live backend profit telemetry.'
-                  : 'Financial cost & gross profit details require OWNER permission.'}
+              <p className="text-[#64748B] mt-0.5">
+                {summaryError || liveSyncError} Metrics below never display fabricated placeholders.
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              void Promise.all([loadSummary(), refreshLiveModules()]);
+            }}
+            className="px-3 py-1.5 bg-white border border-[#E2E8F0] hover:border-[#DC2626] text-[#111827] rounded-[8px] font-semibold cursor-pointer"
+          >
+            Retry Sync
+          </button>
+        </div>
+      )}
+
+      {/* 1. Primary 4 KPI Cards */}
+      <section
+        aria-label="Primary Command Center KPIs"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+      >
+        {canReadAnalytics || canReadFinance ? (
+          <StatCard
+            label="Total Sales"
+            tone="accent"
+            loading={isLoading}
+            errorMessage={!usingDevFixtures && summaryError ? 'Awaiting finance API' : null}
+            value={financialRange ? formatInr(financialRange.grossSalesInr) : 'Awaiting API'}
+            subtext={
+              financialRange
+                ? `${financialRange.periodLabel} · Gross before deductions`
+                : 'Connect /api/v1/admin/finance/overview'
+            }
+            delta={
+              devFinance?.overview.deltasPercent?.grossProductSales !== undefined
+                ? {
+                    valueLabel: `+${devFinance.overview.deltasPercent.grossProductSales}%`,
+                    direction: 'up',
+                  }
+                : null
+            }
+            icon={<IndianRupee className="w-4 h-4" />}
+          />
+        ) : (
+          <StatCard
+            label="Total Sales"
+            value="Restricted"
+            subtext="Requires analytics or finance read role"
+            icon={<IndianRupee className="w-4 h-4" />}
+          />
+        )}
+
+        {canReadOrders && (
+          <StatCard
+            label="Orders Today"
+            loading={isLoading}
+            value={
+              usingDevFixtures && kpis.todayOrdersCount !== null
+                ? kpis.todayOrdersCount
+                : 'Awaiting API'
+            }
+            subtext={
+              usingDevFixtures
+                ? `${kpis.totalOrders} total orders loaded`
+                : 'Live today count requires /admin/dashboard/summary'
+            }
+            delta={
+              devFinance?.overview.deltasPercent?.totalOrders !== undefined
+                ? {
+                    valueLabel: `+${devFinance.overview.deltasPercent.totalOrders}%`,
+                    direction: 'up',
+                  }
+                : null
+            }
+            icon={<ShoppingBag className="w-4 h-4" />}
+          />
+        )}
+
+        {canReadInventory && (
+          <StatCard
+            label="Low Stock Items"
+            tone={kpis.lowStockVariants > 0 || kpis.outOfStockVariants > 0 ? 'warning' : 'success'}
+            loading={isLoading}
+            value={
+              usingDevFixtures || products.length > 0 || remoteSummary
+                ? kpis.lowStockVariants
+                : 'Awaiting API'
+            }
+            subtext={
+              usingDevFixtures || products.length > 0 || remoteSummary
+                ? `${kpis.outOfStockVariants} variants completely out of stock`
+                : 'Connect /api/v1/admin/products'
+            }
+            icon={<AlertTriangle className="w-4 h-4" />}
+          />
+        )}
+
+        {canReadCustomers ? (
+          <StatCard
+            label="Total Customers"
+            loading={isLoading}
+            value={
+              usingDevFixtures && kpis.totalCustomers !== null
+                ? kpis.totalCustomers
+                : 'Awaiting API'
+            }
+            subtext={
+              usingDevFixtures
+                ? 'Active profiles (masked PII)'
+                : 'Connect /api/v1/admin/customers'
+            }
+            icon={<Users className="w-4 h-4" />}
+          />
+        ) : (
+          <StatCard
+            label="Pending Returns"
+            loading={isLoading}
+            value={
+              canReadReturns && (usingDevFixtures || remoteSummary)
+                ? kpis.returnsCount
+                : 'Restricted'
+            }
+            subtext="Role-scoped operations counter"
+            icon={<RefreshCcw className="w-4 h-4" />}
+          />
         )}
       </section>
 
-      {/* Trend Charts: Revenue vs Order Volume */}
-      {(canReadAnalytics || canReadOrders) && (
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {canReadAnalytics && (
-            <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <span className="eyebrow-label text-[#DB0D75] font-semibold">WEEKLY TELEMETRY</span>
-                  <h2 className="text-lg font-bold text-[#134371] uppercase mt-0.5">
-                    Revenue Trend (INR)
-                  </h2>
-                </div>
-                <Link
-                  to="/selling-gst"
-                  className="font-mono text-[11px] uppercase text-[#134371] hover:text-[#DB0D75] inline-flex items-center gap-1"
-                >
-                  SELLING &amp; GST <ArrowUpRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-              {trendsData.length === 0 ? (
-                <EmptyState
-                  title="Revenue Trends Awaiting API"
-                  message="Open Selling & GST Count for live /api/v1/admin/finance/sales-trends."
-                />
-              ) : (
-                <div className="space-y-3">
-                  {trendsData.map((pt) => {
-                    const widthPct = Math.max(8, Math.round((pt.revenueInr / maxRev) * 100));
-                    return (
-                      <div key={pt.label} className="space-y-1">
-                        <div className="flex justify-between text-xs font-mono">
-                          <span className="text-[#134371] font-medium">{pt.label}</span>
-                          <span className="font-semibold">{formatInr(pt.revenueInr)}</span>
-                        </div>
-                        <div className="h-2.5 bg-[#D8E2EB] rounded-sharp overflow-hidden">
-                          <div
-                            className="h-full bg-[#134371]"
-                            style={{ width: `${widthPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+      {/* 2. Secondary Financial & Fulfillment KPI Row (Strictly Non-Invented & RBAC-Gated) */}
+      {(canReadAnalytics || canReadFinance || canReadOrders || canReadReturns) && (
+        <section
+          aria-label="Secondary Financial and Operational KPIs"
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+        >
+          {(canReadAnalytics || canReadFinance) && (
+            <StatCard
+              label="Net Revenue (Not Profit)"
+              loading={isLoading}
+              value={financialRange ? formatInr(financialRange.netRevenueInr) : 'Awaiting API'}
+              subtext={
+                financialRange
+                  ? `Discounts -${formatInr(financialRange.discountsInr)} · Refunds -${formatInr(financialRange.refundsInr)}`
+                  : 'See Selling & GST Count for live ledger'
+              }
+              delta={
+                devFinance?.overview.deltasPercent?.netRevenue !== undefined
+                  ? {
+                      valueLabel: `+${devFinance.overview.deltasPercent.netRevenue}%`,
+                      direction: 'up',
+                    }
+                  : null
+              }
+              icon={<TrendingUp className="w-4 h-4" />}
+            />
+          )}
+
+          {(canReadAnalytics || canReadFinance) && (
+            <StatCard
+              label="Gross Profit (Est.)"
+              tone={
+                !canSeeFinancialDetails
+                  ? 'default'
+                  : financialRange?.estimatedGrossProfitInr !== null
+                  ? 'success'
+                  : 'warning'
+              }
+              loading={isLoading}
+              value={
+                !canSeeFinancialDetails
+                  ? 'OWNER ONLY'
+                  : financialRange && financialRange.estimatedGrossProfitInr !== null
+                  ? formatInr(financialRange.estimatedGrossProfitInr)
+                  : financialRange
+                  ? 'COGS Incomplete'
+                  : 'Awaiting API'
+              }
+              subtext={
+                !canSeeFinancialDetails
+                  ? 'Requires `analytics:financial_details` permission'
+                  : financialRange?.costCoverageNote ?? 'See Selling & GST Count for profit ledger'
+              }
+              icon={<Wallet className="w-4 h-4" />}
+            />
           )}
 
           {canReadOrders && (
-            <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <span className="eyebrow-label text-[#DB0D75] font-semibold">FULFILLMENT VOLUME</span>
-                  <h2 className="text-lg font-bold text-[#134371] uppercase mt-0.5">
-                    Order Trend (Count)
-                  </h2>
-                </div>
-                <Link
-                  to="/orders"
-                  className="font-mono text-[11px] uppercase text-[#134371] hover:text-[#DB0D75] inline-flex items-center gap-1"
-                >
-                  ALL ORDERS <ArrowUpRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-              {trendsData.length === 0 ? (
-                <EmptyState
-                  title="Order Volume Awaiting API"
-                  message="Requires /api/v1/admin/dashboard/summary endpoint deployment."
-                />
-              ) : (
-                <div className="space-y-3">
-                  {trendsData.map((pt) => {
-                    const widthPct = Math.max(8, Math.round((pt.ordersCount / maxOrd) * 100));
-                    return (
-                      <div key={pt.label} className="space-y-1">
-                        <div className="flex justify-between text-xs font-mono">
-                          <span className="text-[#134371] font-medium">{pt.label}</span>
-                          <span className="font-semibold">{pt.ordersCount} orders</span>
-                        </div>
-                        <div className="h-2.5 bg-[#D8E2EB] rounded-sharp overflow-hidden">
-                          <div
-                            className="h-full bg-[#DB0D75]"
-                            style={{ width: `${widthPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <StatCard
+              label="Pending Orders"
+              tone={kpis.pendingOrders > 0 ? 'warning' : 'default'}
+              loading={isLoading}
+              value={
+                usingDevFixtures || orders.length > 0 || remoteSummary
+                  ? kpis.pendingOrders
+                  : 'Awaiting API'
+              }
+              subtext="Payment pending or awaiting confirmation"
+              icon={<Clock className="w-4 h-4" />}
+            />
+          )}
+
+          {canReadReturns && (
+            <StatCard
+              label="Returns Queue"
+              tone={kpis.returnsCount > 0 ? 'accent' : 'default'}
+              loading={isLoading}
+              value={
+                usingDevFixtures || returns.length > 0 || remoteSummary
+                  ? kpis.returnsCount
+                  : 'Awaiting API'
+              }
+              subtext="Active exchanges & refund requests"
+              icon={<RefreshCcw className="w-4 h-4" />}
+            />
           )}
         </section>
       )}
 
-      {/* Operational Lists Grid */}
-      {(canReadOrders || canReadInventory) && (
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {canReadOrders && (
-            <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-bold text-[#134371] uppercase">Recent Orders</h2>
-                <Link
-                  to="/orders"
-                  className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#DB0D75] font-semibold"
-                >
-                  MANAGE ORDERS →
-                </Link>
-              </div>
-              {orders.length === 0 ? (
-                <EmptyState
-                  title="No Orders Loaded"
-                  message="Connect /api/v1/admin/orders or enable Dev Fixtures in local development."
-                />
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-[var(--border-subtle)] font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                        <th className="py-2 pr-3">Order</th>
-                        <th className="py-2 pr-3">Customer</th>
-                        <th className="py-2 pr-3">Status</th>
-                        <th className="py-2 pr-3">Payment</th>
-                        <th className="py-2 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)]">
-                      {orders.map((ord) => (
-                        <tr key={ord.id}>
-                          <td className="py-2.5 pr-3 font-mono font-semibold">{ord.orderNumber}</td>
-                          <td className="py-2.5 pr-3">{ord.customerName}</td>
-                          <td className="py-2.5 pr-3">
-                            <StatusBadge
-                              label={ord.orderStatus.replace(/_/g, ' ')}
-                              tone={
-                                ord.orderStatus === 'payment_pending' ||
-                                ord.orderStatus === 'confirmed'
-                                  ? 'fuchsia'
-                                  : 'ice'
-                              }
-                            />
-                          </td>
-                          <td className="py-2.5 pr-3 font-mono uppercase text-[10px]">
-                            {ord.paymentStatus}
-                          </td>
-                          <td className="py-2.5 text-right font-mono font-semibold">
-                            {formatInr(ord.totalAmountInr)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+      {/* 3. Main Charts & Stock Row: Sales Overview (8 cols) + Inventory Status (4 cols) */}
+      {(canReadAnalytics || canReadFinance || canReadInventory) && (
+        <section
+          aria-label="Sales Overview and Inventory Health"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+        >
+          {(canReadAnalytics || canReadFinance) && (
+            <div className={canReadInventory ? 'lg:col-span-8' : 'lg:col-span-12'}>
+              <SalesOverviewChart
+                trendsByGranularity={devFinance ? devFinance.trends : EMPTY_TRENDS}
+                loading={isLoading}
+                errorMessage={!usingDevFixtures && summaryError ? summaryError : null}
+                onRetry={() => {
+                  void loadSummary();
+                }}
+                showFinanceLink={canReadFinance}
+              />
             </div>
           )}
 
           {canReadInventory && (
-            <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-bold text-[#134371] uppercase">Low-Stock Alerts</h2>
-                <Link
-                  to="/inventory"
-                  className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#DB0D75] font-semibold"
-                >
-                  ADJUST →
-                </Link>
-              </div>
-              {lowStockAlerts.length === 0 ? (
-                <EmptyState
-                  title="No Low-Stock Alerts"
-                  message="All loaded variants are above threshold or awaiting live inventory sync."
-                />
-              ) : (
-                <ul className="space-y-2.5">
-                  {lowStockAlerts.map((item) => (
-                    <li
-                      key={item.sku}
-                      className="p-2.5 bg-[#D8E2EB]/35 border border-[var(--border-subtle)] rounded-sharp flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#134371] truncate">{item.productName}</p>
-                        <p className="font-mono text-[10px] text-[var(--ink-muted)]">
-                          {item.sku} · Size {item.size}
-                        </p>
-                      </div>
-                      <StatusBadge
-                        label={item.stockQty === 0 ? 'OUT OF STOCK' : `${item.stockQty} LEFT`}
-                        tone={item.stockQty === 0 ? 'fuchsia' : 'navy'}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
+            <div className={canReadAnalytics || canReadFinance ? 'lg:col-span-4' : 'lg:col-span-12'}>
+              <InventoryStatusCard
+                products={products}
+                loading={isLoading}
+                canManageInventory={hasPermission('inventory:read')}
+              />
             </div>
           )}
         </section>
       )}
 
-      {/* Best Selling + Upcoming Drops + Recent Activity */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {canReadAnalytics && (
-          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
-            <h2 className="text-base font-bold text-[#134371] uppercase mb-3">Best-Selling Products</h2>
-            {bestSelling.length === 0 ? (
-              <p className="text-xs text-[var(--ink-muted)]">
-                Best-selling product telemetry awaits backend `/admin/dashboard/summary` or `/admin/finance/products`.
-              </p>
-            ) : (
-              <ul className="space-y-2.5 text-xs">
-                {bestSelling.map((prod) => (
-                  <li
-                    key={prod.id}
-                    className="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)] last:border-b-0 last:pb-0"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <p className="font-semibold truncate">{prod.name}</p>
-                      <p className="font-mono text-[10px] text-[var(--ink-muted)]">{prod.units} units</p>
-                    </div>
-                    <span className="font-mono font-semibold shrink-0">{formatInr(prod.revenueInr)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
-        {canReadCollections && (
-          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-[#134371] uppercase">Drop Schedule (IST)</h2>
-              <Link to="/collections" className="font-mono text-[10px] text-[#DB0D75] font-semibold">
-                SCHEDULER →
-              </Link>
+      {/* 4. Fulfillment & Logistics Row: Recent Orders (8 cols) + Shipment Donut (4 cols) */}
+      {(canReadOrders || canReadShipping) && (
+        <section
+          aria-label="Orders, Top Products, and Shipment Telemetry"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+        >
+          {canReadOrders && (
+            <div className={canReadShipping ? 'lg:col-span-8' : 'lg:col-span-12'}>
+              <RecentOrdersCard showAmounts={canReadFinance} orders={orders} loading={isLoading} />
             </div>
-            {drops.length === 0 ? (
-              <p className="text-xs text-[var(--ink-muted)]">No drop schedules loaded.</p>
-            ) : (
-              <ul className="space-y-2.5 text-xs">
-                {drops.map((d) => (
-                  <li
-                    key={d.id}
-                    className="p-2.5 border border-[var(--border-subtle)] rounded-sharp space-y-1"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-[10px] font-bold">{d.code}</span>
-                      <StatusBadge
-                        label={d.phase}
-                        tone={d.phase === 'live' ? 'fuchsia' : d.phase === 'upcoming' ? 'navy' : 'ice'}
-                      />
-                    </div>
-                    <p className="font-semibold text-[#134371]">{d.title}</p>
-                    <p className="font-mono text-[10px] text-[var(--ink-muted)]">
-                      Launch: {d.launchDateIst.replace('T', ' ')} IST
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+          )}
 
-        {canReadLogs && (
-          <div className="bg-white border border-[var(--border-subtle)] rounded-arch p-5 card-elevation">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-[#134371] uppercase">Recent Admin Activity</h2>
-              <Link to="/activity-logs" className="font-mono text-[10px] text-[#DB0D75] font-semibold">
-                ALL LOGS →
-              </Link>
+          {canReadShipping && (
+            <div className={canReadOrders ? 'lg:col-span-4' : 'lg:col-span-12'}>
+              <ShipmentStatusChart shipments={shipments} loading={isLoading} />
             </div>
-            {activityLogs.length === 0 ? (
-              <p className="text-xs text-[var(--ink-muted)]">No activity log entries loaded.</p>
-            ) : (
-              <ul className="space-y-2.5 text-xs">
-                {activityLogs.slice(0, 5).map((log) => (
-                  <li
-                    key={log.id}
-                    className="pb-2 border-b border-[var(--border-subtle)] last:border-b-0 last:pb-0"
+          )}
+        </section>
+      )}
+
+      {/* 5. Product Performance & Customer Insights Row */}
+      {(canReadAnalytics || canReadFinance || canReadCustomers) && (
+        <section
+          aria-label="Product Performance and Customer Insights"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+        >
+          {(canReadAnalytics || canReadFinance) && (
+            <div className={canReadCustomers ? 'lg:col-span-7' : 'lg:col-span-12'}>
+              <TopSellingProductsCard
+                items={topSellingItems}
+                products={products}
+                loading={isLoading}
+                unavailableReason={
+                  usingDevFixtures
+                    ? null
+                    : 'Awaiting live backend `/api/v1/admin/finance/products` sales totals.'
+                }
+              />
+            </div>
+          )}
+
+          {canReadCustomers && (
+            <div className={canReadAnalytics || canReadFinance ? 'lg:col-span-5' : 'lg:col-span-12'}>
+              <CustomerActivityCard
+                customers={customers}
+                totalCustomersOverride={usingDevFixtures ? kpis.totalCustomers : null}
+                growthPercent={null}
+                usingDevFixtures={usingDevFixtures}
+                canReadCustomers={canReadCustomers}
+                loading={isLoading}
+              />
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 6. Marketing & Collections Performance + Operational Audit Stream */}
+      {(canReadCollections || canReadLogs) && (
+        <section
+          aria-label="Customer Activity and Marketing Performance"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+        >
+          {canReadCollections && (
+            <div className={canReadLogs ? 'lg:col-span-7' : 'lg:col-span-12'}>
+              <MarketingPerformanceCard
+                collections={collections}
+                products={products}
+                productFinanceRows={devFinance ? devFinance.productRows : []}
+                discounts={discounts}
+                drops={drops}
+                usingDevFixtures={usingDevFixtures}
+                canReadCollections={canReadCollections}
+                loading={isLoading}
+              />
+            </div>
+          )}
+
+          {canReadLogs && (
+            <div className={canReadCollections ? 'lg:col-span-5' : 'lg:col-span-12'}>
+              <SectionCard
+                eyebrow="IMMUTABLE AUDIT STREAM"
+                title="Recent Admin Activity"
+                className="h-full flex flex-col justify-between"
+                action={
+                  <Link
+                    to="/activity-logs"
+                    className="text-xs font-semibold text-[#0A84FF] hover:text-[#0066CC]"
                   >
-                    <p className="font-semibold text-[#134371]">{log.action}</p>
-                    <p className="text-[11px] text-[var(--ink-secondary)]">{log.resourceLabel}</p>
-                    <p className="font-mono text-[10px] text-[var(--ink-muted)] mt-0.5">
-                      {log.adminName} · {log.timestampIst}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
+                    All Logs →
+                  </Link>
+                }
+              >
+                {activeLogs.length === 0 ? (
+                  <p className="text-xs text-[#64748B]">
+                    No activity log entries loaded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {activeLogs.slice(0, 4).map((log) => (
+                      <div
+                        key={log.id}
+                        className="p-3 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#111827] truncate">
+                            {log.action}
+                          </span>
+                          <StatusBadge label={log.resourceType} tone="neutral" />
+                        </div>
+                        <p className="text-xs text-[#64748B] truncate">{log.resourceLabel}</p>
+                        <p className="font-mono text-[10px] text-[#64748B] pt-0.5">
+                          {log.adminName} · {log.timestampIst}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </SectionCard>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

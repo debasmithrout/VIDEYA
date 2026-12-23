@@ -628,6 +628,7 @@ export async function registerApiRoutes(
         supportRepo: supabaseClientsForSupport
           ? new SupabaseSupportTicketRepository(supabaseClientsForSupport.adminClient)
           : undefined,
+        authDeps,
       });
       await v1App.register(platformExtensionsRoutes, {
         supabaseAdminClient: supabaseClientsForSupport?.adminClient ?? null,

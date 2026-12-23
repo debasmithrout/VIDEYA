@@ -6,7 +6,9 @@ import {
   createSuccessEnvelopeSchema,
   ErrorEnvelopeSchema,
 } from '../../utils/response.js';
-import type { NotificationDispatcherPort } from '../auth/ports.js';
+import { CUSTOMER_SESSION_COOKIE } from '../auth/cookies.js';
+import { hashWithSecret } from '../auth/crypto.js';
+import type { AuthModuleDependencies, NotificationDispatcherPort } from '../auth/ports.js';
 import type { SupportTicketRepositoryPort } from './ports.js';
 import { SupportService } from './service.js';
 import {
@@ -18,6 +20,7 @@ export interface SupportRoutesOptions {
   env: AppEnv;
   notifications?: NotificationDispatcherPort;
   supportRepo?: SupportTicketRepositoryPort;
+  authDeps?: Pick<AuthModuleDependencies, 'sessions' | 'customers'>;
 }
 
 /**
@@ -57,7 +60,32 @@ export async function supportRoutes(
       },
     },
     async (request, reply) => {
-      const result = await service.submitTicket(request.body);
+      // Derive customer_id strictly from a verified customer session cookie when present;
+      // never trust a client-supplied customer ID.
+      let authenticatedCustomerId: string | null = null;
+      const rawToken = request.cookies?.[CUSTOMER_SESSION_COOKIE];
+      const cookieSecret = options.env.auth.cookieSecret;
+      if (rawToken && cookieSecret && options.authDeps) {
+        try {
+          const tokenHash = hashWithSecret(rawToken, cookieSecret);
+          const session = await options.authDeps.sessions.findActiveSessionByTokenHash(
+            tokenHash,
+            'customer'
+          );
+          if (session) {
+            const customer = await options.authDeps.customers.findById(session.principalId);
+            if (customer && customer.status !== 'suspended') {
+              authenticatedCustomerId = customer.id;
+            }
+          }
+        } catch {
+          authenticatedCustomerId = null;
+        }
+      }
+
+      const result = await service.submitTicket(request.body, {
+        customerId: authenticatedCustomerId,
+      });
       return reply.code(201).send(buildSuccessEnvelope(result));
     }
   );

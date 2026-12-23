@@ -410,7 +410,16 @@ export function OrderDetailDrawer({
                   />
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {allowedTransitions.map((act) => (
+                    {allowedTransitions
+                      .filter(
+                        (act) =>
+                          !(
+                            displayOrder.paymentProvider === 'COD' &&
+                            order.orderStatus === 'payment_pending' &&
+                            act.next === 'confirmed'
+                          )
+                      )
+                      .map((act) => (
                       <button
                         key={act.next}
                         type="button"
@@ -469,8 +478,9 @@ export function OrderDetailDrawer({
                         </button>
                       )}
 
-                    {(order.orderStatus === 'shipped' ||
-                      order.orderStatus === 'out_for_delivery') && (
+                    {import.meta.env.VITE_ENABLE_DELIVERY_OTP_UI === 'true' &&
+                      (order.orderStatus === 'shipped' ||
+                        order.orderStatus === 'out_for_delivery') && (
                         <button
                           type="button"
                           disabled={Boolean(busyAction)}

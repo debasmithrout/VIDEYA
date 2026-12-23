@@ -42,14 +42,24 @@ export function computeProRataCreditNoteReversal(
     };
   }
   const basis = Math.min(refundAmountPaise, orderProductNet);
-  const ratio = basis / orderProductNet;
-  const cgstReversalPaise = Math.round(b.cgstPaise * ratio);
-  const sgstReversalPaise = Math.round(b.sgstPaise * ratio);
-  const igstReversalPaise = Math.round(b.igstPaise * ratio);
-  const taxableReversalPaise = Math.max(
-    0,
-    basis - cgstReversalPaise - sgstReversalPaise - igstReversalPaise
-  );
+
+  // Use exact integer-paise rational allocation (avoiding independent float rounding drift
+  // between linked refund GST reversal and credit-note tax records).
+  const totalTaxOnOrder = b.cgstPaise + b.sgstPaise + b.igstPaise;
+  const totalTaxReversal = Math.floor((totalTaxOnOrder * basis + Math.floor(orderProductNet / 2)) / orderProductNet);
+
+  let cgstReversalPaise = 0;
+  let sgstReversalPaise = 0;
+  let igstReversalPaise = 0;
+
+  if (b.igstPaise > 0) {
+    igstReversalPaise = totalTaxReversal;
+  } else {
+    cgstReversalPaise = Math.floor(totalTaxReversal / 2);
+    sgstReversalPaise = totalTaxReversal - cgstReversalPaise;
+  }
+
+  const taxableReversalPaise = Math.max(0, basis - totalTaxReversal);
 
   return {
     taxableReversalPaise,

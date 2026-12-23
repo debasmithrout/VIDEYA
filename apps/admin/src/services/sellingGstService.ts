@@ -262,12 +262,15 @@ export async function fetchSellingGstDashboard(params: {
     return sanitizeScopedFinancialFields(fixtureData, scope);
   }
 
-  const query = new URLSearchParams({
+  const queryParams = new URLSearchParams({
     preset: params.preset,
-    start: params.startDateIst,
-    end: params.endDateIst,
     tz: 'Asia/Kolkata',
-  }).toString();
+  });
+  if (params.preset === 'custom') {
+    queryParams.set('start', params.startDateIst);
+    queryParams.set('end', params.endDateIst);
+  }
+  const query = queryParams.toString();
 
   // Core overview is required for any Selling & GST view. Trends/GST run alongside it independently.
   const [overviewSettled, trendsSettled, gstSettled] = await Promise.allSettled([
@@ -368,9 +371,24 @@ export async function fetchSellingGstDashboard(params: {
     completenessNote: 'Calculated strictly from verified Supabase & Cashfree/Shiprocket records.',
     dateRange: {
       preset: params.preset,
-      startDateIst: params.startDateIst,
-      endDateIst: params.endDateIst,
-      periodLabel: `${params.startDateIst} to ${params.endDateIst} (IST)`,
+      startDateIst: params.preset === 'custom' ? params.startDateIst : params.preset,
+      endDateIst: params.preset === 'custom' ? params.endDateIst : params.preset,
+      periodLabel:
+        params.preset === 'custom'
+          ? `${params.startDateIst} to ${params.endDateIst} (IST)`
+          : params.preset === 'today'
+            ? 'Today (IST)'
+            : params.preset === 'yesterday'
+              ? 'Yesterday (IST)'
+              : params.preset === '7d'
+                ? 'Last 7 Days (IST)'
+                : params.preset === '30d'
+                  ? 'Last 30 Days (IST)'
+                  : params.preset === 'this_month'
+                    ? 'This Month (IST)'
+                    : params.preset === 'last_month'
+                      ? 'Last Month (IST)'
+                      : 'This Year (IST)',
     },
     overview,
     productSalesSummary: {
@@ -472,12 +490,15 @@ export async function exportAdminFinanceReportCsv(params: {
   reportType?: 'summary' | 'gst' | 'orders' | 'expenses';
   filename?: string;
 }): Promise<string> {
-  const query = new URLSearchParams({
+  const queryParams = new URLSearchParams({
     preset: params.preset,
-    start: params.startDateIst,
-    end: params.endDateIst,
     tz: 'Asia/Kolkata',
-  }).toString();
+  });
+  if (params.preset === 'custom') {
+    queryParams.set('start', params.startDateIst);
+    queryParams.set('end', params.endDateIst);
+  }
+  const query = queryParams.toString();
   const suffix = params.reportType ? `&reportType=${encodeURIComponent(params.reportType)}` : '';
   const csvText = await adminApiClient.getText(`/admin/finance/reports/export?${query}${suffix}`);
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {

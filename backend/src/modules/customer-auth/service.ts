@@ -1,5 +1,11 @@
 import type { AppEnv } from '../../config/env.js';
-import { ConflictError, NotFoundError, ServiceUnavailableError, UnauthorizedError } from '../../utils/errors.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from '../../utils/errors.js';
 import { hashWithSecret } from '../auth/crypto.js';
 import type { AuthModuleDependencies } from '../auth/ports.js';
 import {
@@ -164,6 +170,13 @@ export class CustomerAuthService {
       );
     }
 
+    if (customer.status === 'suspended') {
+      throw new ForbiddenError(
+        'Your account has been suspended. Please contact VIDEYA support.',
+        'ACCOUNT_SUSPENDED'
+      );
+    }
+
     assertAccountNotLocked(customer.lockedUntil);
 
     const signInResult = await this.deps.identityProvider.signInWithPassword(
@@ -202,16 +215,25 @@ export class CustomerAuthService {
 
     await this.deps.customers.resetFailedLogin(customer.id);
 
+    // Re-check status immediately before issuing a session to guard against concurrent suspension.
+    const latestCustomer = await this.deps.customers.findById(customer.id);
+    if (!latestCustomer || latestCustomer.status === 'suspended') {
+      throw new ForbiddenError(
+        'Your account has been suspended. Please contact VIDEYA support.',
+        'ACCOUNT_SUSPENDED'
+      );
+    }
+
     const issued = await issueSessionForPrincipal(this.env, this.deps, {
       principalType: 'customer',
-      principalId: customer.id,
-      authUserId: customer.authUserId,
+      principalId: latestCustomer.id,
+      authUserId: latestCustomer.authUserId,
       ipAddress: params.ipAddress,
       userAgent: params.userAgent,
     });
 
     return {
-      user: toCustomerUser(customer),
+      user: toCustomerUser(latestCustomer),
       expiresAt: issued.expiresAt,
       rawSessionToken: issued.rawToken,
     };

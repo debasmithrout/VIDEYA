@@ -372,6 +372,8 @@ export function CustomerOrderDetailPage() {
                   </strong>
                 </p>
                 {order.paymentMethod !== 'cod' &&
+                  order.orderStatus !== 'cancelled' &&
+                  order.orderStatus !== 'returned' &&
                   (order.paymentStatus === 'pending' || order.paymentStatus === 'failed') &&
                   !(isDevPreview && (import.meta.env.DEV || __VIDEYA_PREVIEW_DEMO__)) && (
                     <div className="pt-2 space-y-2">

@@ -251,6 +251,37 @@ export class ReturnsService {
       throw new NotFoundError(`Order "${params.orderId}" was not found for this customer.`);
     }
 
+    // Check idempotency BEFORE quantity/eligibility guards so replaying an already-accepted
+    // return request returns the original record instead of RETURN_QUANTITY_EXCEEDED.
+    const trimmedKey = params.idempotencyKey?.trim();
+    if (trimmedKey) {
+      const existingReturns = await this.returnRepo.listByOrderId(order.id);
+      const existingMatch = existingReturns.find(
+        (r) => r.customerId === customer.id && r.idempotencyKey === trimmedKey
+      );
+      if (existingMatch) {
+        const canonicalRequested = [...params.items]
+          .map((it) => `${it.orderItemId}:${it.quantity}:${it.requestedExchangeSize ?? ''}`)
+          .sort()
+          .join('|');
+        const canonicalExisting = [...existingMatch.items]
+          .map((it) => `${it.orderItemId}:${it.requestedQty}:${it.requestedExchangeSize ?? ''}`)
+          .sort()
+          .join('|');
+        if (
+          existingMatch.requestType !== params.requestType ||
+          existingMatch.reason !== params.reason ||
+          canonicalRequested !== canonicalExisting
+        ) {
+          throw new ConflictError(
+            'Idempotency key was already used for a different return request payload.',
+            'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD'
+          );
+        }
+        return { returnRequest: existingMatch, replayed: true };
+      }
+    }
+
     const policy = await this.requireConfiguredPolicy();
 
     if (params.requestType === 'exchange' && !policy.allowExchange) {

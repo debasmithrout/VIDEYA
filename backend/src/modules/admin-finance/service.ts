@@ -99,7 +99,8 @@ function computeAggregate(dataset: FinanceDatasetSnapshot): ComputedAggregate {
 
   for (const order of activeOrders) {
     const isCancelled = order.orderStatus === 'cancelled';
-    if (!isCancelled) {
+    const isCapturedPaid = order.paymentStatus === 'paid';
+    if (!isCancelled && isCapturedPaid) {
       grossProductSalesPaise += order.productSubtotalPaise;
       totalDiscountsPaise += order.productDiscountPaise + order.couponDiscountPaise;
       deliveryFeesCollectedPaise += order.deliveryFeePaise;
@@ -109,7 +110,7 @@ function computeAggregate(dataset: FinanceDatasetSnapshot): ComputedAggregate {
     }
     totalRefundsPaise += order.refundedPaise;
 
-    if (!isCancelled && order.paymentStatus === 'paid') {
+    if (!isCancelled && isCapturedPaid) {
       if (
         !order.gstSnapshotVerified ||
         order.taxableAmountPaise === null ||

@@ -58,7 +58,10 @@ export class SupportService {
     return false;
   }
 
-  public async submitTicket(input: CreateSupportTicketInput): Promise<SupportTicketResult> {
+  public async submitTicket(
+    input: CreateSupportTicketInput,
+    options?: { customerId?: string | null }
+  ): Promise<SupportTicketResult> {
     const ticketReference = generateSupportTicketReference();
     const supportEmail = this.env.notifications.supportEmail;
     const opsAlertEmail = this.env.notifications.opsAlertEmail || supportEmail;
@@ -134,6 +137,7 @@ export class SupportService {
       try {
         const stored = await this.supportRepo.createTicket({
           ticketReference,
+          customerId: options?.customerId ?? null,
           name: input.name,
           email: input.email,
           category: input.category,
