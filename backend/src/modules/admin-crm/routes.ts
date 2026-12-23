@@ -1,0 +1,446 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import type { AuthGuards } from '../../middleware/auth.js';
+import { recordAdminMutationLog } from '../../utils/adminAudit.js';
+import {
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+} from '../../utils/errors.js';
+import { buildSuccessEnvelope } from '../../utils/response.js';
+import type { AdminAuditLogRepositoryPort } from '../auth/ports.js';
+
+export interface AdminCrmRoutesOptions {
+  supabaseAdminClient: SupabaseClient | null;
+  guards: AuthGuards;
+  auditRepo: AdminAuditLogRepositoryPort;
+}
+
+function requireDb(client: SupabaseClient | null): SupabaseClient {
+  if (!client) {
+    throw new ServiceUnavailableError(
+      'Database integration is not configured yet.',
+      'DATABASE_SERVICE_UNCONFIGURED'
+    );
+  }
+  return client;
+}
+
+/**
+ * Registers QA-107 (OWNER Customer CRM), QA-121 (Admin Loyalty Summary),
+ * and QA-122 (Customer & Admin Credit Notes) APIs.
+ * Never exposes passwords, OTP hashes, session tokens, or internal keys.
+ */
+export async function adminCrmRoutes(
+  app: FastifyInstance,
+  options: AdminCrmRoutesOptions
+): Promise<void> {
+  const typed = app.withTypeProvider<ZodTypeProvider>();
+
+  // ---------------------------------------------------------------------------
+  // 1. QA-107: Customer Directory Summary
+  // ---------------------------------------------------------------------------
+  typed.get(
+    '/admin/customers/summary',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminPermission('customers:read'),
+      ],
+    },
+    async (_request, reply) => {
+      const db = requireDb(options.supabaseAdminClient);
+      const { data: rows, error } = await db
+        .from('customers')
+        .select('id, status, email_verified, mobile_verified');
+      if (error) throw new InternalServerError('Failed to fetch customer summary.');
+
+      const list = rows ?? [];
+      return reply.code(200).send(
+        buildSuccessEnvelope({
+          totalCustomers: list.length,
+          activeCustomers: list.filter((c) => c.status === 'active').length,
+          suspendedCustomers: list.filter((c) => c.status === 'suspended').length,
+          emailVerifiedCount: list.filter((c) => Boolean(c.email_verified)).length,
+          mobileVerifiedCount: list.filter((c) => Boolean(c.mobile_verified)).length,
+        })
+      );
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // 2. QA-107: Paginated Customer Directory
+  // ---------------------------------------------------------------------------
+  typed.get(
+    '/admin/customers',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminPermission('customers:read'),
+      ],
+      schema: {
+        querystring: z.object({
+          search: z.string().trim().max(120).optional(),
+          status: z.enum(['active', 'suspended']).optional(),
+          mobileVerified: z.enum(['true', 'false']).optional(),
+          emailVerified: z.enum(['true', 'false']).optional(),
+          sort: z.enum(['newest', 'oldest', 'name']).default('newest'),
+          page: z.coerce.number().int().min(1).default(1),
+          limit: z.coerce.number().int().min(1).max(100).default(25),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const db = requireDb(options.supabaseAdminClient);
+      const q = request.query;
+      let query = db
+        .from('customers')
+        .select(
+          'id, full_name, email, mobile, email_verified, mobile_verified, status, created_at, updated_at',
+          { count: 'exact' }
+        );
+
+      if (q.status) query = query.eq('status', q.status);
+      if (q.mobileVerified) query = query.eq('mobile_verified', q.mobileVerified === 'true');
+      if (q.emailVerified) query = query.eq('email_verified', q.emailVerified === 'true');
+      if (q.search) {
+        const s = q.search.replace(/[%_]/g, '');
+        query = query.or(`full_name.ilike.%${s}%,email.ilike.%${s}%,mobile.ilike.%${s}%`);
+      }
+
+      if (q.sort === 'oldest') {
+        query = query.order('created_at', { ascending: true });
+      } else if (q.sort === 'name') {
+        query = query.order('full_name', { ascending: true });
+      } else {
+        query = query.order('created_at', { ascending: false });
+      }
+
+      const from = (q.page - 1) * q.limit;
+      const to = from + q.limit - 1;
+      const { data: customers, error, count } = await query.range(from, to);
+      if (error) throw new InternalServerError('Failed to list customers.');
+
+      const items = customers ?? [];
+      const customerIds = items.map((c) => String(c.id));
+
+      const loyaltyMap = new Map<string, { qualifyingOrderCount: number; tier: string }>();
+      const orderStatsMap = new Map<
+        string,
+        { totalOrders: number; deliveredOrders: number; cancelledOrders: number; paidPaise: number }
+      >();
+
+      if (customerIds.length > 0) {
+        const [{ data: loyaltyRows }, { data: orderRows }] = await Promise.all([
+          db
+            .from('loyalty_accounts')
+            .select('customer_id, qualifying_order_count, tier')
+            .in('customer_id', customerIds),
+          db
+            .from('orders')
+            .select('id, customer_id, order_status, payment_status')
+            .in('customer_id', customerIds),
+        ]);
+
+        for (const lr of loyaltyRows ?? []) {
+          loyaltyMap.set(String(lr.customer_id), {
+            qualifyingOrderCount: Number(lr.qualifying_order_count ?? 0),
+            tier: String(lr.tier ?? 'Regular'),
+          });
+        }
+
+        const orderIds = (orderRows ?? []).map((o) => String(o.id));
+        const payableByOrder = new Map<string, number>();
+        if (orderIds.length > 0) {
+          const { data: bills } = await db
+            .from('gst_tax_breakdowns')
+            .select('order_id, final_payable_paise')
+            .in('order_id', orderIds);
+          for (const b of bills ?? []) {
+            payableByOrder.set(String(b.order_id), Number(b.final_payable_paise ?? 0));
+          }
+        }
+
+        for (const o of orderRows ?? []) {
+          const cid = String(o.customer_id);
+          const stat = orderStatsMap.get(cid) ?? {
+            totalOrders: 0,
+            deliveredOrders: 0,
+            cancelledOrders: 0,
+            paidPaise: 0,
+          };
+          stat.totalOrders += 1;
+          if (o.order_status === 'delivered') stat.deliveredOrders += 1;
+          if (o.order_status === 'cancelled') stat.cancelledOrders += 1;
+          if (o.payment_status === 'paid') {
+            stat.paidPaise += payableByOrder.get(String(o.id)) ?? 0;
+          }
+          orderStatsMap.set(cid, stat);
+        }
+      }
+
+      const enriched = items.map((c) => {
+        const cid = String(c.id);
+        const stats = orderStatsMap.get(cid) ?? {
+          totalOrders: 0,
+          deliveredOrders: 0,
+          cancelledOrders: 0,
+          paidPaise: 0,
+        };
+        const loyalty = loyaltyMap.get(cid) ?? { qualifyingOrderCount: 0, tier: 'Regular' };
+        return {
+          id: cid,
+          fullName: String(c.full_name),
+          email: String(c.email),
+          mobile: String(c.mobile),
+          emailVerified: Boolean(c.email_verified),
+          mobileVerified: Boolean(c.mobile_verified),
+          status: String(c.status),
+          createdAt: String(c.created_at),
+          updatedAt: String(c.updated_at),
+          ordersSummary: {
+            totalOrders: stats.totalOrders,
+            deliveredOrders: stats.deliveredOrders,
+            cancelledOrders: stats.cancelledOrders,
+            capturedPaymentsPaise: stats.paidPaise,
+          },
+          loyalty,
+        };
+      });
+
+      const total = count ?? enriched.length;
+      return reply.code(200).send(
+        buildSuccessEnvelope({ items: enriched }, {
+          page: q.page,
+          limit: q.limit,
+          total,
+          total_pages: Math.ceil(total / q.limit),
+        })
+      );
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // 3. QA-107: Customer Detail Profile (OWNER / customers:read)
+  // ---------------------------------------------------------------------------
+  typed.get(
+    '/admin/customers/:customerId',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminPermission('customers:read'),
+      ],
+      schema: { params: z.object({ customerId: z.string().trim().min(1).max(120) }) },
+    },
+    async (request, reply) => {
+      const db = requireDb(options.supabaseAdminClient);
+      const cid = request.params.customerId;
+      const { data: customer, error } = await db
+        .from('customers')
+        .select(
+          'id, full_name, email, mobile, email_verified, mobile_verified, status, created_at, updated_at'
+        )
+        .eq('id', cid)
+        .maybeSingle();
+
+      if (error) throw new InternalServerError('Failed to fetch customer detail.');
+      if (!customer) throw new NotFoundError('Customer was not found.');
+
+      const [
+        { data: orders },
+        { data: loyalty },
+        { data: reviews },
+        { data: tickets },
+        { data: addresses },
+        { data: returns },
+      ] = await Promise.all([
+        db
+          .from('orders')
+          .select('id, order_number, order_status, payment_status, payment_method, invoice_available, created_at')
+          .eq('customer_id', cid)
+          .order('created_at', { ascending: false })
+          .limit(50),
+        db
+          .from('loyalty_accounts')
+          .select('qualifying_order_count, tier, updated_at')
+          .eq('customer_id', cid)
+          .maybeSingle(),
+        db.from('product_reviews').select('id, rating, status, created_at').eq('customer_id', cid),
+        db.from('support_tickets').select('id, ticket_ref, status, created_at').eq('customer_id', cid),
+        db
+          .from('customer_addresses')
+          .select('id, full_name, city, state, pin_code, address_type, is_default')
+          .eq('customer_id', cid),
+        db
+          .from('return_requests')
+          .select('id, return_number, order_number, status, created_at')
+          .eq('customer_id', cid),
+      ]);
+
+      return reply.code(200).send(
+        buildSuccessEnvelope({
+          customer: {
+            id: String(customer.id),
+            fullName: String(customer.full_name),
+            email: String(customer.email),
+            mobile: String(customer.mobile),
+            emailVerified: Boolean(customer.email_verified),
+            mobileVerified: Boolean(customer.mobile_verified),
+            status: String(customer.status),
+            createdAt: String(customer.created_at),
+            updatedAt: String(customer.updated_at),
+          },
+          loyalty: loyalty
+            ? {
+                qualifyingOrderCount: Number(loyalty.qualifying_order_count ?? 0),
+                tier: String(loyalty.tier ?? 'Regular'),
+                updatedAt: String(loyalty.updated_at),
+              }
+            : { qualifyingOrderCount: 0, tier: 'Regular', updatedAt: null },
+          orders: orders ?? [],
+          reviews: reviews ?? [],
+          supportTickets: tickets ?? [],
+          savedAddresses: addresses ?? [],
+          returns: returns ?? [],
+        })
+      );
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // 4. QA-107: OWNER-Only Suspend / Reactivate Customer Account
+  // ---------------------------------------------------------------------------
+  typed.patch(
+    '/admin/customers/:customerId/status',
+    {
+      preHandler: [options.guards.requireAdminAuth, options.guards.requireAdminRole('OWNER')],
+      schema: {
+        params: z.object({ customerId: z.string().trim().min(1).max(120) }),
+        body: z.object({
+          status: z.enum(['active', 'suspended']),
+          reason: z.string().trim().min(3).max(500),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const db = requireDb(options.supabaseAdminClient);
+      const cid = request.params.customerId;
+      const { data: existing } = await db
+        .from('customers')
+        .select('id, status, email')
+        .eq('id', cid)
+        .maybeSingle();
+      if (!existing) throw new NotFoundError('Customer was not found.');
+
+      const { data: updated, error } = await db
+        .from('customers')
+        .update({ status: request.body.status, updated_at: new Date().toISOString() })
+        .eq('id', cid)
+        .select('id, status, updated_at')
+        .single();
+      if (error) throw new InternalServerError('Failed to update customer status.');
+
+      await recordAdminMutationLog({
+        auditRepo: options.auditRepo,
+        staff: request.adminAuth!.staff,
+        action: `customer.${request.body.status}`,
+        resourceType: 'customer',
+        resourceLabel: cid,
+        requestId: request.id,
+        beforeValue: { status: existing.status },
+        afterValue: { status: updated.status, reason: request.body.reason },
+      });
+
+      return reply.code(200).send(buildSuccessEnvelope(updated));
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // 5. QA-121: Admin Loyalty Distribution Summary
+  // ---------------------------------------------------------------------------
+  typed.get(
+    '/admin/loyalty/summary',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminPermission('customers:read'),
+      ],
+    },
+    async (_request, reply) => {
+      const db = requireDb(options.supabaseAdminClient);
+      const { data, error } = await db
+        .from('loyalty_accounts')
+        .select('customer_id, qualifying_order_count, tier');
+      if (error) throw new InternalServerError('Failed to fetch loyalty summary.');
+
+      const distribution = { Regular: 0, Loyal: 0, Elite: 0, VIP: 0 };
+      for (const row of data ?? []) {
+        const tier = String(row.tier) as keyof typeof distribution;
+        if (tier in distribution) distribution[tier] += 1;
+      }
+
+      return reply.code(200).send(
+        buildSuccessEnvelope({
+          totalAccounts: (data ?? []).length,
+          thresholds: { Regular: '1-4', Loyal: '5-9', Elite: '10-19', VIP: '20+' },
+          distribution,
+        })
+      );
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // 6. QA-122: Credit Notes Retrieval (Customer & Admin)
+  // ---------------------------------------------------------------------------
+  typed.get(
+    '/admin/credit-notes',
+    {
+      preHandler: [
+        options.guards.requireAdminAuth,
+        options.guards.requireAdminPermission('finance:read'),
+      ],
+    },
+    async (_request, reply) => {
+      const db = requireDb(options.supabaseAdminClient);
+      const { data, error } = await db
+        .from('credit_notes')
+        .select(
+          'id, credit_note_number, order_id, return_id, refund_id, invoice_number, taxable_reversal_paise, cgst_reversal_paise, sgst_reversal_paise, igst_reversal_paise, issued_at'
+        )
+        .order('issued_at', { ascending: false })
+        .limit(100);
+      if (error) throw new InternalServerError('Failed to list credit notes.');
+      return reply.code(200).send(buildSuccessEnvelope({ items: data ?? [] }));
+    }
+  );
+
+  typed.get(
+    '/customer/orders/:orderId/credit-notes',
+    {
+      preHandler: [options.guards.requireCustomerAuth],
+      schema: { params: z.object({ orderId: z.string().trim().min(1).max(120) }) },
+    },
+    async (request, reply) => {
+      const db = requireDb(options.supabaseAdminClient);
+      const { data: order } = await db
+        .from('orders')
+        .select('id')
+        .eq('id', request.params.orderId)
+        .eq('customer_id', request.customerAuth!.customer.id)
+        .maybeSingle();
+      if (!order) throw new NotFoundError('Order was not found.');
+
+      const { data, error } = await db
+        .from('credit_notes')
+        .select(
+          'id, credit_note_number, order_id, return_id, refund_id, invoice_number, taxable_reversal_paise, cgst_reversal_paise, sgst_reversal_paise, igst_reversal_paise, issued_at'
+        )
+        .eq('order_id', order.id)
+        .order('issued_at', { ascending: false });
+      if (error) throw new InternalServerError('Failed to fetch order credit notes.');
+      return reply.code(200).send(buildSuccessEnvelope({ items: data ?? [] }));
+    }
+  );
+}

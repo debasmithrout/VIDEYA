@@ -87,6 +87,7 @@ import {
 } from '../modules/admin-catalog/supabaseRepository.js';
 import { AdminCatalogService } from '../modules/admin-catalog/service.js';
 import { adminCatalogRoutes } from '../modules/admin-catalog/routes.js';
+import { adminCrmRoutes } from '../modules/admin-crm/routes.js';
 import { createUnconfiguredDashboardDataSource } from '../modules/admin-dashboard/ports.js';
 import { SupabaseAdminDashboardRepository } from '../modules/admin-dashboard/supabaseRepository.js';
 import type { DashboardDataSourcePort } from '../modules/admin-dashboard/types.js';
@@ -559,6 +560,7 @@ export async function registerApiRoutes(
         paymentRepo: phase4Deps.paymentRepo,
         paymentProvider: phase4Deps.paymentProvider,
         localPaymentSimulator,
+        cartRepo: phase3Deps.cartRepo,
         returnRepo: phase6Deps.returnRepo,
         guards: authGuards,
         transactionalEmail,
@@ -615,6 +617,11 @@ export async function registerApiRoutes(
       await v1App.register(platformExtensionsRoutes, {
         supabaseAdminClient: supabaseClientsForSupport?.adminClient ?? null,
         guards: authGuards,
+      });
+      await v1App.register(adminCrmRoutes, {
+        supabaseAdminClient: supabaseClientsForSupport?.adminClient ?? null,
+        guards: authGuards,
+        auditRepo: authDeps.adminAuditLogs,
       });
     },
     { prefix: env.apiPrefix }

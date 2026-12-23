@@ -9,6 +9,7 @@ import {
 } from '../../utils/errors.js';
 import { toIstIsoTimestamp } from '../../utils/ist.js';
 import type { CustomerRecord } from '../auth/types.js';
+import type { CartRepositoryPort } from '../cart/ports.js';
 import type { OrderRepositoryPort } from '../orders/ports.js';
 import { mapInternalToCustomerOrderStatus, mapOrderPaymentStatusForCustomer } from '../orders/stateMachine.js';
 import type { OrderRecord } from '../orders/types.js';
@@ -84,8 +85,37 @@ export class PaymentService {
     private readonly paymentRepo: PaymentRepositoryPort,
     private readonly paymentProvider: PaymentProviderPort,
     private readonly returnRepo?: ReturnRepositoryPort,
-    private readonly transactionalEmail?: TransactionalEmailService
+    private readonly transactionalEmail?: TransactionalEmailService,
+    private readonly cartRepo?: CartRepositoryPort
   ) {}
+
+  /**
+   * QA-123: Surgically decrements/removes only the purchased quantities for this order
+   * after authoritative payment confirmation or retry settlement.
+   * Preserves unrelated cart items and extra quantities added after original checkout.
+   */
+  private async settlePurchasedCartItemsSafely(order: OrderRecord): Promise<void> {
+    if (!this.cartRepo?.isConfigured()) return;
+    try {
+      for (const item of order.items) {
+        if (!item.productId || !item.variantId || item.quantity <= 0) continue;
+        const existing = await this.cartRepo.findItemByCustomerProductVariant(
+          order.customerId,
+          item.productId,
+          item.variantId
+        );
+        if (!existing) continue;
+        const remainingQty = existing.quantity - item.quantity;
+        if (remainingQty <= 0) {
+          await this.cartRepo.deleteItemForCustomer(existing.id, order.customerId);
+        } else {
+          await this.cartRepo.updateItemQuantity(existing.id, order.customerId, remainingQty);
+        }
+      }
+    } catch {
+      // Cart cleanup must never abort authoritative payment reconciliation.
+    }
+  }
 
   private assertConfigured(): void {
     if (!this.orderRepo.isConfigured() || !this.paymentRepo.isConfigured()) {
@@ -186,6 +216,10 @@ export class PaymentService {
       fromWebhook: params.fromWebhook,
       trackingEvent,
     });
+
+    if (result.outcome === 'confirmed' && result.order.paymentStatus === 'paid') {
+      await this.settlePurchasedCartItemsSafely(result.order);
+    }
 
     return result.order;
   }

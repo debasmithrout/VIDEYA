@@ -8,6 +8,7 @@ import {
   createSuccessEnvelopeSchema,
   ErrorEnvelopeSchema,
 } from '../../utils/response.js';
+import type { CartRepositoryPort } from '../cart/ports.js';
 import type { OrderRepositoryPort } from '../orders/ports.js';
 import type { LocalPaymentSimulatorAdapter } from './localSimulatorAdapter.js';
 import type { PaymentProviderPort, PaymentRepositoryPort } from './ports.js';
@@ -55,6 +56,7 @@ export interface PaymentRoutesOptions {
   paymentRepo: PaymentRepositoryPort;
   paymentProvider: PaymentProviderPort;
   localPaymentSimulator?: LocalPaymentSimulatorAdapter;
+  cartRepo?: CartRepositoryPort;
   returnRepo?: ReturnRepositoryPort;
   guards: AuthGuards;
   transactionalEmail?: TransactionalEmailService;
@@ -73,7 +75,8 @@ export async function paymentRoutes(
     options.paymentRepo,
     options.paymentProvider,
     options.returnRepo,
-    options.transactionalEmail
+    options.transactionalEmail,
+    options.cartRepo
   );
 
   // Authenticated Customer payment endpoints
