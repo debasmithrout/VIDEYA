@@ -102,7 +102,7 @@ const CreateCategorySchema = z.object({
   name: z.string().min(2).max(80),
   description: z.string().max(500).optional(),
   imageUrl: z.string().max(500).nullable().optional(),
-  sortOrder: z.number().int().nonnegative().optional(),
+  sortOrder: z.number().int().min(0).max(2147483647).optional(),
   active: z.boolean().optional(),
 });
 
@@ -110,7 +110,7 @@ const UpdateCategorySchema = z.object({
   name: z.string().min(2).max(80).optional(),
   description: z.string().max(500).optional(),
   imageUrl: z.string().max(500).nullable().optional(),
-  sortOrder: z.number().int().nonnegative().optional(),
+  sortOrder: z.number().int().min(0).max(2147483647).optional(),
 });
 
 const CreateVariantSchema = z.object({
@@ -457,7 +457,7 @@ export async function adminCatalogRoutes(
           url: z.string().min(5).max(500),
           alt: z.string().max(200).optional(),
           isPrimary: z.boolean().optional(),
-          sortOrder: z.number().int().nonnegative().optional(),
+          sortOrder: z.number().int().min(0).max(2147483647).optional(),
           variantType: z.enum(['front', 'back', 'detail', 'gallery']).optional(),
         })
         .parse(request.body);

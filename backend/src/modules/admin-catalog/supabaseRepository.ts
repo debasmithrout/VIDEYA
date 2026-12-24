@@ -6,6 +6,7 @@ import {
   InternalServerError,
   NotFoundError,
   ServiceUnavailableError,
+  ValidationError,
 } from '../../utils/errors.js';
 import type {
   AdminCatalogRepositoryPort,
@@ -208,7 +209,7 @@ export function createEnvCloudinarySignatureProvider(
  * Fails cleanly when schema/RPC tables are absent so test helpers never leak into runtime.
  */
 export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPort {
-  constructor(private readonly client: SupabaseClient | null) {}
+  constructor(private readonly client: SupabaseClient | null) { }
 
   isConfigured(): boolean {
     return this.client !== null;
@@ -800,6 +801,30 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
     variantType: 'front' | 'back' | 'detail' | 'gallery';
   }): Promise<AdminProductImageRecord> {
     const db = this.getClient();
+    const imageId = crypto.randomUUID();
+    if (typeof (db as { rpc?: unknown }).rpc === 'function') {
+      const { data, error } = await db.rpc('admin_add_product_image_atomic', {
+        p_product_id: input.productId,
+        p_image_id: imageId,
+        p_public_id: input.publicId,
+        p_url: input.url,
+        p_alt: input.alt,
+        p_is_primary: input.isPrimary,
+        p_sort_order: input.sortOrder,
+        p_variant_type: input.variantType,
+      });
+      if (error || !data) {
+        if (error?.code === '22023') {
+          throw new ValidationError('Invalid sortOrder value for product image.');
+        }
+        if (error?.code === 'P0002') {
+          throw new NotFoundError(`Product "${input.productId}" was not found.`);
+        }
+        throw new InternalServerError('Failed to add product image atomically.');
+      }
+      return mapImageRow(data as Record<string, unknown>);
+    }
+
     if (input.isPrimary) {
       const { error: unsetErr } = await db
         .from('product_images')
@@ -814,7 +839,7 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
     const { data, error } = await db
       .from('product_images')
       .insert({
-        id: crypto.randomUUID(),
+        id: imageId,
         product_id: input.productId,
         public_id: input.publicId,
         url: input.url,
@@ -864,6 +889,22 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
     imageId: string
   ): Promise<AdminProductImageRecord[]> {
     const db = this.getClient();
+    if (typeof (db as { rpc?: unknown }).rpc === 'function') {
+      const { data, error } = await db.rpc('admin_set_primary_product_image_atomic', {
+        p_product_id: productId,
+        p_image_id: imageId,
+      });
+      if (error) {
+        if (error.code === 'P0002') {
+          throw new NotFoundError(
+            `Product image "${imageId}" was not found for product "${productId}".`
+          );
+        }
+        throw new InternalServerError('Failed to set primary product image atomically.');
+      }
+      return ((Array.isArray(data) ? data : []) as Array<Record<string, unknown>>).map(mapImageRow);
+    }
+
     const existing = await this.listImagesByProductId(productId);
     if (!existing.some((img) => img.id === imageId)) {
       throw new NotFoundError(
@@ -956,6 +997,18 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
     title: string,
     media: AdminProductMediaDto
   ): Promise<void> {
+    if (typeof (db as { rpc?: unknown }).rpc === 'function') {
+      const { error } = await db.rpc('admin_sync_product_images_from_media_atomic', {
+        p_product_id: productId,
+        p_title: title,
+        p_media: media,
+      });
+      if (error) {
+        throw new InternalServerError('Failed to synchronize product images atomically.');
+      }
+      return;
+    }
+
     const desired: Array<{
       url: string;
       variantType: 'front' | 'back' | 'gallery';

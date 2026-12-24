@@ -246,4 +246,46 @@ describe('Behavioral Product Media Persistence & Storefront Resolution', () => {
       'http://localhost:5173/images/img2.jpg'
     );
   });
+
+  it('uses atomic RPCs when available and propagates failure without leaving partial state', async () => {
+    const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+    const client = {
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        rpcCalls.push({ fn, args });
+        if (fn === 'admin_add_product_image_atomic' && Number(args.p_sort_order) < 0) {
+          return { data: null, error: { code: '22023', message: 'invalid_sort_order' } };
+        }
+        if (fn === 'admin_set_primary_product_image_atomic' && args.p_image_id === 'missing') {
+          return { data: null, error: { code: 'P0002', message: 'product_image_not_found' } };
+        }
+        return { data: null, error: { code: '23505', message: 'simulated_insert_failure' } };
+      },
+      from: () => {
+        throw new Error('Must not execute non-atomic direct table writes when atomic RPC is available');
+      },
+    } as never;
+
+    const repo = new SupabaseAdminCatalogRepository(client);
+
+    await expect(
+      repo.addImage({
+        productId: 'prod-1',
+        publicId: 'pub-bad',
+        url: 'http://localhost:5173/images/bad.jpg',
+        alt: 'Bad',
+        isPrimary: true,
+        sortOrder: -5,
+        variantType: 'front',
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(repo.setPrimaryImage('prod-1', 'missing')).rejects.toMatchObject({
+      statusCode: 404,
+    });
+
+    expect(rpcCalls.map((c) => c.fn)).toEqual([
+      'admin_add_product_image_atomic',
+      'admin_set_primary_product_image_atomic',
+    ]);
+  });
 });
