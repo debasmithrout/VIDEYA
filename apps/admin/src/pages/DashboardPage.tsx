@@ -108,6 +108,9 @@ export function DashboardPage() {
   } | null>(null);
   const [liveCustomerCount, setLiveCustomerCount] = useState<number | null>(null);
   const [liveOrdersTodayCount, setLiveOrdersTodayCount] = useState<number | null>(null);
+  const [liveTrends, setLiveTrends] = useState<
+    Record<FinanceTrendGranularity, SalesTrendPoint[]>
+  >(EMPTY_TRENDS);
   const [summaryLoading, setSummaryLoading] = useState(!usingDevFixtures);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
@@ -126,7 +129,7 @@ export function DashboardPage() {
           ? `preset=custom&start=${encodeURIComponent(customStart)}&end=${encodeURIComponent(customEnd)}&tz=Asia/Kolkata`
           : `preset=${encodeURIComponent(financePreset)}&tz=Asia/Kolkata`;
 
-      const [summaryRes, financeRes, crmRes, todaySummaryRes] = await Promise.allSettled([
+      const [summaryRes, financeRes, crmRes, todaySummaryRes, trendsRes] = await Promise.allSettled([
         fetchAdminDashboardSummary(),
         canReadFinance || canReadAnalytics
           ? adminApiClient.get<{
@@ -143,6 +146,11 @@ export function DashboardPage() {
         canReadOrders
           ? adminApiClient.get<{ kpis?: { totalOrders?: number | null } }>(
               '/admin/dashboard/summary?preset=today&tz=Asia/Kolkata'
+            )
+          : Promise.resolve(null),
+        canReadFinance || canReadAnalytics
+          ? adminApiClient.get<Record<FinanceTrendGranularity, SalesTrendPoint[]>>(
+              `/admin/finance/sales-trends?${financeQs}`
             )
           : Promise.resolve(null),
       ]);
@@ -177,6 +185,12 @@ export function DashboardPage() {
         setLiveOrdersTodayCount(todaySummaryRes.value.data.kpis.totalOrders);
       } else {
         setLiveOrdersTodayCount(null);
+      }
+
+      if (trendsRes.status === 'fulfilled' && trendsRes.value?.data) {
+        setLiveTrends(trendsRes.value.data);
+      } else {
+        setLiveTrends(EMPTY_TRENDS);
       }
     } finally {
       setSummaryLoading(false);
@@ -657,7 +671,7 @@ export function DashboardPage() {
           {(canReadAnalytics || canReadFinance) && (
             <div className={canReadInventory ? 'lg:col-span-8' : 'lg:col-span-12'}>
               <SalesOverviewChart
-                trendsByGranularity={devFinance ? devFinance.trends : EMPTY_TRENDS}
+                trendsByGranularity={devFinance ? devFinance.trends : liveTrends}
                 loading={isLoading}
                 errorMessage={!usingDevFixtures && summaryError ? summaryError : null}
                 onRetry={() => {

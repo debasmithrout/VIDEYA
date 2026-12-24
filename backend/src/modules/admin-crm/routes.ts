@@ -8,6 +8,7 @@ import {
   InternalServerError,
   NotFoundError,
   ServiceUnavailableError,
+  ValidationError,
 } from '../../utils/errors.js';
 import { buildSuccessEnvelope } from '../../utils/response.js';
 import type { AdminAuditLogRepositoryPort } from '../auth/ports.js';
@@ -26,6 +27,19 @@ function requireDb(client: SupabaseClient | null): SupabaseClient {
     );
   }
   return client;
+}
+
+function isValidCalendarDate(dateStr: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (y === undefined || m === undefined || d === undefined) return false;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
 }
 
 /**
@@ -90,8 +104,14 @@ export async function adminCrmRoutes(
             .enum(['newest', 'oldest', 'name', 'highest_spend', 'most_orders', 'latest_purchase'])
             .default('newest'),
           tier: z.enum(['Regular', 'Loyal', 'Elite', 'VIP']).optional(),
-          start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-          end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          start: z
+            .string()
+            .refine(isValidCalendarDate, 'Invalid start calendar date (expected YYYY-MM-DD).')
+            .optional(),
+          end: z
+            .string()
+            .refine(isValidCalendarDate, 'Invalid end calendar date (expected YYYY-MM-DD).')
+            .optional(),
           page: z.coerce.number().int().min(1).default(1),
           limit: z.coerce.number().int().min(1).max(100).default(25),
         }),
@@ -100,6 +120,12 @@ export async function adminCrmRoutes(
     async (request, reply) => {
       const db = requireDb(options.supabaseAdminClient);
       const q = request.query;
+      if (q.start && q.end && q.start > q.end) {
+        throw new ValidationError(
+          'Date range is invalid: start date must be on or before end date.',
+          { code: 'INVALID_DATE_RANGE' }
+        );
+      }
       let query = db
         .from('customers')
         .select(
