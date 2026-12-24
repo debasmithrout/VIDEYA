@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { galleryMedia } from '@/lib/galleryMedia';
 import { BrandLoad } from '@/components/common/Feedback';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -460,7 +461,7 @@ export function ProductDetailPage() {
                         }`}
                       >
                         <CloudinaryImage
-                          publicId={img.public_id}
+                          publicId={productImageSource(img)}
                           alt={img.alt}
                           loading="eager"
                           transforms={{ width: 200, crop: 'fill', aspectRatio: '4:5' }}
@@ -497,7 +498,7 @@ export function ProductDetailPage() {
                     <CloudinaryImage
                       key={selectedImageIdx}
                       sizes="(max-width: 767px) 95vw, 50vw"
-                      publicId={activeImage?.public_id ?? ''}
+                      publicId={productImageSource(activeImage)}
                       alt={activeImage?.alt ?? product.title}
                       loading="eager"
                       transforms={{ width: 900, crop: 'fill', aspectRatio: '4:5' }}
@@ -993,7 +994,7 @@ export function ProductDetailPage() {
           </button>
           <div className="max-w-2xl w-full max-h-[85vh] overflow-auto rounded-2xl bg-white p-2">
             <CloudinaryImage
-              publicId={activeImage?.public_id ?? ''}
+              publicId={productImageSource(activeImage)}
               alt={activeImage?.alt ?? product.title}
               className="w-full h-auto object-contain"
               fallbackSpec={{

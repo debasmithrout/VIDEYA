@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Heart, ShoppingBag, Trash2 } from 'lucide-react';
@@ -114,7 +115,7 @@ export function CustomerWishlistPage() {
                   className="w-24 aspect-[4/5] bg-[var(--color-ice-blue)] overflow-hidden shrink-0 block rounded-sharp"
                 >
                   <CloudinaryImage
-                    publicId={primaryImg?.public_id ?? ''}
+                    publicId={productImageSource(primaryImg)}
                     alt={product.title}
                     className="w-full h-full object-cover"
                     fallbackSpec={{

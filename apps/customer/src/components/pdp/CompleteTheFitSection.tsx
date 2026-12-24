@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Plus, ShoppingBag, Sparkles } from 'lucide-react';
@@ -236,7 +237,7 @@ export function CompleteTheFitSection({
                 className="w-20 aspect-[4/5] bg-[var(--color-ice-blue)] overflow-hidden shrink-0 block rounded-sharp"
               >
                 <CloudinaryImage
-                  publicId={primaryImg?.public_id ?? ''}
+                  publicId={productImageSource(primaryImg)}
                   alt={item.title}
                   className="w-full h-full object-cover"
                   fallbackSpec={{

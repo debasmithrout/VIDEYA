@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import {
   DEALS_PEDESTAL_FIXTURES,
   FLIP_WINDOW_FIXTURES,
@@ -658,7 +659,7 @@ function adaptProductToDealOffer(product: Product): DealOffer {
     discount_label: pctOff > 0 ? `SAVE ${pctOff}%` : 'CURATED DEAL',
     release_window: product.is_new_drop ? 'LIVE DROP' : 'LIMITED SEASONAL',
     target_route: `/products/${product.slug}`,
-    public_id: primaryImg?.public_id ?? '',
+    public_id: productImageSource(primaryImg),
     tone: primaryImg?.tone ?? 'navy',
     silhouette: primaryImg?.silhouette ?? 'coat',
     starting_price_inr: product.price_inr,

@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -504,7 +505,7 @@ export const InThisLookPanel: React.FC<InThisLookPanelProps> = ({
                   className="block w-full h-full"
                 >
                   <CloudinaryImage
-                    publicId={primaryImg?.public_id ?? ''}
+                    publicId={productImageSource(primaryImg)}
                     alt={product.title}
                     loading="eager"
                     transforms={{ width: 160, crop: 'fill', aspectRatio: '4:5' }}

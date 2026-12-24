@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import React, {
   createContext,
   useCallback,
@@ -227,7 +228,7 @@ export function addCartVariantItem(
       colorName: resolvedColor,
       priceInr: product.price_inr,
       quantity: safeQty,
-      publicId: primaryImage?.public_id ?? '',
+      publicId: productImageSource(primaryImage),
       tone: primaryImage?.tone,
       silhouette: primaryImage?.silhouette,
     },

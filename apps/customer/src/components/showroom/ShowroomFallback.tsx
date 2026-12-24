@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Eye } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
@@ -72,7 +73,7 @@ export function ShowroomFallback({
                   </div>
                   <div className="aspect-[4/5] bg-[var(--bg-black)] overflow-hidden rounded-sharp mb-4">
                     <CloudinaryImage
-                      publicId={primaryImg?.public_id ?? ''}
+                      publicId={productImageSource(primaryImg)}
                       alt={product.title}
                       transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
                       className="w-full h-full object-cover"

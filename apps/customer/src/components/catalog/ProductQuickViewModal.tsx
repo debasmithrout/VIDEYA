@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { galleryMedia } from '@/lib/galleryMedia';
 import { createPortal } from 'react-dom';
 import { confirmedAdd } from './shopping';
@@ -118,7 +119,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
             <div className="relative aspect-[4/5] bg-[var(--color-ice-blue)]/35 rounded-xl overflow-hidden border border-[var(--border-subtle)]">
               <CloudinaryImage
                 loading="eager"
-                publicId={activeImg?.public_id ?? ''}
+                publicId={productImageSource(activeImg)}
                 alt={activeImg?.alt ?? product.title}
                 sizes="(max-width: 639px) 90vw, 260px"
                 transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
@@ -154,7 +155,7 @@ export function ProductQuickViewModal({ product, initialSize, onClose }: Product
                     }`}
                   >
                     <CloudinaryImage
-                      publicId={img.public_id}
+                      publicId={productImageSource(img)}
                       alt={img.alt}
                       transforms={{ width: 150 }}
                       className="w-full h-full object-cover"

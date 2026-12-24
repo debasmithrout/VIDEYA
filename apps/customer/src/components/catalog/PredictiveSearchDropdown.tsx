@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Search, Trash2 } from 'lucide-react';
@@ -184,7 +185,7 @@ export function PredictiveSearchDropdown({
                   >
                     <div className="w-11 h-14 bg-[var(--color-ice-blue)]/35 rounded-lg overflow-hidden shrink-0">
                       <CloudinaryImage
-                        publicId={img?.public_id ?? ''}
+                        publicId={productImageSource(img)}
                         alt={product.title}
                         className="w-full h-full object-cover"
                         fallbackSpec={{

@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ShoppingBag, Sparkles, X, Box, Eye } from 'lucide-react';
 import { CloudinaryImage } from '@/components/common/CloudinaryImage';
@@ -127,7 +128,7 @@ export function ProductFocusPanel({ item, onClose }: ProductFocusPanelProps) {
             <div className="space-y-2">
               <div className="relative aspect-[4/5] bg-[var(--bg-black)] rounded-arch overflow-hidden border border-[var(--border-navy)]">
                 <CloudinaryImage
-                  publicId={activeImage?.public_id ?? ''}
+                  publicId={productImageSource(activeImage)}
                   alt={product.title}
                   transforms={{ width: 640, crop: 'fill', aspectRatio: '4:5' }}
                   className="w-full h-full object-cover"

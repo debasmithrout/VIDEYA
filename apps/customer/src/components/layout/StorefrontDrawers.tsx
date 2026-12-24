@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { useDialogFocus } from '@/lib/useDialogFocus';
 import { getCustomerInitials, isCustomerQaFixtureModeEnabled } from '@/lib/qaFixtureMode';
 import { useEffect, useRef } from 'react';
@@ -433,7 +434,7 @@ export function StorefrontDrawers() {
                       className="w-20 aspect-[4/5] bg-[var(--color-ice-blue)] shrink-0 block overflow-hidden"
                     >
                       <CloudinaryImage
-                        publicId={primaryImg?.public_id ?? ''}
+                        publicId={productImageSource(primaryImg)}
                         alt={product.title}
                         className="w-full h-full object-cover"
                         fallbackSpec={{

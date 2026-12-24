@@ -1,9 +1,10 @@
+import { productImageSource } from '@/types/catalog';
 import type { GarmentSize, Product } from '@/types/catalog';
 
 export function cardMedia(images: Product['images']) {
-  const usable = images.filter(image => image.public_id?.trim());
+  const usable = images.filter(image => productImageSource(image));
   const primaryImage = usable.find(image => image.is_primary) ?? usable[0];
-  const secondaryImage = usable.find(image => image.public_id !== primaryImage?.public_id);
+  const secondaryImage = usable.find(image => productImageSource(image) !== productImageSource(primaryImage));
   return { primaryImage, secondaryImage };
 }
 

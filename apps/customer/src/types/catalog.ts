@@ -66,11 +66,17 @@ export interface ProductColorOption {
 export interface ProductImage {
   id: string;
   public_id: string;
+  url?: string;
   alt: string;
   is_primary: boolean;
   tone?: GarmentPlaceholderSpec['tone'];
   silhouette?: GarmentPlaceholderSpec['silhouette'];
   variant?: 'front' | 'detail';
+}
+
+/** Prefer the persisted image URL without changing the provider's public ID. */
+export function productImageSource(image?: Pick<ProductImage, 'url' | 'public_id'> | null): string {
+  return image?.url?.trim() || image?.public_id?.trim() || '';
 }
 
 export interface ProductVariant {
@@ -134,9 +140,9 @@ export function adaptProductTo3DAssets(product: Product): Product3DAssetSpec {
   return {
     model3DUrl: null,
     modelFormat: 'procedural-prototype',
-    productFrontImage: primaryImg?.public_id,
-    productBackImage: secondaryImg?.public_id,
-    productGallery: product.images.map((img) => img.public_id),
+    productFrontImage: productImageSource(primaryImg) || undefined,
+    productBackImage: productImageSource(secondaryImg) || undefined,
+    productGallery: product.images.map(productImageSource).filter(Boolean),
     fabricType: product.fabric_spec,
     materialPreset:
       product.category === 'outerwear'

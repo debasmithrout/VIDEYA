@@ -1,3 +1,4 @@
+import { productImageSource } from '@/types/catalog';
 import { galleryMedia } from '@/lib/galleryMedia';
 import { cardMedia, confirmedAdd, needsSelection } from './shopping';
 import { useEffect, useRef, useState } from 'react';
@@ -78,7 +79,7 @@ export function ProductCard({ product }: ProductCardProps) {
         <div className="vd-media relative aspect-[3/4] bg-[var(--color-ice-blue)]/35 overflow-hidden">
           <Link to={`/products/${product.slug}`} className="block w-full h-full">
             <CloudinaryImage
-              publicId={primaryImage?.public_id ?? ''}
+              publicId={productImageSource(primaryImage)}
               alt={primaryImage?.alt ?? product.title}
               sizes="(max-width: 359px) 100vw, (max-width: 1023px) 50vw, 25vw"
               transforms={{ width: 640, crop: 'fill', aspectRatio: '3:4' }}
@@ -94,7 +95,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
             {loadDetail && hasSecondarySwap && secondaryImage && (
               <CloudinaryImage
-                publicId={secondaryImage.public_id}
+                publicId={productImageSource(secondaryImage)}
                 alt={secondaryImage.alt}
                 sizes="(max-width: 359px) 100vw, (max-width: 1023px) 50vw, 25vw"
                 transforms={{ width: 640, crop: 'fill', aspectRatio: '3:4' }}
