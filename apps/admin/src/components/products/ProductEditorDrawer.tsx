@@ -102,13 +102,13 @@ export function ProductEditorDrawer({
     try {
       const uploaded = await uploadAdminSignedMedia(file, 'products', 'image');
       if (!isNew) {
-        void attachAdminProductImage(draft.id, {
+        await attachAdminProductImage(draft.id, {
           publicId: uploaded.publicId,
           url: uploaded.secureUrl,
           alt: slot === 'front' ? draft.name || file.name : `${draft.name || file.name} back`,
           isPrimary: slot === 'front',
           variantType: slot,
-        }).catch(() => {});
+        });
       }
       setDraft((prev) =>
         prev

@@ -145,6 +145,8 @@ export class SupabaseCatalogRepository implements CatalogRepositoryPort {
         .from('product_images')
         .select(SAFE_IMAGE_COLUMNS)
         .in('product_id', productIds)
+        .order('is_primary', { ascending: false })
+        .order('sort_order', { ascending: true })
         .returns<DbImageRow[]>(),
       this.client
         .from('product_variants')

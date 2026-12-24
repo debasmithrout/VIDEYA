@@ -816,6 +816,7 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
       .single();
 
     if (error || !data) throw new InternalServerError('Failed to add product image.');
+    await this.syncProductMediaFromImages(db, input.productId);
     return mapImageRow(data as Record<string, unknown>);
   }
 
@@ -842,6 +843,7 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
       if (error) throw new InternalServerError('Failed to reorder product images.');
     }
 
+    await this.syncProductMediaFromImages(db, productId);
     return this.listImagesByProductId(productId);
   }
 
@@ -871,6 +873,7 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
       .eq('product_id', productId);
     if (setErr) throw new InternalServerError('Failed to set primary product image.');
 
+    await this.syncProductMediaFromImages(db, productId);
     return this.listImagesByProductId(productId);
   }
 
@@ -884,6 +887,49 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
       .select('id')
       .maybeSingle();
     if (error) throw new InternalServerError('Failed to remove product image.');
+    if (data) {
+      await this.syncProductMediaFromImages(db, productId);
+    }
     return Boolean(data);
+  }
+
+  /**
+   * Synchronizes the legacy `products.media` compatibility mirror from the canonical
+   * `product_images` rows so Admin lists, editors, and Customer catalog never drift.
+   */
+  private async syncProductMediaFromImages(
+    db: SupabaseClient,
+    productId: string
+  ): Promise<void> {
+    const images = await this.listImagesByProductId(productId);
+    const { data: prodRow } = await db
+      .from('products')
+      .select('media')
+      .eq('id', productId)
+      .maybeSingle<{ media?: Record<string, unknown> | null }>();
+    const existingMedia = (prodRow?.media ?? {}) as Record<string, unknown>;
+
+    const primary = images.find((img) => img.isPrimary) ?? images[0];
+    const back =
+      images.find((img) => img.id !== primary?.id && img.variantType === 'back') ??
+      images.find((img) => img.id !== primary?.id);
+    const gallery = images
+      .filter((img) => img.id !== primary?.id && img.id !== back?.id)
+      .map((img) => img.url);
+
+    const syncedMedia = {
+      ...existingMedia,
+      frontImage: primary?.url ?? '',
+      backImage: back?.url ?? '',
+      gallery,
+    };
+
+    const { error } = await db
+      .from('products')
+      .update({ media: syncedMedia, updated_at: new Date().toISOString() })
+      .eq('id', productId);
+    if (error) {
+      throw new InternalServerError('Failed to synchronize product media summary.');
+    }
   }
 }
