@@ -267,6 +267,106 @@ describe('Final Comprehensive Functional Correction Regressions', () => {
     expect(overview.unpaidCodOrderValueInr).toBe(0);
   });
 
+  it('Package A: trusts verified payment_transactions capturedPaise over mismatched order.paymentStatus', async () => {
+    const financeRepo: AdminFinanceRepositoryPort = {
+      loadDatasetForRange: vi.fn(async () => ({
+        orders: [
+          {
+            orderId: 'o-mismatch-no-tx',
+            orderNumber: 'VDY-M1',
+            createdAt: new Date().toISOString(),
+            createdDateIst: '2026-12-23',
+            orderStatus: 'confirmed',
+            paymentStatus: 'paid', // stale/mismatched status
+            paymentMethod: 'cashfree_online',
+            productSubtotalPaise: 500000,
+            productDiscountPaise: 0,
+            couponDiscountPaise: 0,
+            deliveryFeePaise: 0,
+            packagingFeePaise: 0,
+            otherFeePaise: 0,
+            finalPayablePaise: 500000,
+            capturedPaise: 0, // NO verified payment_transactions capture
+            refundedPaise: 0,
+            taxableAmountPaise: 423729,
+            cgstPaise: 38136,
+            sgstPaise: 38135,
+            igstPaise: 0,
+            gstSnapshotVerified: true,
+            items: [],
+          },
+          {
+            orderId: 'o-mismatch-real-tx',
+            orderNumber: 'VDY-M2',
+            createdAt: new Date().toISOString(),
+            createdDateIst: '2026-12-23',
+            orderStatus: 'cancelled',
+            paymentStatus: 'pending', // stale status, but real capture exists!
+            paymentMethod: 'cashfree_online',
+            productSubtotalPaise: 359800,
+            productDiscountPaise: 0,
+            couponDiscountPaise: 0,
+            deliveryFeePaise: 0,
+            packagingFeePaise: 0,
+            otherFeePaise: 0,
+            finalPayablePaise: 359800,
+            capturedPaise: 359800, // Verified capture in payment_transactions
+            refundedPaise: 0,
+            taxableAmountPaise: 342667,
+            cgstPaise: 8566,
+            sgstPaise: 8567,
+            igstPaise: 0,
+            gstSnapshotVerified: true,
+            items: [],
+          },
+          {
+            orderId: 'o-full-refund-tx',
+            orderNumber: 'VDY-M3',
+            createdAt: new Date().toISOString(),
+            createdDateIst: '2026-12-23',
+            orderStatus: 'refunded',
+            paymentStatus: 'refunded',
+            paymentMethod: 'cashfree_online',
+            productSubtotalPaise: 359800,
+            productDiscountPaise: 0,
+            couponDiscountPaise: 0,
+            deliveryFeePaise: 0,
+            packagingFeePaise: 0,
+            otherFeePaise: 0,
+            finalPayablePaise: 359800,
+            capturedPaise: 359800,
+            refundedPaise: 359800,
+            taxableAmountPaise: 342667,
+            cgstPaise: 8566,
+            sgstPaise: 8567,
+            igstPaise: 0,
+            gstSnapshotVerified: true,
+            items: [],
+          },
+        ],
+        creditNotes: [],
+        expenses: [],
+        previousPeriodSummary: null,
+      })),
+    } as unknown as AdminFinanceRepositoryPort;
+
+    const svc = new AdminFinanceService(
+      financeRepo,
+      { record: vi.fn() } as unknown as AdminAuditLogRepositoryPort
+    );
+    const overview = await svc.getOverview(['finance:read', 'analytics:financial_details'], {
+      preset: '30d',
+    });
+
+    // Only VDY-M2 (3598) + VDY-M3 (3598) = 7196 actually captured; VDY-M1 (0 captured) excluded!
+    expect(overview.recordedCapturedPaymentsInr).toBe(7196);
+    expect(overview.completedRefundsInr).toBe(3598);
+    expect(overview.netCapturedPaymentsInr).toBe(3598);
+    // Only VDY-M2 (cancelled + captured 3598 + 0 refunded) is an open obligation.
+    expect(overview.outstandingRefundObligationsInr).toBe(3598);
+    expect(overview.netAfterRefundObligationsInr).toBe(0);
+  });
+
   it('QA-129: suspended customer cannot obtain a new session via loginCustomer', async () => {
     const signInMock = vi.fn(async () => ({ authenticated: true, authUserId: 'auth-1' }));
     const createSessionMock = vi.fn();

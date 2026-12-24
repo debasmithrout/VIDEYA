@@ -57,6 +57,8 @@ export interface OrderFinanceSourceRow {
   igstPaise: number | null;
   refundedPaise: number;
   finalPayablePaise: number;
+  /** Verified sum of payment_transactions.amount_paise where status IN ('paid', 'refunded'). */
+  capturedPaise?: number;
   gstSnapshotVerified: boolean;
   actualCourierExpensePaise: number | null;
   items: Array<{

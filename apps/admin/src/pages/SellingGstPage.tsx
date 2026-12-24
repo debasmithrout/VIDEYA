@@ -747,6 +747,47 @@ export function SellingGstContent() {
                   </div>
                 ))}
               </div>
+
+              {data && typeof data.overview.recordedCapturedPaymentsInr === 'number' && (
+                <div
+                  data-testid="payment-ledger-reconciliation"
+                  className="admin-card p-4 border-l-4 border-l-[#0A84FF] space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#111827]">
+                      Verified Payment Ledger &amp; Refund Obligations (Not Bank Cash / Statutory Revenue / Profit)
+                    </h3>
+                    <span className="font-mono text-[10px] text-[#64748B]">
+                      Source: payment_transactions + completed refunds
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+                    {[
+                      { label: 'Recorded Captured Payments', val: formatInr(data.overview.recordedCapturedPaymentsInr), tone: 'text-[#111827]' },
+                      { label: 'Completed Refunds', val: formatInr(data.overview.completedRefundsInr ?? 0), tone: 'text-[#DC2626]' },
+                      { label: 'Net Captured Payments', val: formatInr(data.overview.netCapturedPaymentsInr ?? 0), tone: 'text-[#0A84FF]' },
+                      { label: 'Outstanding Refund Obligations', val: formatInr(data.overview.outstandingRefundObligationsInr ?? 0), tone: 'text-[#D97706]' },
+                      { label: 'Net After Refund Obligations', val: formatInr(data.overview.netAfterRefundObligationsInr ?? 0), tone: 'text-[#16A34A]' },
+                      { label: 'Unpaid COD Order Value', val: formatInr(data.overview.unpaidCodOrderValueInr ?? 0), tone: 'text-[#64748B]' },
+                    ].map((item) => (
+                      <div key={item.label} className="p-2.5 rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0]">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.04em] text-[#64748B] block">
+                          {item.label}
+                        </span>
+                        <strong className={`font-editorial text-base font-bold tabular-nums mt-0.5 block ${item.tone}`}>
+                          {item.val}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  <p className="text-[11px] text-[#475569] leading-relaxed">
+                    {data.overview.scopeNote ??
+                      'Active paid product sales exclude unpaid COD and cancelled/failed orders. Recorded captured payments include historical captures prior to cancellation or full refund (including fully refunded orders).'}
+                  </p>
+                </div>
+              )}
             </section>
           )}
 

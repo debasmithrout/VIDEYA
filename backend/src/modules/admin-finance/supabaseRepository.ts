@@ -80,6 +80,9 @@ function mapOrderFinanceRow(row: Record<string, unknown>): OrderFinanceSourceRow
     igstPaise: nullableNumber(row.igstPaise ?? row.igst_paise),
     refundedPaise: Number(row.refundedPaise ?? row.refunded_paise ?? 0),
     finalPayablePaise: Number(row.finalPayablePaise ?? row.final_payable_paise ?? 0),
+    ...(row.capturedPaise !== undefined || row.captured_paise !== undefined
+      ? { capturedPaise: Number(row.capturedPaise ?? row.captured_paise ?? 0) }
+      : {}),
     gstSnapshotVerified: Boolean(row.gstSnapshotVerified ?? row.gst_snapshot_verified ?? false),
     actualCourierExpensePaise: nullableNumber(
       row.actualCourierExpensePaise ?? row.actual_courier_expense_paise

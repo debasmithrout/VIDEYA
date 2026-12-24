@@ -228,18 +228,25 @@ export class AdminFinanceService {
     let outstandingRefundObligationsPaise = 0;
     let unpaidCodOrderValuePaise = 0;
     for (const o of dataset.orders) {
-      const wasCaptured =
-        o.paymentStatus === 'paid' ||
-        o.paymentStatus === 'refunded' ||
-        o.paymentStatus === 'refund_required';
-      if (wasCaptured) {
-        recordedCapturedPaise += o.finalPayablePaise;
+      // Authoritative ledger evidence: prefer verified payment_transactions sum (`capturedPaise`)
+      // whenever populated by the DB RPC; fall back to order paymentStatus only for unit fixtures.
+      const orderCapturedPaise =
+        typeof o.capturedPaise === 'number'
+          ? o.capturedPaise
+          : o.paymentStatus === 'paid' ||
+              o.paymentStatus === 'refunded' ||
+              o.paymentStatus === 'refund_required'
+            ? o.finalPayablePaise
+            : 0;
+      if (orderCapturedPaise > 0) {
+        recordedCapturedPaise += orderCapturedPaise;
       }
       const hasOpenObligation =
-        o.paymentStatus === 'refund_required' ||
-        (o.orderStatus === 'cancelled' && o.paymentStatus === 'paid');
+        orderCapturedPaise > 0 &&
+        (o.paymentStatus === 'refund_required' ||
+          o.orderStatus === 'cancelled');
       if (hasOpenObligation) {
-        outstandingRefundObligationsPaise += Math.max(0, o.finalPayablePaise - o.refundedPaise);
+        outstandingRefundObligationsPaise += Math.max(0, orderCapturedPaise - o.refundedPaise);
       }
       if (
         o.paymentMethod === 'cod' &&
