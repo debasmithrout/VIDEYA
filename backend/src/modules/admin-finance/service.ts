@@ -222,6 +222,40 @@ export class AdminFinanceService {
     const prev = dataset.previousPeriodSummary;
     const activeOrdersCount = dataset.orders.filter((o) => o.orderStatus !== 'failed').length;
 
+    // Separate reconciled metrics distinguishing historical captured payments, completed refunds,
+    // outstanding captured-payment refund obligations, and unpaid COD (never counted as collected).
+    let recordedCapturedPaise = 0;
+    let outstandingRefundObligationsPaise = 0;
+    let unpaidCodOrderValuePaise = 0;
+    for (const o of dataset.orders) {
+      const wasCaptured =
+        o.paymentStatus === 'paid' ||
+        o.paymentStatus === 'refunded' ||
+        o.paymentStatus === 'refund_required';
+      if (wasCaptured) {
+        recordedCapturedPaise += o.finalPayablePaise;
+      }
+      const hasOpenObligation =
+        o.paymentStatus === 'refund_required' ||
+        (o.orderStatus === 'cancelled' && o.paymentStatus === 'paid');
+      if (hasOpenObligation) {
+        outstandingRefundObligationsPaise += Math.max(0, o.finalPayablePaise - o.refundedPaise);
+      }
+      if (
+        o.paymentMethod === 'cod' &&
+        o.paymentStatus === 'pending' &&
+        o.orderStatus !== 'cancelled' &&
+        o.orderStatus !== 'failed'
+      ) {
+        unpaidCodOrderValuePaise += o.finalPayablePaise;
+      }
+    }
+    const netCapturedPaymentsPaise = Math.max(0, recordedCapturedPaise - agg.totalRefundsPaise);
+    const netAfterRefundObligationsPaise = Math.max(
+      0,
+      netCapturedPaymentsPaise - outstandingRefundObligationsPaise
+    );
+
     return {
       grossProductSalesInr: paiseToInr(agg.grossProductSalesPaise),
       totalDiscountsInr: paiseToInr(agg.totalDiscountsPaise),
@@ -234,6 +268,14 @@ export class AdminFinanceService {
         : null,
       totalRefundsInr: paiseToInr(agg.totalRefundsPaise),
       netRevenueInr: paiseToInr(agg.netRevenuePaise),
+      recordedCapturedPaymentsInr: paiseToInr(recordedCapturedPaise),
+      completedRefundsInr: paiseToInr(agg.totalRefundsPaise),
+      netCapturedPaymentsInr: paiseToInr(netCapturedPaymentsPaise),
+      outstandingRefundObligationsInr: paiseToInr(outstandingRefundObligationsPaise),
+      netAfterRefundObligationsInr: paiseToInr(netAfterRefundObligationsPaise),
+      unpaidCodOrderValueInr: paiseToInr(unpaidCodOrderValuePaise),
+      scopeNote:
+        'Active paid order metrics exclude unpaid COD and cancelled/failed orders. Recorded captured payments include historical captures prior to cancellation/refund; net after obligations is NOT bank cash, statutory revenue, or profit.',
       totalExpensesInr:
         canSeeFinancialDetails && totalExpensesPaise !== null ? paiseToInr(totalExpensesPaise) : null,
       estimatedProfitInr:

@@ -98,6 +98,14 @@ export interface FinanceOverviewMetricsDto {
   totalGstInr: number | null;
   totalRefundsInr: number;
   netRevenueInr: number;
+  /** Reconciled cash-basis & liability breakdown (NOT bank cash, statutory revenue, or profit). */
+  recordedCapturedPaymentsInr?: number;
+  completedRefundsInr?: number;
+  netCapturedPaymentsInr?: number;
+  outstandingRefundObligationsInr?: number;
+  netAfterRefundObligationsInr?: number;
+  unpaidCodOrderValueInr?: number;
+  scopeNote?: string;
   totalExpensesInr: number | null;
   estimatedProfitInr: number | null;
   deltasPercent: {

@@ -474,14 +474,14 @@ export function DashboardPage() {
       >
         {canReadAnalytics || canReadFinance ? (
           <StatCard
-            label="Total Sales"
+            label="Active Paid Product Sales"
             tone="accent"
             loading={isLoading}
             errorMessage={!usingDevFixtures && summaryError ? 'Awaiting finance API' : null}
             value={financialRange ? formatInr(financialRange.grossSalesInr) : 'Awaiting API'}
             subtext={
               financialRange
-                ? `${financialRange.periodLabel} · Gross before deductions`
+                ? `${financialRange.periodLabel} · Paid non-cancelled orders (excl. unpaid COD)`
                 : 'Connect /api/v1/admin/finance/overview'
             }
             delta={
@@ -581,12 +581,12 @@ export function DashboardPage() {
         >
           {(canReadAnalytics || canReadFinance) && (
             <StatCard
-              label="Net Revenue (Not Profit)"
+              label="Net Paid Order Scope (Not Bank Cash / Profit)"
               loading={isLoading}
               value={financialRange ? formatInr(financialRange.netRevenueInr) : 'Awaiting API'}
               subtext={
                 financialRange
-                  ? `Discounts -${formatInr(financialRange.discountsInr)} · Refunds -${formatInr(financialRange.refundsInr)}`
+                  ? `Active paid net of refunds · Discounts -${formatInr(financialRange.discountsInr)} · Refunds -${formatInr(financialRange.refundsInr)}`
                   : 'See Selling & GST Count for live ledger'
               }
               delta={

@@ -145,10 +145,17 @@ describe('Final Comprehensive Functional Correction Regressions', () => {
       preset: 'today',
     });
 
-    // Only the paid ₹5,000 online order counts toward collected revenue; unpaid ₹9,150 COD is excluded.
+    // Unpaid COD is excluded from captured/collected revenue and tracked separately.
     expect(overview.grossProductSalesInr).toBe(5000);
     expect(overview.deliveryFeesCollectedInr).toBe(0);
     expect(overview.netRevenueInr).toBe(5000);
+    expect(overview.recordedCapturedPaymentsInr).toBe(5000);
+    expect(overview.completedRefundsInr).toBe(0);
+    expect(overview.netCapturedPaymentsInr).toBe(5000);
+    expect(overview.outstandingRefundObligationsInr).toBe(0);
+    expect(overview.netAfterRefundObligationsInr).toBe(5000);
+    expect(overview.unpaidCodOrderValueInr).toBe(9150);
+    expect(overview.scopeNote).toMatch(/NOT bank cash, statutory revenue, or profit/i);
 
     // Sales trends (daily/weekly/monthly/yearly) MUST agree with overview and exclude unpaid COD.
     const trends = await svc.getSalesTrends(['finance:read', 'analytics:financial_details'], {
@@ -162,6 +169,102 @@ describe('Final Comprehensive Functional Correction Regressions', () => {
       expect(totalDelivery).toBe(0);
       expect(totalNet).toBe(5000);
     }
+  });
+
+  it('QA-118/127: separates captured cancelled late-payment obligations and completed refunds cleanly', async () => {
+    const financeRepo: AdminFinanceRepositoryPort = {
+      loadDatasetForRange: vi.fn(async () => ({
+        orders: [
+          {
+            orderId: 'o-paid-active',
+            orderNumber: 'VDY-10',
+            createdAt: new Date().toISOString(),
+            createdDateIst: '2026-12-23',
+            orderStatus: 'delivered',
+            paymentStatus: 'paid',
+            paymentMethod: 'cashfree_online',
+            productSubtotalPaise: 1000000,
+            productDiscountPaise: 0,
+            couponDiscountPaise: 0,
+            deliveryFeePaise: 0,
+            packagingFeePaise: 0,
+            otherFeePaise: 0,
+            finalPayablePaise: 1000000,
+            refundedPaise: 200000,
+            taxableAmountPaise: 847458,
+            cgstPaise: 76271,
+            sgstPaise: 76271,
+            igstPaise: 0,
+            gstSnapshotVerified: true,
+            items: [],
+          },
+          {
+            orderId: 'o-cancelled-late-capture',
+            orderNumber: 'VDY-11',
+            createdAt: new Date().toISOString(),
+            createdDateIst: '2026-12-23',
+            orderStatus: 'cancelled',
+            paymentStatus: 'refund_required',
+            paymentMethod: 'cashfree_online',
+            productSubtotalPaise: 500000,
+            productDiscountPaise: 0,
+            couponDiscountPaise: 0,
+            deliveryFeePaise: 0,
+            packagingFeePaise: 0,
+            otherFeePaise: 0,
+            finalPayablePaise: 500000,
+            refundedPaise: 0,
+            taxableAmountPaise: 423729,
+            cgstPaise: 38136,
+            sgstPaise: 38135,
+            igstPaise: 0,
+            gstSnapshotVerified: true,
+            items: [],
+          },
+          {
+            orderId: 'o-failed',
+            orderNumber: 'VDY-12',
+            createdAt: new Date().toISOString(),
+            createdDateIst: '2026-12-23',
+            orderStatus: 'failed',
+            paymentStatus: 'failed',
+            paymentMethod: 'cashfree_online',
+            productSubtotalPaise: 700000,
+            productDiscountPaise: 0,
+            couponDiscountPaise: 0,
+            deliveryFeePaise: 0,
+            packagingFeePaise: 0,
+            otherFeePaise: 0,
+            finalPayablePaise: 700000,
+            refundedPaise: 0,
+            taxableAmountPaise: null,
+            cgstPaise: null,
+            sgstPaise: null,
+            igstPaise: null,
+            gstSnapshotVerified: false,
+            items: [],
+          },
+        ],
+        creditNotes: [],
+        expenses: [],
+        previousPeriodSummary: null,
+      })),
+    } as unknown as AdminFinanceRepositoryPort;
+
+    const svc = new AdminFinanceService(
+      financeRepo,
+      { record: vi.fn() } as unknown as AdminAuditLogRepositoryPort
+    );
+    const overview = await svc.getOverview(['finance:read', 'analytics:financial_details'], {
+      preset: 'today',
+    });
+
+    expect(overview.recordedCapturedPaymentsInr).toBe(15000);
+    expect(overview.completedRefundsInr).toBe(2000);
+    expect(overview.netCapturedPaymentsInr).toBe(13000);
+    expect(overview.outstandingRefundObligationsInr).toBe(5000);
+    expect(overview.netAfterRefundObligationsInr).toBe(8000);
+    expect(overview.unpaidCodOrderValueInr).toBe(0);
   });
 
   it('QA-129: suspended customer cannot obtain a new session via loginCustomer', async () => {
