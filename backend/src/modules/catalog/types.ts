@@ -24,6 +24,7 @@ export interface ProductColorOption {
 export interface ProductImageDto {
   id: string;
   public_id: string;
+  url?: string;
   alt: string;
   is_primary: boolean;
   tone?: GarmentTone;

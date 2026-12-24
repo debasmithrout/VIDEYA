@@ -581,6 +581,13 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
       }
     }
 
+    await this.syncImagesFromProductMedia(
+      db,
+      String((createdProduct as Record<string, unknown>).id),
+      input.name.trim(),
+      media
+    );
+
     const [hydrated] = await this.hydrateProducts(db, [
       createdProduct as Record<string, unknown>,
     ]);
@@ -643,6 +650,11 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
       throw new InternalServerError('Failed to update product.');
     }
     if (!data) return null;
+    if (mergedMedia !== undefined) {
+      const effectiveTitle =
+        patch.name !== undefined ? patch.name.trim() : existing.name;
+      await this.syncImagesFromProductMedia(db, id, effectiveTitle, mergedMedia);
+    }
     const [hydrated] = await this.hydrateProducts(db, [data as Record<string, unknown>]);
     return hydrated ?? null;
   }
@@ -930,6 +942,108 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
       .eq('id', productId);
     if (error) {
       throw new InternalServerError('Failed to synchronize product media summary.');
+    }
+  }
+
+  /**
+   * Synchronizes canonical `product_images` rows from `products.media` whenever Admin
+   * creates a product with images or updates/swaps frontImage, backImage, or gallery URLs.
+   * Preserves deterministic ordering (front=0/primary, back=1, gallery=2+) with no duplicates.
+   */
+  private async syncImagesFromProductMedia(
+    db: SupabaseClient,
+    productId: string,
+    title: string,
+    media: AdminProductMediaDto
+  ): Promise<void> {
+    const desired: Array<{
+      url: string;
+      variantType: 'front' | 'back' | 'gallery';
+      isPrimary: boolean;
+      sortOrder: number;
+      alt: string;
+    }> = [];
+
+    const frontUrl = media.frontImage?.trim();
+    const backUrl = media.backImage?.trim();
+    const seenUrls = new Set<string>();
+
+    if (frontUrl) {
+      desired.push({
+        url: frontUrl,
+        variantType: 'front',
+        isPrimary: true,
+        sortOrder: 0,
+        alt: `${title} front`,
+      });
+      seenUrls.add(frontUrl);
+    }
+    if (backUrl && !seenUrls.has(backUrl)) {
+      desired.push({
+        url: backUrl,
+        variantType: 'back',
+        isPrimary: desired.length === 0,
+        sortOrder: desired.length,
+        alt: `${title} back`,
+      });
+      seenUrls.add(backUrl);
+    }
+    for (const rawGalleryUrl of media.gallery ?? []) {
+      const gUrl = rawGalleryUrl?.trim();
+      if (!gUrl || seenUrls.has(gUrl)) continue;
+      desired.push({
+        url: gUrl,
+        variantType: 'gallery',
+        isPrimary: desired.length === 0,
+        sortOrder: desired.length,
+        alt: `${title} gallery ${desired.length + 1}`,
+      });
+      seenUrls.add(gUrl);
+    }
+
+    const existing = await this.listImagesByProductId(productId);
+    const existingSig = existing
+      .map((e) => `${e.url}|${e.variantType}|${e.isPrimary}|${e.sortOrder}`)
+      .join('||');
+    const desiredSig = desired
+      .map((d) => `${d.url}|${d.variantType}|${d.isPrimary}|${d.sortOrder}`)
+      .join('||');
+    if (existingSig === desiredSig) {
+      return;
+    }
+
+    const { error: delErr } = await db
+      .from('product_images')
+      .delete()
+      .eq('product_id', productId);
+    if (delErr) {
+      throw new InternalServerError('Failed to clear stale product images during sync.');
+    }
+
+    if (desired.length === 0) return;
+
+    const existingByUrl = new Map(existing.map((e) => [e.url, e]));
+    const now = new Date().toISOString();
+    const rows = desired.map((d) => {
+      const reused = existingByUrl.get(d.url);
+      return {
+        id: crypto.randomUUID(),
+        product_id: productId,
+        public_id:
+          reused?.publicId ??
+          `media-${productId.slice(0, 8)}-${d.variantType}-${d.sortOrder}`,
+        url: d.url,
+        alt: reused?.alt || d.alt,
+        is_primary: d.isPrimary,
+        sort_order: d.sortOrder,
+        variant_type: d.variantType,
+        created_at: now,
+      };
+    });
+
+    const { error: insErr } = await db.from('product_images').insert(rows);
+    if (insErr) {
+      throw new InternalServerError('Failed to persist synchronized product images.');
     }
   }
 }

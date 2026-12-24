@@ -24,7 +24,7 @@ const SAFE_VARIANT_COLUMNS =
   'id, product_id, sku, size, color_name, color_hex, stock_qty, low_stock_threshold, price_override_inr, active';
 
 const SAFE_IMAGE_COLUMNS =
-  'id, product_id, public_id, alt, is_primary, tone, silhouette, variant';
+  'id, product_id, public_id, url, alt, is_primary, tone, silhouette, variant';
 
 interface DbProductRow {
   id: string;
@@ -62,6 +62,7 @@ interface DbImageRow {
   id: string;
   product_id: string;
   public_id: string;
+  url: string | null;
   alt: string;
   is_primary: boolean;
   tone: GarmentTone | null;
@@ -91,6 +92,7 @@ function mapImageRow(row: DbImageRow): ProductImageDto {
   return {
     id: row.id,
     public_id: row.public_id,
+    ...(row.url ? { url: row.url } : {}),
     alt: row.alt,
     is_primary: Boolean(row.is_primary),
     ...(row.tone ? { tone: row.tone } : {}),

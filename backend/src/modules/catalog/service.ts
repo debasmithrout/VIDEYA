@@ -103,6 +103,7 @@ export function toProductDto(record: CatalogProductRecord): ProductDto {
     images: record.images.map((img) => ({
       id: img.id,
       public_id: img.public_id,
+      ...(img.url ? { url: img.url } : {}),
       alt: img.alt,
       is_primary: img.is_primary,
       ...(img.tone ? { tone: img.tone } : {}),
