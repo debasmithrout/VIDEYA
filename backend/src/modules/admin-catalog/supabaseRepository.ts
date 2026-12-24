@@ -517,29 +517,72 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
     const media = defaultMedia(input.media);
     const specs = defaultSpecs(input.specs);
 
+    const productPayload = {
+      id: productId,
+      slug,
+      sku_prefix: input.skuPrefix.trim().toUpperCase(),
+      title: input.name.trim(),
+      subtitle: input.description.trim(),
+      fabric_spec: specs.fabric,
+      brand: input.brand?.trim() || 'VIDEYA',
+      category: input.category,
+      collection,
+      collection_tags: collection ? [collection] : [],
+      price_inr: input.regularPriceInr,
+      compare_at_price_inr: input.salePriceInr ?? null,
+      cost_price_inr: input.costPriceInr ?? null,
+      status: input.status ?? 'draft',
+      pre_order_enabled: input.preOrderEnabled ?? false,
+      media,
+      specs,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const variantPayloads = input.variants.map((variant) => ({
+      id: crypto.randomUUID(),
+      product_id: productId,
+      sku: variant.sku.trim().toUpperCase(),
+      size: variant.size,
+      color_name: variant.colorName.trim(),
+      color_hex: variant.colorHex.trim(),
+      stock_qty: variant.initialStockQty ?? 0,
+      low_stock_threshold: variant.lowStockThreshold ?? 5,
+      price_override_inr: variant.priceOverrideInr ?? null,
+      active: variant.active ?? true,
+      created_at: now,
+      updated_at: now,
+    }));
+
+    if (typeof (db as { rpc?: unknown }).rpc === 'function') {
+      const { data: rpcProduct, error: rpcError } = await db.rpc(
+        'admin_create_product_with_media_atomic',
+        {
+          p_product: productPayload,
+          p_variants: variantPayloads,
+        }
+      );
+      if (rpcError || !rpcProduct) {
+        if (isUniqueViolation(rpcError)) {
+          throw new ConflictError(
+            'A product with the same slug, SKU prefix, or variant SKU already exists.',
+            'DUPLICATE_PRODUCT'
+          );
+        }
+        throw new InternalServerError('Failed to create product atomically.');
+      }
+      const [hydratedRpc] = await this.hydrateProducts(db, [
+        rpcProduct as Record<string, unknown>,
+      ]);
+      if (!hydratedRpc) {
+        throw new InternalServerError('Failed to hydrate newly created product.');
+      }
+      return hydratedRpc;
+    }
+
     const { data: createdProduct, error: productError } = await db
       .from('products')
-      .insert({
-        id: productId,
-        slug,
-        sku_prefix: input.skuPrefix.trim().toUpperCase(),
-        title: input.name.trim(),
-        subtitle: input.description.trim(),
-        fabric_spec: specs.fabric,
-        brand: input.brand?.trim() || 'VIDEYA',
-        category: input.category,
-        collection,
-        collection_tags: collection ? [collection] : [],
-        price_inr: input.regularPriceInr,
-        compare_at_price_inr: input.salePriceInr ?? null,
-        cost_price_inr: input.costPriceInr ?? null,
-        status: input.status ?? 'draft',
-        pre_order_enabled: input.preOrderEnabled ?? false,
-        media,
-        specs,
-        created_at: now,
-        updated_at: now,
-      })
+      .insert(productPayload)
       .select(ADMIN_PRODUCT_SELECT_COLUMNS)
       .single();
 
@@ -553,22 +596,7 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
       throw new InternalServerError('Failed to create product.');
     }
 
-    if (input.variants.length > 0) {
-      const variantPayloads = input.variants.map((variant) => ({
-        id: crypto.randomUUID(),
-        product_id: String((createdProduct as Record<string, unknown>).id),
-        sku: variant.sku.trim().toUpperCase(),
-        size: variant.size,
-        color_name: variant.colorName.trim(),
-        color_hex: variant.colorHex.trim(),
-        stock_qty: variant.initialStockQty ?? 0,
-        low_stock_threshold: variant.lowStockThreshold ?? 5,
-        price_override_inr: variant.priceOverrideInr ?? null,
-        active: variant.active ?? true,
-        created_at: now,
-        updated_at: now,
-      }));
-
+    if (variantPayloads.length > 0) {
       const { error: variantError } = await db.from('product_variants').insert(variantPayloads);
       if (variantError) {
         await db
@@ -632,6 +660,34 @@ export class SupabaseAdminCatalogRepository implements AdminCatalogRepositoryPor
     if (mergedSpecs !== undefined) {
       updateBody.specs = mergedSpecs;
       updateBody.fabric_spec = mergedSpecs.fabric;
+    }
+
+    if (typeof (db as { rpc?: unknown }).rpc === 'function') {
+      const effectiveTitle = patch.name !== undefined ? patch.name.trim() : existing.name;
+      const { data: rpcUpdated, error: rpcErr } = await db.rpc(
+        'admin_update_product_with_media_atomic',
+        {
+          p_product_id: id,
+          p_updates: updateBody,
+          p_sync_media: mergedMedia !== undefined,
+          p_title: effectiveTitle,
+          p_media: mergedMedia ?? null,
+        }
+      );
+      if (rpcErr) {
+        if (isUniqueViolation(rpcErr)) {
+          throw new ConflictError(
+            'A product with the same slug or SKU prefix already exists.',
+            'DUPLICATE_PRODUCT'
+          );
+        }
+        throw new InternalServerError('Failed to update product atomically.');
+      }
+      if (!rpcUpdated) return null;
+      const [hydratedRpc] = await this.hydrateProducts(db, [
+        rpcUpdated as Record<string, unknown>,
+      ]);
+      return hydratedRpc ?? null;
     }
 
     const { data, error } = await db
